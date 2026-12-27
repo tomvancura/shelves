@@ -1,0 +1,47 @@
+# Shelf Finder
+
+Photograph a row of books, check the titles Claude reads from the spines, then find any book later.
+GitHub Pages serves the app from `docs/`. Supabase handles sign-in, books, photos and the call to Claude.
+
+## Setup
+
+Everything here can be done in a browser.
+
+### 1. Supabase project
+1. Create a project at supabase.com on the Free plan.
+2. Open **SQL Editor**, paste all of `supabase/migrations/20261227000000_init.sql` and run it.
+3. Approve yourself and anyone else, using their Google addresses in lowercase:
+   ```sql
+   insert into private.approved_users (email) values ('you@gmail.com'), ('friend@gmail.com');
+   ```
+
+### 2. Claude API key
+1. In the Claude Console, create an API key, add a little credit and set a monthly spending limit.
+2. In Supabase, open **Edge Functions > Secrets** and add `ANTHROPIC_API_KEY`.
+3. In **Edge Functions**, create a function named exactly `read-spines`, paste in `supabase/functions/read-spines/index.ts` and deploy. Leave JWT verification on.
+
+### 3. GitHub Pages
+1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `docs/config.js`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
+2. Push this folder to a public GitHub repository.
+3. In the repository, open **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/docs`.
+4. Note the address, such as `https://tomvancura.github.io/shelf-finder/`.
+
+### 4. Google sign-in
+1. In Supabase, open **Authentication > Providers > Google** and copy the callback URL.
+2. In the Google Cloud console, create a project and an OAuth client of type **Web application**.
+   - Authorized JavaScript origin: `https://tomvancura.github.io`
+   - Authorized redirect URI: the Supabase callback URL
+   - If the audience is left in testing mode, add each person as a test user.
+3. Paste the client ID and secret into the Supabase Google page and turn it on.
+4. Turn the **Email** provider off.
+5. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to your Pages address, including the final `/`.
+
+Open the address on your phone, sign in, then use **Add to Home Screen**.
+
+## Managing it
+
+- **Remove someone:** `delete from private.approved_users where email = 'friend@gmail.com';` They lose access at once; their data stays.
+- **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
+- **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
+- **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
+- **Backups:** the Free plan has none, so export the `shelves` table now and then.

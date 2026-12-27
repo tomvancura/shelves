@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shelf Finder</title>
+<meta name="description" content="Photograph your bookshelves and find any book.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#70482a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band"><div class="in"><h1>Shelf Finder</h1><label class="btn go" id="add" hidden>Photograph a row<input id="file" class="file" type="file" accept="image/*"></label></div></header>
+<main class="band"><div class="in"><p id="msg" role="status">Opening your library…</p>
+<section id="gate" hidden><div class="panel"><h2 id="g-title"></h2><p id="g-text"></p><button id="g-go" class="go"></button></div></section>
+<section id="home" hidden><div class="find"><input id="q" type="search" placeholder="Search every library" aria-label="Search every library"></div>
+<div class="top" style="margin-top:14px"><h2 id="count">Your libraries</h2><div class="seg"><button id="m-lib" aria-pressed="true">Libraries</button><button id="m-cat" aria-pressed="false">Catalogue</button></div></div>
+<div id="bays"></div><div id="cat" hidden><label for="sort">Arrange by</label><select id="sort"><option value="title">Title</option><option value="author">Author</option><option value="category">Category</option><option value="room">Library</option></select><div id="list"></div></div></section>
+<section id="lib" hidden><button id="up" class="link">All libraries</button><div class="top"><div><h2 id="lname"></h2><p id="lsum"></p></div><div class="seg"><button id="v-draw" aria-pressed="true">Drawn</button><button id="v-pic" aria-pressed="false">Photos</button></div></div><div class="tabs" id="tabs"></div><div class="case"><div class="cornice"></div><div id="rows"></div></div></section>
+<section id="crop" hidden><div class="panel"><h2>Frame one row</h2><p>Drag the brass dots to the row’s top left and bottom right corners.</p>
+<div id="cropbox"><img id="src" alt="Your photo" draggable="false"><div id="sel"><i id="a"></i><i id="b"></i></div></div>
+<div class="row"><label style="flex-basis:100%">Library<input id="room" list="rooms"><datalist id="rooms"></datalist></label><label>Bookshelf<input id="case" type="number" min="1"></label><label>Row from top<input id="shelf" type="number" min="1"></label></div><p id="over" class="warn"></p>
+<div class="row"><button class="cancel">Cancel</button><button id="read" class="go">Read this row</button></div></div></section>
+<section id="review" hidden><div class="panel"><div id="mini"></div><div class="top" style="margin:12px 0 0"><h2 id="step"></h2><button id="turn" class="fit">Turn picture</button></div>
+<div id="stage"><div id="hold"><canvas id="cv"></canvas><div id="cuts"></div></div></div>
+<div id="normal"><div id="fields"><p id="warn" class="warn" hidden>Hard to read, please check this one.</p><label>Title<input id="ft"></label><div class="row"><label>Author<input id="fa"></label><label>Category<input id="fc"></label></div></div>
+<div class="row"><button id="back">Back</button><button id="yes" class="go" style="flex-grow:2">Accept</button></div>
+<div class="row"><button id="split">Split into separate books</button><button id="miss">Add a missed book</button><button id="no">Not a book</button></div><button class="cancel link">Discard this scan</button></div>
+<div id="splitter" hidden><p style="margin-top:10px">Drag each line to the gap between two books. If the books aren’t lying flat, turn the picture first.</p><div class="row"><button id="more">Add a line</button><button id="less">Remove a line</button></div><div class="row"><button id="unsplit">Cancel</button><button id="dosplit" class="go">Split here</button></div></div></div></section>
+<section id="done" hidden><div class="panel"><h2 id="sum"></h2><div class="row"><button id="again">Review again</button><button id="save" class="go">Save row</button></div><button class="cancel link">Discard this scan</button></div></section>
+<footer id="foot" hidden><span id="who"></span><button id="out" class="link">Sign out</button></footer>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
