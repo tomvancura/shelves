@@ -260,7 +260,7 @@ const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () 
 );
 
 /* Every book is accepted */
-export function Done({ draft, saving, viewers, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; viewers: number; onSave: () => void }) {
+export function Done({ draft, saving, viewers, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; viewers: number; owner?: string; onSave: () => void }) {
   const { auto, waiting, open } = progress(draft), none = !draft.books.length;
   return (
     <section className="mx-auto max-w-[620px]">
@@ -272,6 +272,7 @@ export function Done({ draft, saving, viewers, onChange, onSave }: Omit<Props, "
           waiting && `Still looking up ${plural(waiting, "book")}. Saving now keeps them without a cover or year.`,
           open && `${plural(open, "book")} ${open === 1 ? "has" : "have"} possible matches you haven’t chosen from.`,
           !none && "Tap any book in the row to look again.",
+          owner && `This row goes into ${owner}’s library.`,
           viewers && `${plural(viewers, "other person", "other people")} can see this library.`,
         ].filter(Boolean).join(" ")}</p>
         {!none && <Button look="link" onClick={() => onChange(again)}>Go through them all again</Button>}

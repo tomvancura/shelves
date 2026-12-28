@@ -19,7 +19,7 @@ const SUPABASE = `
   create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now());
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text default (auth.jwt() ->> 'sub'), created_at timestamptz default now());
   alter table storage.objects enable row level security;
   grant all on storage.objects to authenticated;
   create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
@@ -152,8 +152,9 @@ test("photos stay while a row or an undo needs them, and for 30 days", async () 
 });
 
 /* Sharing */
-interface Person { email: string; opened: boolean; approved: boolean }
-interface Shared { id: string; owner: string; email: string; photos: boolean; fresh: boolean; rows: { photo: string; books: unknown[] }[] }
+interface Person { email: string; role: string; opened: boolean; approved: boolean }
+interface SharedRow { id: string; room: string; bookcase: number; shelf: number; photo: string; books: { title: string }[]; version: string }
+interface Shared { id: string; owner: string; email: string; role: string; photos: boolean; fresh: boolean; rows: SharedRow[] }
 const call = async <T>(who: string, f: string, params: unknown[] = []) => (await as(who, `select public.${f}(${params.map((_, i) => `$${i + 1}`)}) as answer`, params))[0].answer as T;
 const libraryOf = async (who: string, name: string) => (await all(`select id from public.libraries where owner_id = '${who}' and name = '${name}'`))[0].id as string;
 const viewers = async (who: string, room: string) => (await call<{ room: string; people: Person[] }[]>(who, "my_sharing")).find(l => l.room === room)!.people;
@@ -166,7 +167,7 @@ test("people see a library only while it is shared with them, and only that one"
   const study = await libraryOf(ANNA, "Study");
   assert.deepEqual(await shared(BEN), []);
   await call(ANNA, "share_library", [study, [" B@Example.com ", "b@example.com", "d@example.com"]]);
-  assert.deepEqual(await viewers(ANNA, "Study"), [{ email: "b@example.com", opened: false, approved: true }, { email: "d@example.com", opened: false, approved: false }]);
+  assert.deepEqual(await viewers(ANNA, "Study"), [{ email: "b@example.com", role: "viewer", opened: false, approved: true }, { email: "d@example.com", role: "viewer", opened: false, approved: false }]);
   const [library, ...others] = await shared(BEN);
   assert.deepEqual([library.id, library.owner, library.email, library.fresh, library.rows.length, others.length], [study, "Reader a", "a@example.com", true, 2, 0]);
   assert.deepEqual(library.rows.map(r => r.photo), ["", ""], "photos are hidden at first");
@@ -287,6 +288,100 @@ test("sharing ends with a library's last row, and undoing that doesn't share it 
   assert.equal((await shared(BEN)).length, 1);
   await save(ANNA, "porch-1-1", "Porch", 1, ["Emma"]);
   assert.deepEqual(await viewers(ANNA, "Porch"), []);
+});
+
+/* Editing. By now Ben can look at Anna's Study, and Cara is approved. */
+const put = (who: string, library: string | null, row: Partial<SharedRow>, titles: string[]) => call<{ id: string; version: string }>(who, "save_shelf",
+  [library, row.id ?? null, row.room ?? "", row.bookcase, row.shelf, row.photo ?? "", JSON.stringify(titles.map(title => ({ title }))), row.version ?? null]);
+const drop = (who: string, library: string | null, row: SharedRow) => call(who, "remove_shelf", [library, row.id, row.version]);
+const annas = async (who = BEN) => (await shared(who)).find(l => l.email === "a@example.com")!;
+const titlesAt = async (shelf: number) => (await all(`select books from public.shelves where user_id = '${ANNA}' and room ilike 'study%' and shelf = ${shelf}`)).map(r => (r.books as { title: string }[]).map(b => b.title));
+
+test("an editor changes, adds and removes rows, and a viewer can't", async () => {
+  const study = await libraryOf(ANNA, "Study");
+  const [row] = (await annas()).rows;
+  for (const who of [BEN, CARA, STRANGER]) {
+    await assert.rejects(put(who, study, row, ["Mine"]), /no longer change/);
+    await assert.rejects(put(who, study, { bookcase: 5, shelf: 5 }, ["Mine"]), /no longer change/);
+    await assert.rejects(drop(who, study, row), /no longer change/);
+    await assert.rejects(call(who, "set_role", [study, "b@example.com", "editor"]), /isn’t yours/);
+    await assert.rejects(call(who, "end_library", [study]), /isn’t yours/);
+  }
+  await call(ANNA, "set_role", [study, "B@example.com", "editor"]);
+  assert.equal((await viewers(ANNA, "Study")).find(p => p.email === "b@example.com")!.role, "editor");
+  const seen = (await annas()).rows.find(r => r.shelf === 1)!;
+  await put(BEN, study, seen, ["Dune"]);
+  assert.deepEqual(await titlesAt(1), [["Dune"]]);
+  const added = await put(BEN, study, { id: "hall-1-1", room: "Elsewhere", bookcase: 1, shelf: 7 }, ["Emma"]);
+  assert.notEqual(added.id, "hall-1-1");
+  assert.deepEqual(await all(`select user_id, room, library_id from public.shelves where id = '${added.id}'`), [{ user_id: ANNA, room: "Study", library_id: study }]);
+  const changes = await call<{ by: string | null; before: unknown; after: unknown }[]>(ANNA, "my_changes", [2]);
+  assert.deepEqual(changes.map(c => [c.by, !!c.before]), [["Reader b", false], ["Reader b", true]]);
+  assert.deepEqual((await call<{ by: string }[]>(BEN, "my_changes", [100])).filter(c => c.by), [], "only the owner has the history");
+  await drop(BEN, study, (await annas()).rows.find(r => r.shelf === 7)!);
+  assert.deepEqual(await titlesAt(7), []);
+  await assert.rejects(call(BEN, "share_library", [study, ["x@example.com"]]), /isn’t yours/);
+  await assert.rejects(put(BEN, study, { bookcase: 1, shelf: 8 }, ["x".repeat(1_100_000)]), /too much/);
+});
+
+test("an editor reaches only the library shared with them", async () => {
+  const study = await libraryOf(ANNA, "Study");
+  await save(ANNA, "secret-1-1", "Secret", 1, ["Diary"]);
+  const version = (await all("select updated_at::text as version from public.shelves where id = 'secret-1-1'"))[0].version as string;
+  await assert.rejects(put(BEN, study, { id: "secret-1-1", bookcase: 1, shelf: 1, version }, ["Mine"]), /changed this row/);
+  await assert.rejects(call(BEN, "remove_shelf", [study, "secret-1-1", version]), /changed this row/);
+  await assert.rejects(put(BEN, await libraryOf(ANNA, "Secret"), { id: "secret-1-1", bookcase: 1, shelf: 1, version }, ["Mine"]), /no longer change/);
+  assert.equal((await as(BEN, `select 1 from public.shelves where user_id = '${ANNA}'`)).length, 0);
+});
+
+test("nobody overwrites a change they haven't seen", async () => {
+  const study = await libraryOf(ANNA, "Study"), row = (await annas()).rows.find(r => r.shelf === 1)!;
+  const mine = await put(ANNA, null, row, ["Dune", "Salt"]);
+  await assert.rejects(put(BEN, study, row, ["Emma"]), (e: { code?: string }) => e.code === "SH409");
+  await assert.rejects(drop(BEN, study, row), (e: { code?: string }) => e.code === "SH409");
+  assert.deepEqual(await titlesAt(1), [["Dune", "Salt"]]);
+  await put(BEN, study, (await annas()).rows.find(r => r.shelf === 1)!, ["Emma"]);
+  await assert.rejects(put(ANNA, null, { ...row, version: mine.version }, ["Dune"]), (e: { code?: string }) => e.code === "SH409");
+  await assert.rejects(put(ANNA, null, { id: "other", room: " STUDY", bookcase: 1, shelf: 1 }, ["Dune"]), /added this row/, "a row they didn't know was there");
+  // A clock that runs ahead on an older copy of the app doesn't get in the way.
+  await db.exec(`update public.shelves set updated_at = now() + interval '1 hour' where user_id = '${ANNA}' and id = '${row.id}'`);
+  const ahead = (await annas()).rows.find(r => r.shelf === 1)!, next = await put(BEN, study, ahead, ["Dune"]);
+  assert.ok(next.version > ahead.version);
+  await put(BEN, study, { ...ahead, version: next.version }, ["Dune", "Emma"]);
+});
+
+test("editors see and add photos, but can't use them to see others", async () => {
+  const study = await libraryOf(ANNA, "Study"), row = (await annas()).rows.find(r => r.shelf === 1)!;
+  const add = (who: string, name: string) => as(who, "insert into storage.objects (bucket_id, name) values ('shelves', $1)", [name]);
+  const sees = async (who: string, name: string) => (await as(who, "select 1 from storage.objects where name = $1", [name])).length;
+  const fresh = `${ANNA}/from-ben.jpg`, secret = `${ANNA}/secret.jpg`;
+  await add(ANNA, secret);
+  await add(BEN, fresh);
+  await assert.rejects(add(CARA, `${ANNA}/from-cara.jpg`), /row-level security/);
+  await assert.rejects(add(BEN, `${CARA}/from-ben.jpg`), /row-level security/);
+  await assert.rejects(put(BEN, study, { ...row, photo: secret }, ["Dune"]), /photo can’t be used/);
+  await put(BEN, study, { ...row, photo: fresh }, ["Dune"]);
+  assert.deepEqual([await sees(BEN, fresh), await sees(ANNA, fresh), await sees(BEN, secret)], [1, 1, 0]);
+  assert.equal((await as(BEN, "delete from storage.objects where name = $1 returning 1", [fresh])).length, 0);
+  await call(ANNA, "set_role", [study, "b@example.com", "viewer"]);
+  assert.equal(await sees(BEN, fresh), 0);
+  await assert.rejects(add(BEN, `${ANNA}/late.jpg`), /row-level security/);
+  await assert.rejects(put(BEN, study, (await annas()).rows[0], ["Late"]), /no longer change/);
+  await call(ANNA, "set_role", [study, "b@example.com", "editor"]);
+});
+
+test("a library an editor empties stays until its owner ends it", async () => {
+  await save(ANNA, "shed-1-1", "Shed", 1, ["Walden"]);
+  const shed = await libraryOf(ANNA, "Shed"), bens = async () => (await shared(BEN)).find(l => l.id === shed);
+  await call(ANNA, "share_library", [shed, ["b@example.com"], "editor"]);
+  await assert.rejects(call(ANNA, "end_library", [shed]), /has rows/);
+  await drop(BEN, shed, (await bens())!.rows[0]);
+  assert.deepEqual((await bens())!.rows, []);
+  assert.equal((await viewers(ANNA, "Shed")).length, 1);
+  await put(BEN, shed, { bookcase: 1, shelf: 1 }, ["Walden"]);
+  await drop(BEN, shed, (await bens())!.rows[0]);
+  await call(ANNA, "end_library", [shed]);
+  assert.equal(await bens(), undefined);
 });
 
 test("deleting an account removes its rows, libraries and history", async () => {

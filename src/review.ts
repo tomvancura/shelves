@@ -21,6 +21,7 @@ export interface Text { title: string; author: string; category: string }
 export interface Draft {
   id: number;
   spot: Spot;
+  library?: string; // the shared library it goes into, if it isn't the user's own
   blob: Blob; // the framed row, as sent and stored
   row: HTMLCanvasElement; // the same, for the strip at the top
   photo: ImageBitmap; // the whole photo, for close-ups

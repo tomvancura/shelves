@@ -48,7 +48,7 @@ export function Changes({ onUndo, say }: { onUndo: (change: Change) => Promise<v
             <li key={c.id} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <p className="font-semibold">{describe(c)}</p>
-                <p className="text-[15px]/[1.4] text-mute">{where(rowOf(c))}<br />{when(c.at)}</p>
+                <p className="text-[15px]/[1.4] text-mute">{where(rowOf(c))}<br />{when(c.at)}{c.by && <>, by <b className="font-semibold text-ink">{c.by}</b></>}</p>
                 {sure === c.id && <p role="alert" className="mt-1 text-[15px]/[1.4] text-warn">This row has changed since. Undoing this puts it back as it was before this change, so {later === 1 ? "the later change is" : `${later} later changes are`} undone too.</p>}
               </div>
               {later !== null && (

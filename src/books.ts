@@ -13,6 +13,7 @@ export const CATEGORIES = [
 export const norm = (s: unknown) => String(s || "").trim().toLowerCase();
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 export const listed = (...parts: (string | number | null | undefined)[]) => parts.filter(Boolean).join(", ");
+export const isStale = (e: unknown) => (e as { code?: string } | null)?.code === "SH409"; // someone changed the row first
 export const reason = (e: unknown) => { const { message, code } = (e ?? {}) as { message?: string; code?: string }; return message || code; };
 
 /* Each book's colour and size come from its title, so it always looks the same */
