@@ -63,7 +63,7 @@ export function Review({ draft, onChange, say }: Props) {
     <section className="mx-auto max-w-[620px]">
       <Strip draft={draft} onPick={i => { if (!lines) go(d => goTo(d, i)); }} />
       <p className="mt-1.5 flex justify-between text-[15px] text-mute">
-        <span>Book {draft.n + 1} of {draft.books.length}</span><span>{left ? `${left} to check` : "All checked"}</span>
+        <span>{draft.spot.room}, row {draft.spot.shelf}: book {draft.n + 1} of {draft.books.length}</span><span>{left ? `${left} to check` : "All checked"}</span>
       </p>
       {placed
         ? <CloseUp draft={draft} book={book} lines={lines} onLines={cut} onTurn={() => lines ? onChange(turn) : go(turn)} />

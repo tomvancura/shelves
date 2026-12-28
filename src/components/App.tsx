@@ -3,6 +3,7 @@ import { api, PREVIEW } from "../api.ts";
 import { asked, norm, reason, roomKeys, rowId, rowsIn, type Row } from "../books.ts";
 import { lookUp } from "../lookup.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
+import { setDark, useDark } from "../theme.ts";
 import type { Shelf, Shelves, User } from "../types.ts";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Home, type HomeState } from "./Home.tsx";
@@ -47,6 +48,12 @@ export function App() {
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState({ room: "", bookcase: "" });
+  const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setLeaving(null), 4000);
+    return () => clearTimeout(timer);
+  }, [leaving]);
 
   const begun = useRef(false);
   useEffect(() => {
@@ -134,19 +141,42 @@ export function App() {
       );
     }
   }
-  const checking = !photo && draft;
+  const checking = !photo && draft, scanning = photo || draft;
+  const goHome = () => {
+    say("");
+    setLibrary(null);
+    setHome(h => ({ ...h, mode: "libraries", text: "" }));
+    scrollTo(0, 0);
+  };
+  // Leaving a scan loses it, so that takes a second tap.
+  const leaveScan = (to: "back" | "home") => {
+    if (saving) return;
+    if (!leaving) { setLeaving(to); return; }
+    setLeaving(null);
+    discard();
+    if (leaving === "home") goHome();
+  };
   return (
     <>
       <header className="beam band pb-3">
-        <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
-          <h1 className={`${checking ? "text-lg" : "text-[28px]"} text-[#ecd08c] [text-shadow:0_1px_1px_#0008]`}>{checking ? `${checking.spot.room}, row ${checking.spot.shelf}` : "Shelves"}</h1>
-          {checking ? <Discard key={checking.id} onDiscard={discard} /> : session.at === "open" && (
-            <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold`}>
-              Photograph a row
-              <input type="file" accept="image/*" className="absolute size-px opacity-0"
-                onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />
-            </label>
-          )}
+        <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-[27px] text-[#ecd08c] [text-shadow:0_1px_1px_#0008]">
+              {session.at === "open"
+                ? <button type="button" title="Main screen" className="min-h-11" onClick={() => scanning ? leaveScan("home") : goHome()}>Shelves</button>
+                : "Shelves"}
+            </h1>
+            <ThemeSwitch />
+          </div>
+          {checking || (photo && leaving)
+            ? <button type="button" disabled={saving} className="min-h-[46px] font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
+            : session.at === "open" && (
+              <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold max-sm:px-3.5`}>
+                Photograph a row
+                <input type="file" accept="image/*" className="absolute size-px opacity-0"
+                  onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />
+              </label>
+            )}
         </div>
       </header>
       {PREVIEW && <p className="band bg-gold py-2 text-center font-semibold text-sepia">Preview with sample books. Photos aren’t really read, and nothing here touches your library.</p>}
@@ -166,15 +196,18 @@ export function App() {
   );
 }
 
-// Asks for a second tap within four seconds, since a scan can't be brought back.
-function Discard({ onDiscard }: { onDiscard: () => void }) {
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const timer = setTimeout(() => setSure(false), 4000);
-    return () => clearTimeout(timer);
-  }, [sure]);
-  return <button type="button" className="min-h-11 font-semibold text-ivory" onClick={() => sure ? onDiscard() : setSure(true)}>{sure ? "Tap again to discard" : "Discard scan"}</button>;
+// Shows what a tap changes to: the sun in the dark, the moon in the light.
+function ThemeSwitch() {
+  const dark = useDark(), name = `Switch to ${dark ? "light" : "dark"}`;
+  return (
+    <button type="button" aria-label={name} title={name} onClick={() => setDark(!dark)} className="grid size-11 place-items-center text-[#ecd08c]">
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[21px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+        {dark
+          ? <><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>
+          : <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z" />}
+      </svg>
+    </button>
+  );
 }
 
 const Gate = ({ title, text, button, act }: GateProps) => (
