@@ -1,4 +1,4 @@
-# Shelf Finder
+# Shelves
 
 Photograph a row of books, check the titles Claude reads from the spines, then find any book later.
 GitHub Pages serves the app from `docs/`. Supabase handles sign-in, books, photos and the call to Claude.
@@ -24,7 +24,7 @@ Everything here can be done in a browser.
 1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `docs/config.js`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
 2. Push this folder to a public GitHub repository.
 3. In the repository, open **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/docs`.
-4. Note the address, such as `https://tomvancura.github.io/shelf-finder/`.
+4. Note the address, such as `https://tomvancura.github.io/shelves/`.
 
 ### 4. Google sign-in
 1. In Supabase, open **Authentication > Providers > Google** and copy the callback URL.

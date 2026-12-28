@@ -1,5 +1,5 @@
 // Keeps the app's own files so it opens quickly. Library data always comes from Supabase.
-const CACHE = "shelf-finder";
+const CACHE = "shelves";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(clients.claim()));
 self.addEventListener("fetch", e => {
