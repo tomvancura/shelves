@@ -158,7 +158,7 @@ export function App() {
   };
   return (
     <>
-      <header className={`beam band pb-1.5 ${scanning ? "" : "stay"}`}>
+      <header className={`beam band pb-1 ${scanning ? "" : "stay"}`}>
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-1.5">
             <h1 className="text-[27px] text-[#ecd08c] max-[359px]:text-[21px] [text-shadow:0_1px_1px_#0008]">

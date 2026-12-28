@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { arrange, countBooks, hash, leather, listed, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
 import type { Shelves } from "../types.ts";
-import { Input, Segments, Select, TopRow } from "./ui.tsx";
+import { Input, Segments } from "./ui.tsx";
 
 export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement }
 
@@ -15,21 +15,32 @@ interface Props {
 
 export function Home({ shelves, state, onState, onOpen, onPick }: Props) {
   const { mode, text, by } = state, rooms = roomKeys(shelves), searching = !!text.trim();
+  // What a change shows starts at the top, however far down the page it was made.
+  const change = (to: Partial<HomeState>) => { onState({ ...state, ...to }); scrollTo(0, 0); };
   const catalogue = mode === "catalogue" || searching, found = search(shelves, text);
   return (
-    <section>
-      <div className="bar -mt-2">
-        {/* The books found start at the top, however far down the page the search began. */}
-        <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text}
-          onChange={e => { onState({ ...state, text: e.target.value }); scrollTo(0, 0); }} />
+    <section className="[--bar:98px]">
+      <div className="bar -mt-2 pt-1.5">
+        <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text} className="mb-0.5"
+          onChange={e => change({ text: e.target.value })} />
+        <div className="flex h-[42px] items-stretch justify-between gap-4">
+          <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
+            onPick={mode => change({ mode, text: mode === "libraries" ? "" : text })} />
+          {catalogue && (
+            <select aria-label="Arrange by" value={by} onChange={e => change({ by: e.target.value as Arrangement })}
+              className="truncate bg-transparent text-right text-[15px] font-semibold text-mute">
+              <option value="title">By title</option>
+              <option value="author">By author</option>
+              <option value="category">By category</option>
+              <option value="year">By year</option>
+              <option value="room">By library</option>
+            </select>
+          )}
+        </div>
       </div>
-      <TopRow className="mb-5 flex-row-reverse border-b border-line">
-        <h2 className="font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
-        <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
-          onPick={mode => onState({ ...state, mode, text: mode === "libraries" ? "" : text })} />
-      </TopRow>
+      <h2 className="mt-3 mb-3 font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
       {catalogue
-        ? <Catalogue found={found} any={Object.values(shelves).some(s => s.books.length)} by={by} onBy={by => onState({ ...state, by })} onPick={onPick} />
+        ? <Catalogue found={found} any={Object.values(shelves).some(s => s.books.length)} by={by} onPick={onPick} />
         : (
           <div className={`grid gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${rooms.length > 1 ? "grid-cols-2" : ""}`}>
             {rooms.map(room => {
@@ -106,25 +117,16 @@ function fit(books: Row["books"], x: number, end: number) {
   return placed;
 }
 
-function Catalogue({ found, any, by, onBy, onPick }: { found: Entry[]; any: boolean; by: Arrangement; onBy: (by: Arrangement) => void; onPick: (entry: Entry) => void }) {
+function Catalogue({ found, any, by, onPick }: { found: Entry[]; any: boolean; by: Arrangement; onPick: (entry: Entry) => void }) {
   return (
     <div>
-      <label className="flex items-center justify-between gap-3 text-[15px] text-mute sm:justify-start">Arrange by
-        <Select value={by} className="w-auto! text-ink" onChange={e => onBy(e.target.value as Arrangement)}>
-          <option value="title">Title</option>
-          <option value="author">Author</option>
-          <option value="category">Category</option>
-          <option value="year">Year first published</option>
-          <option value="room">Library</option>
-        </Select>
-      </label>
-      <div className={found.length ? "mt-4 overflow-clip rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]" : ""}>
+      <div className={found.length ? "overflow-clip rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]" : ""}>
         {arrange(found, by).map(([heading, entries]) => (
           <div key={heading} className="border-b border-line last:border-0">
             <h3 className="name border-b border-line bg-hi px-4 py-1.5 text-[15px] text-mute">{heading}</h3>
             {entries.map(e => (
               <button key={`${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
-                className="grid w-full scroll-mt-40 grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
+                className="grid clear w-full grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
                 <span className="rounded-[2px] shadow-[inset_0_0_0_1px_#ffffff30]" style={{ background: leather(e.book) }} />
                 <span className="text-[15px]/[1.4] text-mute *:block">
                   <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>

@@ -47,9 +47,6 @@ export const Buttons = ({ className = "mt-3", children }: { className?: string; 
 export const Panel = ({ className = "", children }: { className?: string; children: ReactNode }) => (
   <div className={`mx-auto max-w-[760px] border border-line bg-paper rounded-[6px] p-[clamp(14px,3vw,24px)] shadow-[0_1px_2px_#0002,0_6px_18px_#0002] ${className}`}>{children}</div>
 );
-export const TopRow = ({ className = "mb-[18px]", children }: { className?: string; children: ReactNode }) => (
-  <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>{children}</div>
-);
 
 // A cover from Open Library, or nothing if it doesn't load.
 export function Cover({ id, className }: { id: number; className: string }) {

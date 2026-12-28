@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, reason, rowsIn, type Row } from "../books.ts";
 import { recordUrl } from "../lookup.ts";
 import type { Book, Shelf, Shelves } from "../types.ts";
-import { Button, Buttons, CategorySelect, Cover, Field, Input, Segments, TopRow } from "./ui.tsx";
+import { Button, Buttons, CategorySelect, Cover, Field, Input, Segments } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null }
@@ -32,6 +32,7 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
     return () => cancelAnimationFrame(frame);
   }, []);
   if (!rows.length) return null;
+  const several = cases.length > 1; // the pressed button then names the bookshelf, so its board can scroll away
 
   const choose = (row: string, index: number) => onState({ ...state, bookcase, pick: pick?.row === row && pick.index === index ? null : { row, index } });
   const put = async (row: Row, books: Book[], after = pick) => {
@@ -46,23 +47,28 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
     }
   };
   return (
-    <section>
-      <button type="button" onClick={onHome} className="-mt-2 min-h-11 text-[15px] font-semibold text-mute">‹&ensp;All libraries</button>
-      <h2>{rows[0].room}</h2>
-      <TopRow className="mt-1 mb-4 flex-row-reverse border-b border-line">
-        <p className="text-[15px] text-mute">{plural(countBooks(rows), "book")}</p>
-        <Segments value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
-      </TopRow>
-      {cases.length > 1 && (
-        <div className="bar flex gap-2 overflow-x-auto">
-          {cases.map(c => (
-            <Button key={c} aria-pressed={c === bookcase} onClick={() => { onState({ ...state, bookcase: c, pick: null }); scrollTo(0, 0); }}
-              className="flex-none aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
-          ))}
+    <section className={several ? "[--bar:102px]" : "[--bar:56px]"}>
+      <div className="bar -mt-3 pt-1">
+        <div className="flex h-[51px] items-center justify-between gap-4">
+          {/* The whole of this corner leads back, not only its small lettering. */}
+          <div className="relative">
+            <button type="button" onClick={onHome} className="block text-[13px]/[1.3] font-semibold text-mute after:absolute after:inset-0">‹&ensp;All libraries</button>
+            <h2 className="truncate text-[20px]/[1.25]">{rows[0].room}</h2>
+          </div>
+          <Segments value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
         </div>
-      )}
+        {several && (
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1.5">
+            {cases.map(c => (
+              <Button key={c} aria-pressed={c === bookcase} onClick={() => { onState({ ...state, bookcase: c, pick: null }); scrollTo(0, 0); }}
+                className="min-h-10! flex-none py-1.5! aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
+            ))}
+          </div>
+        )}
+      </div>
+      <p className="mt-3 text-[15px] text-mute">{plural(countBooks(rows), "book")}</p>
       <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
-        <div className="cornice name -mx-[16px] flex h-[38px] items-center justify-center px-3 whitespace-pre rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]"><span className="truncate">{rows[0].room}</span>, bookshelf {bookcase}</div>
+        <div className={`cornice ${several ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {bookcase}</div>
         <div ref={list}>
           {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
             const chosen = pick?.row === row.id ? pick.index : -1;
@@ -183,7 +189,7 @@ function Card({ row, index, onClose, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return (
-    <div ref={box} className="relative my-2 scroll-mt-40 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
+    <div ref={box} className="relative clear my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
       {editing
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
         : (
