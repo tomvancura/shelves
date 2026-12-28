@@ -38,8 +38,7 @@ Everything here can be done in a browser.
    - Authorized redirect URI: the Supabase callback URL
    - If the audience is left in testing mode, add each person as a test user.
 3. Paste the client ID and secret into the Supabase Google page and turn it on.
-4. Turn the **Email** provider off.
-5. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to the app's address, including the final `/`, such as `https://shelves.tomvancura.com/`.
+4. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to the app's address, including the final `/`, such as `https://shelves.tomvancura.com/`.
 
 ### 5. Database changes
 1. In Supabase, click **Connect** at the top of the project and copy the **Session pooler** address. Put the database password in place of `[YOUR-PASSWORD]`. If you don't have it, reset it in the database settings; the app doesn't use it. Letters and digits only save trouble, as other characters must be percent-encoded.
@@ -52,6 +51,14 @@ Everything here can be done in a browser.
 
 Add them as environment secrets, not repository secrets, so they stay locked until you approve. The publishing workflow stops if the environment has no reviewer.
 
+### 6. Emailed codes, for people without a Google account
+1. In [Resend](https://resend.com/domains), add a domain of your own, such as `mail.tomvancura.com`, put the records it lists at your domain provider and wait until it says **Verified**.
+2. In Resend, open **Settings > Integrations** and connect Supabase: pick the project and the domain, and send as `shelves@mail.tomvancura.com` with the name Shelves. Resend makes the key and puts it in Supabase. Never commit it or paste it anywhere else.
+3. In Supabase, open **Authentication > Sign In / Providers > Email** and turn it on. Keep **Confirm email** on: without it, people could claim addresses that aren't theirs.
+4. In **Authentication > Emails**, paste `supabase/templates/code.html` into both **Confirm sign up**, which goes to someone's first sign-in, and **Magic link or OTP**, which goes to every later one. Give both the subject `{{ .Token }} is your Shelves code`.
+
+Codes come from Supabase, which allows one a minute to each address and 25 emails an hour in all. Gmail addresses are sent to Google sign-in instead, because Gmail treats `j.smith` and `jsmith` as one address and Supabase would make two accounts.
+
 Open the address on your phone, sign in, then use **Add to Home Screen**.
 
 ## Book lookup
@@ -63,6 +70,8 @@ Year, cover and link are stored with each book in the existing `books` column, s
 ## Previews
 
 Each open pull request from a branch of this repository gets its own copy of the app at `https://shelves.tomvancura.com/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. If a pull request doesn't build, only its preview is missing.
+
+To see the sign-in screen, add `?signin` to the address. Nothing is emailed there, and any code works except all zeros.
 
 To see the wait while a photo is read, add `?wait=25` to the address: the sample answer then takes 25 seconds.
 
@@ -83,14 +92,16 @@ npm run build    # checks the types and builds into dist/
 - `src/review.ts` holds the steps of checking a scan, `src/books.ts` names and sorts books, and `src/photo.ts` cuts up the photo.
 - `src/changes.ts` describes and undoes changes. The database records them itself, in `shelf_changes`.
 - `src/components/Share.tsx` and `People.tsx` are the screens for sharing and approving. `Visitor.tsx` is what someone with a public link sees.
+- `src/components/SignIn.tsx` and `src/signin.ts` are the sign-in screen.
 - `src/style.css` holds the colours and the stone, wood, leather and brass. Layout is in Tailwind classes in the components.
 - `src/sw.js` keeps the app's files on the phone, so it opens without a connection.
 
 ## Managing it
 
 - **People:** add or remove approved people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it, and they can't be removed there. Someone removed loses access at once, what they shared stops showing, and their books stay. Being invited to a library doesn't approve anyone.
+- **Signing in:** Google or an emailed code proves an address, and the approved list decides whether it gets in. `private.address_of()` and `private.proved_address()` hold the rule. A password never counts.
 - **Sharing:** the owner of a library adds people by email under **Share**. Once they are approved, viewers can look at it, and see its photos only if the owner switches that on. Editors can also change it, always see the photos, and store new ones in the owner's folder. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()` and `save_shelf()`, which check who is asking every time. `save_shelf()` also refuses to overwrite a change the caller hasn't seen.
-- **Public links:** a library with a link can be looked at by anyone who has it, without signing in. The link is the page's address with `#s/` and a random code. `public_library()` is the only function open to people who haven't signed in, and it gives the books and the owner's chosen name, never photos or addresses. An approved person can keep the library as a viewer until the link is replaced or ended.
+- **Public links:** a library with a link can be looked at by anyone who has it, without signing in. The link is the page's address with `#s/` and a random code. `public_library()` is the only function open to people who haven't signed in, and it gives the books and the name the owner chose, never photos or addresses. An approved person can keep the library as a viewer until the link is replaced or ended.
 - **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.

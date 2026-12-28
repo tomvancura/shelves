@@ -73,7 +73,7 @@ export function Share({ sharing: { id, room, photos, link, name, people }, mine,
     <section className="mx-auto max-w-[620px]">
       <div role="radiogroup" aria-label="Who can see this library" className="overflow-hidden rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]">
         {choice("private", "Private", "Only you.")}
-        {choice("people", "Specific people", "People you add by email. They sign in with Google.")}
+        {choice("people", "Specific people", "People you add by email. They sign in with Google or an emailed code.")}
         {choice("public", "Public", "Anyone who has the link, without signing in.")}
       </div>
       {asking === "private" && (

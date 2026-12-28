@@ -11,7 +11,7 @@ export const canEdit = (l: SharedLibrary) => l.role === "editor";
 // A public link opens the app at its own page. What follows the # is never sent to the server the page comes from.
 export const linkTo = (link: string) => `${location.origin}${location.pathname}#s/${link}`;
 export const linkIn = (hash: string) => /^#s\/([\w-]+)$/.exec(hash)?.[1];
-// A link whose library is to be kept, remembered while its visitor signs in with Google.
+// A link whose library is to be kept, remembered while its visitor signs in.
 const KEEP = "shelves-keep";
 export const toKeep = () => { try { return sessionStorage.getItem(KEEP); } catch { return null; } };
 export const keepLater = (link: string | null) => { try { if (link) sessionStorage.setItem(KEEP, link); else sessionStorage.removeItem(KEEP); } catch { /* they can open the link again */ } };
@@ -24,4 +24,4 @@ export function addresses(text: string, mine = ""): { emails: string[] } | { wro
 }
 
 export const invitation = (room: string, address: string) =>
-  `I’ve shared my library “${room}” with you in Shelves. Open ${address} and sign in with the Google account I added.`;
+  `I’ve shared my library “${room}” with you in Shelves. Open ${address} and sign in with the email address I added, using Google or a code sent to it.`;

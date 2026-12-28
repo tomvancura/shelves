@@ -14,9 +14,10 @@ import { People } from "./People.tsx";
 import { Done, Review } from "./Review.tsx";
 import { Share } from "./Share.tsx";
 import { Gate, Shell, type GateProps } from "./Shell.tsx";
+import { SignIn } from "./SignIn.tsx";
 import { BackBar, Button, goLook, toTop } from "./ui.tsx";
 
-type Session = { at: "opening" } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
+type Session = { at: "opening" } | { at: "signin"; text: string } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
 
 const reload = () => location.reload();
 const leave = async () => { await api.signOut(); reload(); };
@@ -48,19 +49,12 @@ async function keep(): Promise<{ kept?: string; note?: string }> {
 
 /* Sign-in, then the library */
 type Entered = { user: User; manages: boolean; shelves: Shelves; others: Others; kept?: string; note?: string };
-async function enter(say: (text: string) => void): Promise<{ gate: GateProps } | Entered> {
+async function enter(): Promise<{ gate: GateProps } | { signin: string } | Entered> {
   if (!api.configured) return { gate: { title: "Almost ready", text: "Add your Supabase address and publishable key to src/config.ts." } };
   const failed = new URLSearchParams(location.search).has("error_description");
   try {
     const user = await api.currentUser();
-    if (!user) {
-      return { gate: {
-        title: "Find any book you own",
-        text: failed ? "Sign-in didn’t finish. Try again." : "Sign in to open your library.",
-        button: "Sign in with Google",
-        act: () => { api.signIn().catch(e => say(`Couldn’t start sign-in (${reason(e)}).`)); },
-      } };
-    }
+    if (!user) return { signin: failed ? "Sign-in didn’t finish. Try again." : toKeep() ? "Sign in to keep that library." : "Sign in to open your library." };
     const { access, manages } = await api.access(), link = toKeep();
     if (link && access !== "approved") {
       keepLater(null);
@@ -100,9 +94,10 @@ export function App() {
     if (begun.current) return;
     begun.current = true;
     if (PREVIEW) document.title = "Shelves preview";
-    enter(say).then(r => {
+    enter().then(r => {
       let note = "";
       if ("gate" in r) setSession({ at: "gate", gate: r.gate });
+      else if ("signin" in r) setSession({ at: "signin", text: r.signin });
       else {
         const l = r.others.shared.find(x => x.id === r.kept);
         if (l) setLibrary({ room: norm(l.room), bookcase: rowsIn(l.shelves, norm(l.room))[0]?.bookcase ?? 1, pick: null, from: l.id });
@@ -266,6 +261,7 @@ export function App() {
 
   let body: ReactNode = null, bar: ReactNode = null;
   if (session.at === "gate") body = <Gate {...session.gate} />;
+  else if (session.at === "signin") body = <SignIn text={session.text} onDone={() => location.assign(location.pathname)} />; // starts afresh, signed in
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
