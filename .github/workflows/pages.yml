@@ -1,0 +1,61 @@
+# Publishes the app from main, plus a preview of each open pull request at preview/pr-<number>/.
+# Needs Settings > Pages > Source set to "GitHub Actions".
+name: Publish app and previews
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+permissions: {}
+
+jobs:
+  # A pull request can't publish by itself. It asks the workflow on main to rebuild the site.
+  # Forks are left out: a preview shares its web address, and so its saved sign-in, with the live app.
+  refresh:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Ask main to rebuild
+        continue-on-error: true # a missed preview shouldn't fail the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Gather the app and previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -r docs _site
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | "\(.number) \(.head.sha)"' > previews.txt
+          while read -r number sha; do
+            git fetch --quiet --depth 1 origin "$sha"
+            # Only branches with sample.js have a preview mode that stays away from the real library.
+            git cat-file -e "$sha:docs/sample.js" 2>/dev/null || { echo "No preview for #$number"; continue; }
+            mkdir -p "_site/preview/pr-$number"
+            git archive "$sha:docs" | tar -x -C "_site/preview/pr-$number"
+            echo "Preview: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/preview/pr-$number/" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < previews.txt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

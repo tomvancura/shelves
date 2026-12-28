@@ -1,4 +1,6 @@
-import * as api from "./backend.js";
+// Previews of pull requests, and local copies, use sample books and never touch a real library.
+const PREVIEW=location.pathname.includes("/preview/")||["localhost","127.0.0.1"].includes(location.hostname);
+const api=await import(PREVIEW?"./sample.js":"./backend.js");
 
 const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t;
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
@@ -197,6 +199,7 @@ function gate(title,text,button,act){$("g-title").textContent=title;$("g-text").
 const leave=async()=>{await api.signOut();location.reload()};
 $("out").onclick=leave;
 async function start(){
+ if(PREVIEW){document.title="Shelves preview";document.querySelector("header").after(el("p","Preview with sample books. Photos aren’t really read, and nothing here touches your library.","band preview"))}
  if(!api.configured){gate("Almost ready","Add your Supabase address and publishable key to config.js.");return}
  const failed=new URLSearchParams(location.search).get("error_description");
  try{
