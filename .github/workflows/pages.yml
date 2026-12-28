@@ -52,10 +52,7 @@ jobs:
         if: steps.plan.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          safe=$(gh api "repos/$GITHUB_REPOSITORY/environments/database" \
-            --jq 'any(.protection_rules[]; .type == "required_reviewers") and .deployment_branch_policy != null') || safe=false
-          [ "$safe" = true ] || { echo "::error::Set up the database environment first, with a required reviewer and only the main branch. See README.md."; exit 1; }
+        run: .github/database/guard.sh
 
   # Building runs code from pull requests, so it's kept apart from the job that is allowed to publish.
   build:
