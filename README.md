@@ -1,7 +1,7 @@
 # Shelves
 
 Photograph a row of books, check the titles Claude reads from the spines, then find any book later.
-GitHub Pages serves the app from `docs/`. Supabase handles sign-in, books, photos and the call to Claude.
+GitHub Pages publishes the app from `docs/`. Supabase handles sign-in, books, photos and the call to Claude.
 
 ## Setup
 
@@ -23,7 +23,7 @@ Everything here can be done in a browser.
 ### 3. GitHub Pages
 1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `docs/config.js`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
 2. Push this folder to a public GitHub repository.
-3. In the repository, open **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/docs`.
+3. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. `.github/workflows/pages.yml` then publishes `docs/` on every change to `main`.
 4. Note the address, such as `https://tomvancura.github.io/shelves/`.
 
 ### 4. Google sign-in
@@ -37,6 +37,14 @@ Everything here can be done in a browser.
 5. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to your Pages address, including the final `/`.
 
 Open the address on your phone, sign in, then use **Add to Home Screen**.
+
+## Previews
+
+Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes.
+
+A preview needs no sign-in. It uses the sample books in `docs/sample.js` instead of Supabase and Claude, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `docs/backend.js`, add a stand-in to `docs/sample.js`.
+
+To run it on a computer: `python3 -m http.server -d docs`, then open `http://localhost:8000`.
 
 ## Managing it
 
