@@ -1,4 +1,5 @@
 # Publishes the app from main, plus a preview of each open pull request at preview/pr-<number>/.
+# If main has new database changes, it first waits for approval and runs them. Until then the live app stays as it is.
 # Needs Settings > Pages > Source set to "GitHub Actions".
 name: Publish app and previews
 on:
@@ -27,9 +28,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
+  # Finds new files in supabase/migrations/ and shows them on the run's page.
+  plan:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+      versions: ${{ steps.plan.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/database/plan.sh
+      - name: Check that the database job will wait for approval
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          safe=$(gh api "repos/$GITHUB_REPOSITORY/environments/database" \
+            --jq 'any(.protection_rules[]; .type == "required_reviewers") and .deployment_branch_policy != null') || safe=false
+          [ "$safe" = true ] || { echo "::error::Set up the database environment first, with a required reviewer and only the main branch. See README.md."; exit 1; }
+
   # Building runs code from pull requests, so it's kept apart from the job that is allowed to publish.
   build:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: plan
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -76,8 +106,46 @@ jobs:
         with:
           path: _site
 
+  # Waits until a reviewer approves it on the run's page. The secrets are only handed over after that.
+  database:
+    needs: [plan, build]
+    if: needs.plan.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: database
+    env:
+      PGSSLMODE: require
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Anyone can download this repository's artifacts, so the copy is encrypted before it is uploaded.
+      - name: Make an encrypted copy of the data
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "::error::The DATABASE_URL secret is missing from the database environment."; exit 1; }
+          [ "${#BACKUP_PASSPHRASE}" -ge 20 ] || { echo "::error::The BACKUP_PASSPHRASE secret is missing or shorter than 20 characters."; exit 1; }
+          docker run --rm -e DATABASE_URL -e PGSSLMODE postgres:17 sh -c 'pg_dump "$DATABASE_URL" --schema=public --schema=private --no-owner' > "$RUNNER_TEMP/shelves.sql"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            --output "$RUNNER_TEMP/shelves.sql.gpg" "$RUNNER_TEMP/shelves.sql" 3<<< "$BACKUP_PASSPHRASE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: database-before-this-change
+          path: ${{ runner.temp }}/shelves.sql.gpg
+          if-no-files-found: error
+          retention-days: 90
+      - name: Run the approved changes
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APPROVED: ${{ needs.plan.outputs.versions }}
+        run: .github/database/apply.sh
+
   publish:
-    needs: build
+    needs: [build, database]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.database.result == 'success' || needs.database.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

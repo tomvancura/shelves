@@ -9,7 +9,7 @@ Everything here can be done in a browser.
 
 ### 1. Supabase project
 1. Create a project at supabase.com on the Free plan.
-2. Open **SQL Editor**, paste all of the oldest file in `supabase/migrations/` and run it. Do the same with each newer one, in order.
+2. Open **SQL Editor**, paste all of the oldest file in `supabase/migrations/` and run it. Do the same, in order, with the others numbered in `.github/database/already-live.txt`. GitHub runs any later ones, once step 5 is done.
 3. Approve yourself, using your Google address in lowercase. You can add everyone else in the app:
    ```sql
    insert into private.approved_users (email, manages) values ('you@gmail.com', true);
@@ -40,6 +40,17 @@ Everything here can be done in a browser.
 3. Paste the client ID and secret into the Supabase Google page and turn it on.
 4. Turn the **Email** provider off.
 5. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to the app's address, including the final `/`, such as `https://shelves.tomvancura.com/`.
+
+### 5. Database changes
+1. In Supabase, click **Connect** at the top of the project and copy the **Session pooler** address. Put the database password in place of `[YOUR-PASSWORD]`. If you don't have it, reset it in the database settings; the app doesn't use it. Letters and digits only save trouble, as other characters must be percent-encoded.
+2. In the repository, open **Settings > Environments** and create one named exactly `database`.
+   - Tick **Required reviewers**, add yourself, and leave **Prevent self-review** off.
+   - Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`.
+3. Under **Environment secrets**, add:
+   - `DATABASE_URL`: the address from step 1.
+   - `BACKUP_PASSPHRASE`: a random passphrase of at least 20 characters. Keep it in a password manager too, because the copies can't be opened without it.
+
+Add them as environment secrets, not repository secrets, so they stay locked until you approve. The publishing workflow stops if the environment has no reviewer.
 
 Open the address on your phone, sign in, then use **Add to Home Screen**.
 
@@ -84,5 +95,9 @@ npm run build    # checks the types and builds into dist/
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
 - **Undo:** every change to a row is kept for 30 days under **Recent changes**, at the bottom of the app. Photos are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
-- **Database changes:** each is a file in `supabase/migrations/`, and those files match what is live. `tests/database.test.ts` runs them all.
-- **Backups:** undo is not a backup, because it is in the same database. The Free plan has none, so export the `shelves` table now and then.
+- **Database changes:** each is a new file in `supabase/migrations/`, and `tests/database.test.ts` runs them all.
+  - After a merge to `main`, the publishing workflow shows any new file on its page under **Actions** and waits. Choose **Review deployments**, tick `database` and approve. GitHub then saves an encrypted copy of the data, runs the file and publishes the app.
+  - Until you approve, the live app and previews stay as they are. If you reject, or a file fails, the app isn't published, and the next run asks again.
+  - Each file runs once, as one transaction, so one that fails changes nothing. Correct it in place and merge again. A file that is live can't be edited: add a new one. Don't write `begin;` or `commit;` in a file.
+  - Don't change the live tables or functions in Supabase's own editor, or the files stop matching.
+- **Backups:** undo is not a backup, because it is in the same database. The Free plan has none. Each approved database change first saves a copy, kept for 90 days, under **Artifacts** on the run's page. It holds the app's tables, but not photos or sign-in accounts. Unzip it and open it with `gpg --decrypt --output shelves.sql shelves.sql.gpg`. Between changes, export the `shelves` table now and then.
