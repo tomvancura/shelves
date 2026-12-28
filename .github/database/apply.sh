@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the approved files on the database in DATABASE_URL, in order and once each.
-# APPROVED holds the numbers of the files that were shown. Anything else that is waiting stops the run.
+# Runs the new files on the database in DATABASE_URL, in order and once each.
+# PLANNED holds the numbers of the files that plan.sh found and showed. Anything else that is waiting stops the run.
 # Each file and its line in the history run as one transaction, so a file that fails changes nothing.
 # The history table is the one Supabase's own tools use.
 set -euo pipefail
@@ -30,7 +30,7 @@ waiting=()
 for path in supabase/migrations/*.sql; do
   file=$(basename "$path" .sql) version=${path##*/} version=${version%%_*}
   if grep -qx "$version" <<< "$ran"; then continue; fi
-  [[ " $APPROVED " == *" $version "* ]] || fail "$file hasn't run on the database, but wasn't in what you approved. No change ran."
+  [[ " $PLANNED " == *" $version "* ]] || fail "$file hasn't run on the database, but wasn't in this run's plan. No change ran."
   waiting+=("$file")
 done
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Works out which files in supabase/migrations/ are new since the last change approved in the "database" environment,
+# Works out which files in supabase/migrations/ are new since the last change that ran in the "database" environment,
 # and shows them on the run's page. It only reads the repository and GitHub, never the database.
 set -euo pipefail
 shopt -s inherit_errexit
@@ -9,7 +9,7 @@ fail() { echo "::error::$1"; exit 1; }
 versions() { sed -E 's/_.*//'; }
 
 # The commit whose changes last ran successfully, or nothing if none has yet.
-approved() {
+last_run() {
   local ids id
   ids=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=database&per_page=100" --jq '.[].id')
   for id in $ids; do
@@ -20,7 +20,7 @@ approved() {
   done
 }
 
-since=$(approved)
+since=$(last_run)
 files=$(ls "$folder")
 odd=$(grep -vE '^[0-9]{14}_[a-z0-9_]+\.sql$' <<< "$files" || true)
 [ -z "$odd" ] || fail "Name these like 20270131120000_what_it_does.sql, or they would be skipped: ${odd//$'\n'/, }"
@@ -50,7 +50,7 @@ done
     sed 's/^/- /' .github/database/already-live.txt
   fi
   if [ -n "$new" ]; then
-    echo "## Database changes to approve"
+    echo "## Database changes that run after a merge to main"
     for file in $new; do
       echo "### $file"
       echo "Lines that mention drop, delete or truncate:"
