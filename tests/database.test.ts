@@ -8,18 +8,25 @@ const ANNA = "00000000-0000-0000-0000-00000000000a", BEN = "00000000-0000-0000-0
 const db = new PGlite(), folder = "supabase/migrations/";
 const [first, ...rest] = readdirSync(folder).sort().map(f => readFileSync(folder + f, "utf8"));
 
-// The parts of Supabase the migrations rely on.
+// The parts of Supabase the migrations rely on. Its tables have every column they have live, because one can clash with a name in a function.
 const SUPABASE = `
   create role anon; create role authenticated;
   create schema auth; create schema storage;
   grant usage on schema public, auth, storage to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
-  create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{"provider":"google"}', email_confirmed_at timestamptz default now(), email_change_sent_at timestamptz);
-  create table auth.identities (user_id uuid references auth.users on delete cascade, provider text default 'google', identity_data jsonb);
+  create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{"provider":"google"}', email_confirmed_at timestamptz default now(), email_change_sent_at timestamptz,
+    instance_id uuid, aud text, role text, encrypted_password text, invited_at timestamptz, confirmation_token text, confirmation_sent_at timestamptz, recovery_token text, recovery_sent_at timestamptz,
+    email_change_token_new text, email_change text, last_sign_in_at timestamptz, raw_user_meta_data jsonb, is_super_admin boolean, created_at timestamptz, updated_at timestamptz, phone text,
+    phone_confirmed_at timestamptz, phone_change text, phone_change_token text, phone_change_sent_at timestamptz, confirmed_at timestamptz, email_change_token_current text, email_change_confirm_status smallint,
+    banned_until timestamptz, reauthentication_token text, reauthentication_sent_at timestamptz, is_sso_user boolean, deleted_at timestamptz, is_anonymous boolean);
+  create table auth.identities (user_id uuid references auth.users on delete cascade, provider text default 'google', identity_data jsonb,
+    id uuid, provider_id text, email text, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
   create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
-  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text default (auth.jwt() ->> 'sub'), created_at timestamptz default now());
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[],
+    owner uuid, owner_id text, created_at timestamptz, updated_at timestamptz, avif_autodetection boolean, type text, versioning_status text, lifecycle_configuration jsonb, lifecycle_configuration_generation uuid);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text default (auth.jwt() ->> 'sub'), created_at timestamptz default now(),
+    owner uuid, updated_at timestamptz, last_accessed_at timestamptz, metadata jsonb, path_tokens text[], version text, user_metadata jsonb, archived_at timestamptz, is_delete_marker boolean, is_versioned boolean);
   alter table storage.objects enable row level security;
   grant all on storage.objects to authenticated;
   create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
