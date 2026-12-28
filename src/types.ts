@@ -44,7 +44,6 @@ export interface SharedLibrary { id: string; owner: string; email: string; photo
 export interface People {
   waiting: { email: string; by: string; yours: boolean }[];
   approved: { email: string; manages: boolean }[];
-  declined: string[];
 }
 
 // What the app needs from a server. backend.ts is the real one and sample.ts stands in for it in previews.

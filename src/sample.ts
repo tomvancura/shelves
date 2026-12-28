@@ -91,7 +91,6 @@ function change(id: string, after: Shelf | null) {
 const people: People = {
   waiting: [{ email: "carol@example.com", by: "Ben Carter", yours: false }],
   approved: [{ email: ME, manages: true }, { email: "anna.novak@example.com", manages: false }, { email: "ben.carter@example.com", manages: false }],
-  declined: [],
 };
 const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, people: [{ email: "ben.carter@example.com", opened: true, approved: true }] } };
 let shared: SharedLibrary[] = [
@@ -169,7 +168,7 @@ export const sample: Backend = {
     for (const email of emails) {
       if (list.some(p => p.email === email)) continue;
       list.push({ email, opened: false, approved: false });
-      if (!isApproved(email) && !people.declined.includes(email) && !people.waiting.some(p => p.email === email)) people.waiting.push({ email, by: "", yours: true });
+      if (!isApproved(email) && !people.waiting.some(p => p.email === email)) people.waiting.push({ email, by: "", yours: true });
     }
   },
   async stopSharing(id, email) {
@@ -185,8 +184,8 @@ export const sample: Backend = {
   async approve(email, approved) {
     people.waiting = people.waiting.filter(p => p.email !== email);
     people.approved = people.approved.filter(p => p.email !== email);
-    people.declined = people.declined.filter(e => e !== email);
-    if (approved) people.approved.push({ email, manages: false }); else people.declined.push(email);
+    if (approved) people.approved.push({ email, manages: false });
+    else if (Object.values(viewers).some(v => v.people.some(p => p.email === email))) people.waiting.push({ email, by: "", yours: true });
   },
 
   async readRow(_, width, height) {

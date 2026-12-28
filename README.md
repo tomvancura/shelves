@@ -72,7 +72,7 @@ npm run build    # checks the types and builds into dist/
 
 ## Managing it
 
-- **People:** approve, decline or remove people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it. Someone removed loses access at once, what they shared stops showing, and their books stay.
+- **People:** approve or remove people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it. Someone removed loses access at once, what they shared stops showing, and their books stay.
 - **Sharing:** the owner of a library adds people by email under **Share**. They can look at it once they are approved, and see its photos only if the owner switches that on. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()`, which check who is asking every time.
 - **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.

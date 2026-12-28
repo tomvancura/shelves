@@ -158,7 +158,7 @@ const call = async <T>(who: string, f: string, params: unknown[] = []) => (await
 const libraryOf = async (who: string, name: string) => (await all(`select id from public.libraries where owner_id = '${who}' and name = '${name}'`))[0].id as string;
 const viewers = async (who: string, room: string) => (await call<{ room: string; people: Person[] }[]>(who, "my_sharing")).find(l => l.room === room)!.people;
 const shared = (who: string) => call<Shared[]>(who, "shared_with_me");
-const people = () => call<{ waiting: { email: string; by: string; yours: boolean }[]; approved: { email: string; manages: boolean }[]; declined: string[] }>(ANNA, "people");
+const people = () => call<{ waiting: { email: string; by: string; yours: boolean }[]; approved: { email: string; manages: boolean }[] }>(ANNA, "people");
 const approve = (email: string, yes: boolean) => call(ANNA, "approve_person", [email, yes]);
 
 test("people see a library only while it is shared with them, and only that one", async () => {
@@ -250,7 +250,7 @@ test("someone invited waits until they are approved", async () => {
   assert.equal((await access(STRANGER)).access, "waiting");
   assert.deepEqual(await shared(STRANGER), []);
   const now = await people();
-  assert.deepEqual([now.waiting, now.declined], [[], ["c@example.com"]]);
+  assert.deepEqual([now.waiting.map(p => p.email), now.approved.some(p => p.email === "c@example.com")], [["c@example.com"], false], "removed, but still invited");
   await assert.rejects(approve("a@example.com", false), /can’t be removed/);
 });
 

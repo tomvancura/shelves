@@ -30,13 +30,6 @@ create unique index approved_users_plain on private.approved_users (private.plai
 alter table private.approved_users add column manages boolean not null default false; -- may approve others
 update private.approved_users set manages = true where (select count(*) from private.approved_users) = 1;
 
--- People who were declined, or removed later. Inviting them again doesn't ask again.
-create table private.declined_users (
-  email text primary key check (email = private.plain_email(email)),
-  declined_at timestamptz not null default now()
-);
-alter table private.declined_users enable row level security;
-
 create function private.is_approved_account(account uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.approved_users a where private.plain_email(a.email) = private.address_of(account));
@@ -187,25 +180,21 @@ begin
       from private.library_viewers v join public.libraries l on l.id = v.library_id
       where private.is_approved_account(l.owner_id)
         and not exists (select 1 from private.approved_users a where private.plain_email(a.email) = private.plain_email(v.email))
-        and not exists (select 1 from private.declined_users d where d.email = private.plain_email(v.email))
       group by private.plain_email(v.email)) w),
-    'approved', (select jsonb_agg(jsonb_build_object('email', a.email, 'manages', a.manages) order by a.manages desc, a.email) from private.approved_users a),
-    'declined', (select coalesce(jsonb_agg(d.email order by d.email), '[]') from private.declined_users d));
+    'approved', (select jsonb_agg(jsonb_build_object('email', a.email, 'manages', a.manages) order by a.manages desc, a.email) from private.approved_users a));
 end $$;
 
--- Lets someone in, or keeps them out. Nobody's books are deleted.
+-- Adds someone to the approved list, or takes them off it. Nobody's books are deleted.
 create function public.approve_person(person text, approved boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.must_manage();
   if approved then
-    delete from private.declined_users d where d.email = private.plain_email(person);
     insert into private.approved_users (email) values (lower(btrim(person))) on conflict do nothing;
   elsif exists (select 1 from private.approved_users a where a.manages and private.plain_email(a.email) = private.plain_email(person)) then
     raise exception 'The person who runs Shelves can’t be removed.';
   else
     delete from private.approved_users a where private.plain_email(a.email) = private.plain_email(person);
-    insert into private.declined_users (email) values (private.plain_email(person)) on conflict do nothing;
   end if;
 end $$;
 
