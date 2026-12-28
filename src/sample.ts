@@ -4,10 +4,11 @@ import { norm } from "./books.ts";
 import type { Backend, Book, Change, People, Reading, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com", NAME = "Sam Reader";
-const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
+// A few have what Open Library adds.
+const book = (title: string, author: string, category: string, found?: Pick<Book, "year" | "cover" | "ol">): Book => ({ title, author, category, dir: "down", ...found });
 const library: Shelves = {
   "study-1-1": { room: "Study", bookcase: 1, shelf: 1, photo: "", books: [
-    book("The Hobbit", "J. R. R. Tolkien", "Fantasy"),
+    book("The Hobbit", "J. R. R. Tolkien", "Fantasy", { year: 1937, cover: 14627509, ol: "/works/OL27482W" }),
     book("Invisible Cities", "Italo Calvino", "Fiction"),
     book("The Name of the Rose", "Umberto Eco", "Crime & mystery"),
     book("Middlemarch", "George Eliot", "Fiction"),
@@ -60,7 +61,7 @@ const library: Shelves = {
   "study-2-3": { room: "Study", bookcase: 2, shelf: 3, photo: "", books: [
     book("Leaves of Grass", "Walt Whitman", "Poetry & drama"),
     book("The Waste Land", "T. S. Eliot", "Poetry & drama"),
-    book("Ariel", "Sylvia Plath", "Poetry & drama"),
+    book("Ariel", "Sylvia Plath", "Poetry & drama", { year: 1965, cover: 33279, ol: "/works/OL1865549W" }),
     book("Hamlet", "William Shakespeare", "Poetry & drama"),
   ] },
   "living_20room-1-1": { room: "Living room", bookcase: 1, shelf: 1, photo: "", books: [
@@ -104,7 +105,7 @@ const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", 
 let shared: SharedLibrary[] = [
   { id: "anna-1", owner: "Anna Novak", email: "anna.novak@example.com", photos: true, fresh: true, room: "Living room", role: "editor", folder: "", shelves: {
     "living_20room-1-1": { room: "Living room", bookcase: 1, shelf: 1, photo: "", books: [
-      book("Austerlitz", "W. G. Sebald", "Fiction"),
+      book("Austerlitz", "W. G. Sebald", "Fiction", { year: 2001, cover: 227868, ol: "/works/OL46615W" }),
       book("The Unbearable Lightness of Being", "Milan Kundera", "Fiction"),
       book("Invisible Cities", "Italo Calvino", "Fiction"),
       book("The Trial", "Franz Kafka", "Fiction"),
@@ -119,7 +120,7 @@ let shared: SharedLibrary[] = [
   { id: "ben-1", owner: "Ben Carter", email: "ben.carter@example.com", photos: true, fresh: false, room: "Kitchen", role: "viewer", folder: "", shelves: {
     "kitchen-1-1": { room: "Kitchen", bookcase: 1, shelf: 1, photo: "", books: [
       book("Salt, Fat, Acid, Heat", "Samin Nosrat", "Cooking"),
-      book("An Everlasting Meal", "Tamar Adler", "Cooking"),
+      book("An Everlasting Meal", "Tamar Adler", "Cooking", { year: 2011, cover: 7132381, ol: "/works/OL16299816W" }),
       book("The Art of Fermentation", "Sandor Ellix Katz", "Cooking"),
     ] },
   } },
