@@ -3,16 +3,7 @@ import { api } from "../api.ts";
 import { reason, where } from "../books.ts";
 import { describe, laterChanges, rowOf } from "../changes.ts";
 import type { Change } from "../types.ts";
-import { Bar, Button, Panel, toTop } from "./ui.tsx";
-
-export const ChangesBar = ({ onBack }: { onBack: () => void }) => (
-  <Bar className="pb-2.5">
-    <div className="relative max-w-max">
-      <button type="button" onClick={onBack} className="block text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ Back</button>
-      <h2 className="text-[20px]/[25px]">Recent changes</h2>
-    </div>
-  </Bar>
-);
+import { Button, Panel, toTop } from "./ui.tsx";
 
 const PAGE = 30;
 const when = (at: string) => new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });

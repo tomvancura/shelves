@@ -1,7 +1,9 @@
 // Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
-import type { Backend, Book, Change, Reading, Shelf, Shelves } from "./types.ts";
+import { norm } from "./books.ts";
+import type { Backend, Book, Change, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
+const ME = "reader@example.com";
 const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
 const library: Shelves = {
   "study-1-1": { room: "Study", bookcase: 1, shelf: 1, photo: "", books: [
@@ -85,6 +87,45 @@ function change(id: string, after: Shelf | null) {
   if (JSON.stringify(before) !== JSON.stringify(after)) changes.unshift({ id: changes.length + 1, at: new Date().toISOString(), before, after });
 }
 
+// Made-up people. Anna and Ben share a library each, and Ben has invited someone who isn't approved yet.
+const people: People = {
+  waiting: [{ email: "carol@example.com", by: "Ben Carter", yours: false }],
+  approved: [{ email: ME, manages: true }, { email: "anna.novak@example.com", manages: false }, { email: "ben.carter@example.com", manages: false }],
+  declined: [],
+};
+const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, people: [{ email: "ben.carter@example.com", opened: true, approved: true }] } };
+let shared: SharedLibrary[] = [
+  { id: "anna-1", owner: "Anna Novak", email: "anna.novak@example.com", photos: false, fresh: true, shelves: {
+    "living_20room-1-1": { room: "Living room", bookcase: 1, shelf: 1, photo: "", books: [
+      book("Austerlitz", "W. G. Sebald", "Fiction"),
+      book("The Unbearable Lightness of Being", "Milan Kundera", "Fiction"),
+      book("Invisible Cities", "Italo Calvino", "Fiction"),
+      book("The Trial", "Franz Kafka", "Fiction"),
+      book("Solaris", "Stanisław Lem", "Science fiction"),
+    ] },
+    "living_20room-1-2": { room: "Living room", bookcase: 1, shelf: 2, photo: "", books: [
+      book("Thinking Architecture", "Peter Zumthor", "Architecture"),
+      book("In Praise of Shadows", "Jun’ichirō Tanizaki", "Essays"),
+      book("Cities for People", "Jan Gehl", "Urban planning"),
+    ] },
+  } },
+  { id: "ben-1", owner: "Ben Carter", email: "ben.carter@example.com", photos: true, fresh: false, shelves: {
+    "kitchen-1-1": { room: "Kitchen", bookcase: 1, shelf: 1, photo: "", books: [
+      book("Salt, Fat, Acid, Heat", "Samin Nosrat", "Cooking"),
+      book("An Everlasting Meal", "Tamar Adler", "Cooking"),
+      book("The Art of Fermentation", "Sandor Ellix Katz", "Cooking"),
+    ] },
+  } },
+];
+const isApproved = (email: string) => people.approved.some(p => p.email === email);
+// Every library has a record, which goes with its last row.
+function sharing(): Sharing[] {
+  const rooms = new Map(Object.values(library).map(s => [norm(s.room), s.room]));
+  for (const key of Object.keys(viewers)) if (!rooms.has(key)) delete viewers[key];
+  for (const [key, room] of rooms) viewers[key] ??= { id: key, room, photos: false, people: [] };
+  return structuredClone(Object.values(viewers)).map(s => ({ ...s, people: s.people.map(p => ({ ...p, approved: isApproved(p.email) })) }));
+}
+
 // What "reading" any photo returns: easy books, then a misspelling, a missing author and a bare name.
 const SPINES: Reading[] = [
   book("Dune", "Frank Herbert", "Science fiction"),
@@ -102,10 +143,10 @@ const pictures = new Map<string, string>();
 
 export const sample: Backend = {
   configured: true,
-  currentUser: async () => ({ id: "sample", email: "a sample reader" }),
+  currentUser: async () => ({ id: "sample", email: ME }),
   signIn: async () => {},
   signOut: async () => {},
-  isApproved: async () => true,
+  access: async () => ({ access: "approved", manages: true }),
 
   loadShelves: async () => structuredClone(library),
   saveShelf: async (id, { room, bookcase, shelf, photo, books }) => change(id, { room, bookcase, shelf, photo, books }),
@@ -119,6 +160,34 @@ export const sample: Backend = {
   },
   tidyPhotos: async () => {},
   photoUrl: async path => pictures.get(path) ?? "",
+  sharedPhotoUrl: async () => "",
+
+  loadSharing: async () => sharing(),
+  loadShared: async () => structuredClone(shared.filter(l => isApproved(l.email))),
+  async share(id, emails) {
+    const { people: list } = viewers[id];
+    for (const email of emails) {
+      if (list.some(p => p.email === email)) continue;
+      list.push({ email, opened: false, approved: false });
+      if (!isApproved(email) && !people.declined.includes(email) && !people.waiting.some(p => p.email === email)) people.waiting.push({ email, by: "", yours: true });
+    }
+  },
+  async stopSharing(id, email) {
+    const s = viewers[id];
+    s.people = email ? s.people.filter(p => p.email !== email) : [];
+    if (!email) s.photos = false;
+    people.waiting = people.waiting.filter(p => !p.yours || Object.values(viewers).some(v => v.people.some(q => q.email === p.email)));
+  },
+  showPhotos: async (id, shown) => { viewers[id].photos = shown; },
+  openedLibrary: async id => { shared = shared.map(l => l.id === id ? { ...l, fresh: false } : l); },
+  leaveLibrary: async id => { shared = shared.filter(l => l.id !== id); },
+  loadPeople: async () => structuredClone(people),
+  async approve(email, approved) {
+    people.waiting = people.waiting.filter(p => p.email !== email);
+    people.approved = people.approved.filter(p => p.email !== email);
+    people.declined = people.declined.filter(e => e !== email);
+    if (approved) people.approved.push({ email, manages: false }); else people.declined.push(email);
+  },
 
   async readRow(_, width, height) {
     await pause(WAIT);

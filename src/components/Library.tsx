@@ -2,14 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, reason, rowsIn, type Row } from "../books.ts";
 import { recordUrl } from "../lookup.ts";
-import type { Book, Shelf, Shelves } from "../types.ts";
+import { status } from "../sharing.ts";
+import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Toggle, toTop } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
-export interface LibraryState { room: string; bookcase: number; pick: Pick | null }
+export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string } // from: the id of a library someone shared
 
 interface Props {
-  shelves: Shelves;
+  shelves: Shelves; // the user's own rows, or those of the shared library
+  shared?: SharedLibrary; // set when it is someone else's, so there is nothing to change
+  sharing?: Sharing;
   state: LibraryState;
   photos: boolean;
   onState: (state: LibraryState) => void;
@@ -17,6 +20,8 @@ interface Props {
   onHome: () => void;
   onSave: (id: string, shelf: Shelf) => Promise<unknown>;
   onRemove: (row: Row) => void;
+  onShare: () => void;
+  onLeave: () => void;
   say: (text: string) => void;
 }
 
@@ -27,14 +32,14 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
 }
 
 /* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
-export function LibraryBar({ shelves, state, photos, onState, onPhotos, onHome }: Omit<Props, "onSave" | "onRemove" | "say">) {
+export function LibraryBar({ shelves, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "onSave" | "onRemove" | "onShare" | "onLeave" | "say">) {
   const { rows, cases, bookcase } = open(state, shelves);
   if (!rows.length) return null;
   return (
     <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
       {/* The whole of this corner leads back, not only its small lettering. */}
       <div className="relative max-sm:flex-1 sm:max-w-1/3 sm:flex-none">
-        <button type="button" onClick={onHome} className="block text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries</button>
+        <button type="button" onClick={onHome} className="block max-w-full truncate text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries{shared && ` · ${shared.owner}`}</button>
         <h2 className="truncate text-[20px]/[25px]">{rows[0].room}</h2>
       </div>
       {cases.length > 1 && (
@@ -45,13 +50,13 @@ export function LibraryBar({ shelves, state, photos, onState, onPhotos, onHome }
           ))}
         </div>
       )}
-      <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
+      {(!shared || shared.photos) && <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />}
     </Bar>
   );
 }
 
 /* Library > bookshelf > row */
-export function Library({ shelves, state, photos, onState, onSave, onRemove, say }: Omit<Props, "onPhotos" | "onHome">) {
+export function Library({ shelves, shared, sharing, state, photos, onState, onSave, onRemove, onShare, onLeave, say }: Omit<Props, "onPhotos" | "onHome">) {
   const { pick } = state, { rows, cases, bookcase } = open(state, shelves);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
   // A book opened from the catalogue is brought into the middle of the screen.
@@ -77,7 +82,10 @@ export function Library({ shelves, state, photos, onState, onSave, onRemove, say
   };
   return (
     <section>
-      <p className="text-[15px] text-mute">{plural(countBooks(rows), "book")}</p>
+      <div className="flex items-center justify-between gap-3 text-[15px]/[1.4] text-mute">
+        <p>{plural(countBooks(rows), "book")}. {shared ? "You can look, not change." : `${status(sharing)}.`}</p>
+        {shared ? <Leave onLeave={onLeave} /> : sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>}
+      </div>
       <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
         <div className={`cornice ${several ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {bookcase}</div>
         <div ref={list}>
@@ -86,16 +94,16 @@ export function Library({ shelves, state, photos, onState, onSave, onRemove, say
             return (
               <div key={row.id}>
                 <div className="recess overflow-x-auto overscroll-x-contain px-2.5 pt-4">
-                  {photos
-                    ? <PhotoRow row={row} chosen={chosen} onChoose={i => choose(row.id, i)} say={say} />
+                  {photos && (!shared || shared.photos)
+                    ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row.id, i)} say={say} />
                     : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row.id, i)} />}
                 </div>
                 <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
                   <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
-                  <RemoveRow onRemove={() => onRemove(row)} />
+                  {!shared && <RemoveRow onRemove={() => onRemove(row)} />}
                 </div>
                 {row.books[chosen] && (
-                  <Card key={chosen} row={row} index={chosen} onClose={() => choose(row.id, chosen)}
+                  <Card key={chosen} fixed={!!shared} row={row} index={chosen} onClose={() => choose(row.id, chosen)}
                     onEdit={book => put(row, row.books.with(chosen, book))}
                     onRemove={() => put(row, row.books.toSpliced(chosen, 1), null)} />
                 )}
@@ -123,6 +131,17 @@ function RemoveRow({ onRemove }: { onRemove: () => void }) {
       {{ closed: "⋯", open: "Remove row", sure: "Tap again to remove" }[step]}
     </button>
   );
+}
+
+// Taking a shared library off the list asks for a second tap too.
+function Leave({ onLeave }: { onLeave: () => void }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const timer = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(timer);
+  }, [sure]);
+  return <button type="button" className="min-h-11 flex-none font-semibold text-ink underline underline-offset-3" onClick={() => sure ? onLeave() : setSure(true)}>{sure ? "Tap again to remove" : "Remove from my list"}</button>;
 }
 
 interface RowProps { row: Row; chosen: number; onChoose: (index: number) => void }
@@ -171,15 +190,17 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
 }
 
 /* The row's photo, with a frame to tap around each book */
-function PhotoRow({ row, chosen, onChoose, say }: RowProps & { say: (text: string) => void }) {
+function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: boolean; say: (text: string) => void }) {
   const [url, setUrl] = useState<string>();
   const { photo } = row;
   useEffect(() => {
     if (!photo) return;
-    let gone = false;
-    api.photoUrl(photo).then(u => { if (!gone) setUrl(u); }, () => { if (!gone) say("Couldn’t load the photo. Check your connection."); });
-    return () => { gone = true; };
-  }, [photo, say]);
+    let gone = false, copy = "";
+    (shared ? api.sharedPhotoUrl(photo).then(u => copy = u) : api.photoUrl(photo)).then(u => {
+      if (gone) URL.revokeObjectURL(copy); else setUrl(u);
+    }, () => { if (!gone) say("Couldn’t load the photo. Check your connection."); });
+    return () => { gone = true; URL.revokeObjectURL(copy); };
+  }, [photo, shared, say]);
   if (!photo) return <p className="h-[178px] pt-[70px] text-[#e9d9b8]">No photo was stored for this row.</p>;
   return (
     <div className="relative inline-block h-[178px] align-bottom">
@@ -195,8 +216,8 @@ function PhotoRow({ row, chosen, onChoose, say }: RowProps & { say: (text: strin
 const pct = (v: number) => `${v * 100}%`;
 
 /* The chosen book */
-interface CardProps { row: Row; index: number; onClose: () => void; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
-function Card({ row, index, onClose, onEdit, onRemove }: CardProps) {
+interface CardProps { fixed: boolean; row: Row; index: number; onClose: () => void; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
+function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return (
@@ -211,7 +232,7 @@ function Card({ row, index, onClose, onEdit, onRemove }: CardProps) {
             <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
             <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
             {book.ol && <p><a href={recordUrl(book.ol)} target="_blank" rel="noopener" className="underline">Open Library record</a></p>}
-            <button type="button" className="-mb-2 min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>
+            {!fixed && <button type="button" className="-mb-2 min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
           </div>
         )}
     </div>

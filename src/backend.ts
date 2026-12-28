@@ -1,7 +1,7 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Backend, Change, Reading, Shelf, Shelves } from "./types.ts";
+import type { Access, Backend, Change, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -20,6 +20,10 @@ const base64 = (blob: Blob) => new Promise<string>((ok, no) => {
 const currentUser = async () => must(await sb.auth.getSession()).session?.user ?? null;
 const urls = new Map<string, { url: string; until: number }>(); // links last an hour; reuse them for 50 minutes
 
+type Rows = (Shelf & { id: string })[];
+const byId = (rows: Rows): Shelves => Object.fromEntries(rows.map(({ id, ...s }) => [id, s]));
+const call = async <T>(name: string, args?: object) => must(await sb.rpc(name, args)) as T;
+
 async function read(body: object): Promise<Reading[]> {
   const { data, error } = await sb.functions.invoke("read-spines", { body });
   if (!error) return data.books;
@@ -35,11 +39,11 @@ export const backend: Backend = {
     options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } },
   })),
   signOut: () => sb.auth.signOut({ scope: "local" }),
-  isApproved: async () => must(await sb.rpc("is_approved")) === true,
+  access: () => call<Access>("my_access"),
 
   async loadShelves() {
     const rows = must(await sb.from("shelves").select("id, room, bookcase, shelf, photo, books").order("id").limit(1000));
-    return Object.fromEntries((rows as (Shelf & { id: string })[]).map(({ id, ...s }) => [id, s])) satisfies Shelves;
+    return byId(rows as Rows);
   },
   saveShelf: async (id, s) => must(await sb.from("shelves").upsert({
     id, room: s.room, bookcase: s.bookcase, shelf: s.shelf, photo: s.photo, books: s.books, updated_at: new Date().toISOString(),
@@ -57,7 +61,7 @@ export const backend: Backend = {
     return path;
   },
   async tidyPhotos() {
-    const unused = must(await sb.rpc("unused_photos")) as string[];
+    const unused = await call<string[]>("unused_photos");
     if (unused.length) must(await photos().remove(unused.slice(0, 1000)));
   },
   async photoUrl(path) {
@@ -67,6 +71,18 @@ export const backend: Backend = {
     urls.set(path, { url, until: Date.now() + 3e6 });
     return url;
   },
+  // Asked for each time, because a link would go on working after sharing stops.
+  sharedPhotoUrl: async path => URL.createObjectURL(must(await photos().download(path))!),
+
+  loadSharing: () => call<Sharing[]>("my_sharing"),
+  loadShared: async () => (await call<(Omit<SharedLibrary, "shelves"> & { rows: Rows })[]>("shared_with_me")).map(({ rows, ...l }) => ({ ...l, shelves: byId(rows) })),
+  share: (library, emails) => call("share_library", { library, emails }),
+  stopSharing: (library, person) => call("stop_sharing", { library, person }),
+  showPhotos: (library, shown) => call("show_photos", { library, shown }),
+  openedLibrary: library => call("opened_library", { library }),
+  leaveLibrary: library => call("leave_library", { library }),
+  loadPeople: () => call<People>("people"),
+  approve: (person, approved) => call("approve_person", { person, approved }),
 
   readRow: async (blob, width, height) => read({ kind: "row", width, height, images: [await base64(blob)] }),
   readSpines: async blobs => read({ kind: "split", images: await Promise.all(blobs.map(base64)) }),
