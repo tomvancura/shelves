@@ -1,0 +1,65 @@
+// Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
+// It never contacts Supabase or Claude, so a preview can't read or change a real library.
+import type { Backend, Book, Reading, Shelves } from "./types.ts";
+
+const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
+const library: Shelves = {
+  "study-1-1": { room: "Study", bookcase: 1, shelf: 1, photo: "", books: [
+    book("The Hobbit", "J. R. R. Tolkien", "Fantasy"),
+    book("Invisible Cities", "Italo Calvino", "Fiction"),
+    book("The Name of the Rose", "Umberto Eco", "Crime & mystery"),
+    book("Middlemarch", "George Eliot", "Fiction"),
+    book("The Periodic Table", "Primo Levi", "Biography & memoir"),
+  ] },
+  "study-1-2": { room: "Study", bookcase: 1, shelf: 2, photo: "", books: [
+    book("The Death and Life of Great American Cities", "Jane Jacobs", "Architecture"),
+    book("A Pattern Language", "Christopher Alexander", "Architecture"),
+    book("Ways of Seeing", "John Berger", "Art"),
+  ] },
+};
+
+// What "reading" any photo returns: easy books, then a misspelling, a missing author and a bare name.
+const SPINES: Reading[] = [
+  book("Dune", "Frank Herbert", "Science fiction"),
+  book("Salt", "Mark Kurlansky", "History"),
+  book("The Left Hand of Darkness", "Ursula K. Le Guin", "Science fiction"),
+  book("Norwegain Wood", "Haruki Murakami", "Fiction"),
+  book("The Timeless Way of Building", "", "Architecture"),
+  { ...book("Le Corbusier", "", "Architecture"), unsure: true },
+];
+
+const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+const pictures = new Map<string, string>();
+
+export const sample: Backend = {
+  configured: true,
+  currentUser: async () => ({ id: "sample", email: "a sample reader" }),
+  signIn: async () => {},
+  signOut: async () => {},
+  isApproved: async () => true,
+
+  loadShelves: async () => structuredClone(library),
+  saveShelf: async () => {},
+  removeShelf: async () => {},
+
+  async savePhoto(blob) {
+    const path = crypto.randomUUID();
+    pictures.set(path, URL.createObjectURL(blob));
+    return path;
+  },
+  async removePhoto(path) {
+    URL.revokeObjectURL(pictures.get(path) ?? "");
+    pictures.delete(path);
+  },
+  photoUrl: async path => pictures.get(path) ?? "",
+
+  async readRow(_, width, height) {
+    await pause(800);
+    const w = width / SPINES.length;
+    return SPINES.map((b, i) => ({ unsure: false, ...b, x0: i * w, x1: (i + 1) * w, y0: 0, y1: height }));
+  },
+  async readSpines(blobs) {
+    await pause(800);
+    return blobs.map((_, i) => ({ unsure: false, ...SPINES[i % SPINES.length] }));
+  },
+};

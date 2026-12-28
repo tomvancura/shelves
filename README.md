@@ -1,7 +1,7 @@
 # Shelves
 
 Photograph a row of books, check the titles Claude reads from the spines, then find any book later.
-GitHub Pages publishes the app from `docs/`. Supabase handles sign-in, books, photos and the call to Claude.
+The app is written in React and TypeScript, with Tailwind for styling. GitHub builds it and publishes it on GitHub Pages. Supabase handles sign-in, books, photos and the call to Claude.
 
 ## Setup
 
@@ -21,9 +21,9 @@ Everything here can be done in a browser.
 3. In **Edge Functions**, create a function named exactly `read-spines`, paste in `supabase/functions/read-spines/index.ts` and deploy. Leave JWT verification on.
 
 ### 3. GitHub Pages
-1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `docs/config.js`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
+1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `src/config.ts`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
 2. Push this folder to a public GitHub repository.
-3. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. `.github/workflows/pages.yml` then publishes `docs/` on every change to `main`.
+3. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. `.github/workflows/pages.yml` then builds and publishes the app on every change to `main`. If it doesn't build, the current site stays up.
 4. Note the address, such as `https://tomvancura.github.io/shelves/`.
 
 ### 4. Google sign-in
@@ -40,17 +40,31 @@ Open the address on your phone, sign in, then use **Add to Home Screen**.
 
 ## Book lookup
 
-While you review a scan, `docs/lookup.js` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
+While you review a scan, `src/lookup.ts` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
 
-Year, cover and link are stored with each book in the existing `books` column, so the database needs no change. Check the matching rules with `node --test`.
+Year, cover and link are stored with each book in the existing `books` column, so the database needs no change. `npm test` checks the matching rules.
 
 ## Previews
 
-Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. A version with a `package.json` is built first with `npm run build`, and one without is published from `docs/` as it is. If a pull request doesn't build, only its preview is missing.
+Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. If a pull request doesn't build, only its preview is missing.
 
-A preview needs no sign-in. It uses the sample books in `docs/sample.js` instead of Supabase and Claude, still looks books up in the real Open Library, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `docs/backend.js`, add a stand-in to `docs/sample.js`.
+A preview needs no sign-in. It uses the sample books in `src/sample.ts` instead of Supabase and Claude, still looks books up in the real Open Library, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `src/backend.ts`, the type checker asks for a stand-in in `src/sample.ts`.
 
-To run it on a computer: `python3 -m http.server -d docs`, then open `http://localhost:8000`.
+## Working on it
+
+Small edits can be made on GitHub: open a pull request and look at its preview. To run the app on a computer, install [Node.js](https://nodejs.org) 22.18 or newer, then:
+
+```
+npm install      # once
+npm run dev      # the app with sample books, updated as you edit
+npm test         # the matching and review rules
+npm run build    # checks the types and builds into dist/
+```
+
+- `src/components/` holds the screens, starting from `App.tsx`.
+- `src/review.ts` holds the steps of checking a scan, `src/books.ts` names and sorts books, and `src/photo.ts` cuts up the photo.
+- `src/style.css` holds the colours and the stone, wood, leather and brass. Layout is in Tailwind classes in the components.
+- `src/sw.js` keeps the app's files on the phone, so it opens without a connection.
 
 ## Managing it
 

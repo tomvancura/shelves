@@ -1,9 +1,9 @@
-// Run with: node --test
+// Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { judge, surname } from "../docs/lookup.js";
+import { judge, surname, type Doc } from "../src/lookup.ts";
 
-const doc = (title, author, more = {}) => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
+const doc = (title: string, author: string, more: Partial<Doc> = {}): Doc => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
 
 test("finds the first author's surname", () => {
   assert.equal(surname("Ursula K. Le Guin"), "guin");
@@ -15,7 +15,7 @@ test("finds the first author's surname", () => {
 
 test("fills in only when the whole title and the author agree", () => {
   const dune = doc("Dune", "Frank Herbert", { cover_i: 1 });
-  assert.equal(judge({ title: "DUNE", author: "Herbert" }, [doc("Dune Messiah", "Frank Herbert"), dune]).match.title, "Dune");
+  assert.equal(judge({ title: "DUNE", author: "Herbert" }, [doc("Dune Messiah", "Frank Herbert"), dune]).match!.title, "Dune");
   assert.equal(judge({ title: "Dune", author: "" }, [dune]).match, null, "no author was read");
   assert.equal(judge({ title: "Dune", author: "Smith" }, [dune]).match, null, "another author");
   assert.equal(judge({ title: "Post-Modern Architecture", author: "Jencks" }, [doc("The Language of Post-Modern Architecture", "Charles Jencks")]).match, null);
@@ -43,7 +43,7 @@ test("suggests the right book for a misspelling, and nothing for an unrelated on
 
 test("prefers a book's main record over a stray duplicate", () => {
   const docs = [doc("Norwegian wood", "Haruki Murakami", { edition_count: 1, cover_i: 5, first_publish_year: 2012 }), doc("Norwegian Wood", "Haruki Murakami", { edition_count: 40, first_publish_year: 1987 })];
-  assert.equal(judge({ title: "Norwegian Wood", author: "Murakami" }, docs).match.year, 1987);
+  assert.equal(judge({ title: "Norwegian Wood", author: "Murakami" }, docs).match!.year, 1987);
 });
 
 test("asks when two similar records disagree on the year", () => {
