@@ -9,7 +9,7 @@ Everything here can be done in a browser.
 
 ### 1. Supabase project
 1. Create a project at supabase.com on the Free plan.
-2. Open **SQL Editor**, paste all of `supabase/migrations/20261227000000_init.sql` and run it.
+2. Open **SQL Editor**, paste all of the oldest file in `supabase/migrations/` and run it. Do the same with each newer one, in order.
 3. Approve yourself and anyone else, using their Google addresses in lowercase:
    ```sql
    insert into private.approved_users (email) values ('you@gmail.com'), ('friend@gmail.com');
@@ -59,12 +59,13 @@ Small edits can be made on GitHub: open a pull request and look at its preview. 
 ```
 npm install      # once
 npm run dev      # the app with sample books, updated as you edit
-npm test         # the matching and review rules
+npm test         # the matching and review rules, and the database rules on a throwaway database
 npm run build    # checks the types and builds into dist/
 ```
 
 - `src/components/` holds the screens, starting from `App.tsx`.
 - `src/review.ts` holds the steps of checking a scan, `src/books.ts` names and sorts books, and `src/photo.ts` cuts up the photo.
+- `src/changes.ts` describes and undoes changes. The database records them itself, in `shelf_changes`.
 - `src/style.css` holds the colours and the stone, wood, leather and brass. Layout is in Tailwind classes in the components.
 - `src/sw.js` keeps the app's files on the phone, so it opens without a connection.
 
@@ -74,4 +75,6 @@ npm run build    # checks the types and builds into dist/
 - **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
-- **Backups:** the Free plan has none, so export the `shelves` table now and then.
+- **Undo:** every change to a row is kept for 30 days under **Recent changes**, at the bottom of the app. Photos are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
+- **Database changes:** each is a file in `supabase/migrations/`, and those files match what is live. `tests/database.test.ts` runs them all.
+- **Backups:** undo is not a backup, because it is in the same database. The Free plan has none, so export the `shelves` table now and then.

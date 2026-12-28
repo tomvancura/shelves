@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, PREVIEW } from "../api.ts";
-import { asked, norm, reason, roomKeys, rowId, rowsIn, type Row } from "../books.ts";
+import { asked, idFor, norm, reason, roomKeys, rowsIn, type Row } from "../books.ts";
+import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
 import { setDark, useDark } from "../theme.ts";
-import type { Shelf, Shelves, User } from "../types.ts";
+import type { Change, Shelf, Shelves, User } from "../types.ts";
+import { Changes, ChangesBar } from "./Changes.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
@@ -46,6 +48,7 @@ export function App() {
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title" });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
+  const [changes, setChanges] = useState(false); // whether the recent changes are open, over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState({ room: "", bookcase: "" });
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
@@ -62,7 +65,11 @@ export function App() {
     if (PREVIEW) document.title = "Shelves preview";
     enter(say).then(r => {
       if ("gate" in r) setSession({ at: "gate", gate: r.gate });
-      else { setShelves(r.shelves); setSession({ at: "open", user: r.user }); }
+      else {
+        setShelves(r.shelves);
+        setSession({ at: "open", user: r.user });
+        api.tidyPhotos().catch(() => {}); // it can wait for another day
+      }
       say("");
     });
   }, []);
@@ -70,7 +77,7 @@ export function App() {
   const step = useCallback((next: (d: Draft) => Draft) => setDraft(d => d && next(d)), []);
   useLookup(draft, step);
 
-  const screen = session.at !== "open" ? session.at : photo ? "crop" : draft ? draft.done ? "done" : "review" : library ? "library" : "home";
+  const screen = session.at !== "open" ? session.at : photo ? "crop" : draft ? draft.done ? "done" : "review" : changes ? "changes" : library ? "library" : "home";
   // Each screen starts at the top, and takes the focus so that the arrow and page keys scroll it.
   const pane = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -97,16 +104,22 @@ export function App() {
     await api.saveShelf(id, shelf);
     setShelves(all => ({ ...all, [id]: shelf }));
   };
+  const removeShelf = async (id: string) => {
+    await api.removeShelf(id);
+    const { [id]: _, ...rest } = shelves;
+    setShelves(rest);
+    setLibrary(at => at && roomKeys(rest).includes(at.room) ? { ...at, pick: null } : null);
+  };
   const saveDraft = async (d: Draft) => {
-    const id = rowId(d.spot), old = shelves[id]?.photo;
+    const id = idFor(shelves, d.spot), old = shelves[id]?.photo;
     let stored = "", note = "";
     setSaving(true);
     say("Saving…");
     try { stored = await api.savePhoto(d.blob); } catch { note = " The photo couldn’t be stored."; }
     try {
       await saveShelf(id, { ...d.spot, photo: stored || old || "", books: toSave(d) });
-      if (old && stored) api.removePhoto(old).catch(() => {});
       setDraft(null);
+      setChanges(false);
       setLibrary({ room: norm(d.spot.room), bookcase: d.spot.bookcase, pick: null });
       say(`Row ${d.spot.shelf} saved.${note}`);
     } catch (e) {
@@ -116,15 +129,19 @@ export function App() {
   };
   const removeRow = async (row: Row) => {
     try {
-      await api.removeShelf(row.id);
-      if (row.photo) api.removePhoto(row.photo).catch(() => {});
-      const { [row.id]: _, ...rest } = shelves;
-      setShelves(rest);
-      setLibrary(at => at && roomKeys(rest).includes(at.room) ? { ...at, pick: null } : null);
-      say(`Row ${row.shelf} removed.`);
+      await removeShelf(row.id);
+      say(`Row ${row.shelf} removed. To bring it back, open Recent changes at the bottom of the page.`);
     } catch (e) {
       say(`Couldn’t remove the row (${reason(e)}). Try again.`);
     }
+  };
+
+  const undo = async (change: Change) => {
+    const id = idFor(shelves, rowOf(change));
+    if (change.before) {
+      await saveShelf(id, change.before);
+      setLibrary(at => at && { ...at, pick: null });
+    } else await removeShelf(id);
   };
 
   let body: ReactNode = null, bar: ReactNode = null;
@@ -133,7 +150,10 @@ export function App() {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} onSave={() => saveDraft(draft)} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
-    else if (library) {
+    else if (changes) {
+      bar = <ChangesBar onBack={() => { say(""); setChanges(false); }} />;
+      body = <Changes onUndo={undo} say={say} />;
+    } else if (library) {
       bar = <LibraryBar shelves={shelves} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
         <Library shelves={shelves} state={library} photos={photos} onState={setLibrary} say={say}
@@ -151,6 +171,7 @@ export function App() {
   const checking = !photo && draft, scanning = photo || draft;
   const goHome = () => {
     say("");
+    setChanges(false);
     setLibrary(null);
     setHome(h => ({ ...h, mode: "libraries", text: "" }));
     toTop();
@@ -196,6 +217,7 @@ export function App() {
             {body}
             {session.at === "open" && !checking && (
               <footer className="mt-9 text-sm/[1.5] text-mute">
+                {!photo && !changes && <p><Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => { say(""); setChanges(true); }}>Recent changes</Button></p>}
                 Signed in as {session.user.email}
                 <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
               </footer>

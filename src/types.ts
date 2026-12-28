@@ -20,6 +20,9 @@ export interface Spot { room: string; bookcase: number; shelf: number }
 export interface Shelf extends Spot { photo: string; books: Book[] }
 export type Shelves = Record<string, Shelf>;
 
+// One change to a row. A new row has nothing before it, and a removed one has nothing after it.
+export interface Change { id: number; at: string; before: Shelf | null; after: Shelf | null }
+
 // A book as the scan function reports it. Corners are in pixels of the photo that was sent.
 export interface Reading extends Partial<Place> {
   title?: string;
@@ -41,8 +44,9 @@ export interface Backend {
   loadShelves(): Promise<Shelves>;
   saveShelf(id: string, shelf: Shelf): Promise<unknown>;
   removeShelf(id: string): Promise<unknown>;
+  loadChanges(count: number, olderThan?: number): Promise<Change[]>; // newest first
   savePhoto(photo: Blob): Promise<string>;
-  removePhoto(path: string): Promise<unknown>;
+  tidyPhotos(): Promise<unknown>; // deletes the photos that nothing has needed for 30 days
   photoUrl(path: string): Promise<string>;
   readRow(photo: Blob, width: number, height: number): Promise<Reading[]>;
   readSpines(photos: Blob[]): Promise<Reading[]>;
