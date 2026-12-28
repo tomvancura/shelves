@@ -8,6 +8,9 @@ on:
     types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 permissions: {}
+# One publish at a time. Pull request events only ask for one, so they don't wait.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.run_id || 'pages' }}
 
 jobs:
   # A pull request can't publish by itself. It asks the workflow on main to rebuild the site.
@@ -24,38 +27,64 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
-  publish:
+  # Building runs code from pull requests, so it's kept apart from the job that is allowed to publish.
+  build:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: List open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | "\(.number) \(.head.sha)"' > "$RUNNER_TEMP/previews.txt"
+      - name: Build the app and previews
+        run: |
+          # site <commit> <folder>: builds that version if it has a package.json, otherwise copies its docs folder.
+          site() {
+            mkdir -p "$2"
+            if git cat-file -e "$1:package.json" 2>/dev/null; then
+              local src; src=$(mktemp -d)
+              git archive "$1" | tar -x -C "$src" &&
+                (cd "$src" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) < /dev/null &&
+                cp -r "$src/dist/." "$2"
+            else
+              git archive "$1:docs" | tar -x -C "$2"
+            fi
+          }
+          site HEAD _site
+          while read -r number sha; do
+            git fetch --quiet --depth 1 origin "$sha"
+            # Only branches with this file have a preview mode that stays away from the real library.
+            git cat-file -e "$sha:src/sample.ts" 2>/dev/null || git cat-file -e "$sha:docs/sample.js" 2>/dev/null ||
+              { echo "No preview for #$number"; continue; }
+            # A pull request that doesn't build loses its preview, but doesn't hold up the live app.
+            site "$sha" "_site/preview/pr-$number" ||
+              { echo "::warning::The preview for #$number didn't build"; rm -rf "_site/preview/pr-$number"; continue; }
+            echo "Preview: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/preview/pr-$number/" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < "$RUNNER_TEMP/previews.txt"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
       pages: write
       id-token: write
-    concurrency:
-      group: pages
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Gather the app and previews
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp -r docs _site
-          gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | "\(.number) \(.head.sha)"' > previews.txt
-          while read -r number sha; do
-            git fetch --quiet --depth 1 origin "$sha"
-            # Only branches with sample.js have a preview mode that stays away from the real library.
-            git cat-file -e "$sha:docs/sample.js" 2>/dev/null || { echo "No preview for #$number"; continue; }
-            mkdir -p "_site/preview/pr-$number"
-            git archive "$sha:docs" | tar -x -C "_site/preview/pr-$number"
-            echo "Preview: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/preview/pr-$number/" | tee -a "$GITHUB_STEP_SUMMARY"
-          done < previews.txt
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
       - id: deploy
         uses: actions/deploy-pages@v5
