@@ -7,6 +7,7 @@ set -euo pipefail
 shopt -s inherit_errexit
 cd "$(git rev-parse --show-toplevel)"
 fail() { echo "::error::$1"; exit 1; }
+[ -n "$DATABASE_URL" ] || fail "The DATABASE_URL secret is missing from the database environment."
 # This repository's logs are public, and a database error can quote a row. So errors are short, with addresses hidden.
 sql() {
   psql "$DATABASE_URL" --no-psqlrc -qAt -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction "$@" \
