@@ -46,7 +46,7 @@ Year, cover and link are stored with each book in the existing `books` column, s
 
 ## Previews
 
-Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes.
+Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. A version with a `package.json` is built first with `npm run build`, and one without is published from `docs/` as it is. If a pull request doesn't build, only its preview is missing.
 
 A preview needs no sign-in. It uses the sample books in `docs/sample.js` instead of Supabase and Claude, still looks books up in the real Open Library, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `docs/backend.js`, add a stand-in to `docs/sample.js`.
 
