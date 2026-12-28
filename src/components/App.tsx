@@ -4,6 +4,7 @@ import { asked, idFor, isStale, norm, reason, rowsIn, type Row } from "../books.
 import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
 import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
+import { isNew, tourSeen } from "../tour.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changelog } from "./Changelog.tsx";
@@ -17,7 +18,8 @@ import { Done, Review } from "./Review.tsx";
 import { Share } from "./Share.tsx";
 import { Gate, Shell, type GateProps } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
-import { BackBar, Button, goLook, toTop } from "./ui.tsx";
+import { Tour } from "./Tour.tsx";
+import { BackBar, Button, PhotoButton, toTop } from "./ui.tsx";
 
 type Session = { at: "opening" } | { at: "signin"; text: string } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
 
@@ -84,6 +86,7 @@ export function App() {
   const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
+  const [touring, setTouring] = useState(false);
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
   useEffect(() => {
     if (!leaving) return;
@@ -107,6 +110,7 @@ export function App() {
         setShelves(r.shelves);
         setOthers(r.others);
         setSession({ at: "open", user: r.user, manages: r.manages });
+        if (isNew(r.user.id, r.shelves)) setTouring(true);
         api.tidyPhotos().catch(() => {}); // it can wait for another day
       }
       say(note);
@@ -319,15 +323,12 @@ export function App() {
   const action = checking || (photo && leaving)
     ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
     : session.at === "open" && (
-      <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold min-h-[42px]! py-2! max-sm:px-3.5 max-[359px]:px-2.5 max-[359px]:text-sm`}>
-        Photograph a row
-        <input type="file" accept="image/*" className="absolute size-px opacity-0"
-          onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />
-      </label>
+      <PhotoButton onPhoto={pickPhoto} className="min-h-[42px]! py-2! max-sm:px-3.5! max-[389px]:px-2.5! max-[389px]:text-sm! max-[359px]:px-1.5! max-[359px]:text-xs!" />
     );
   return (
-    <Shell pane={pane} bar={bar} action={action} checking={!!checking} message={message} onTitle={session.at === "open" ? () => scanning ? leaveScan("home") : goHome() : undefined}>
+    <Shell pane={pane} bar={bar} action={action} onHelp={session.at === "open" ? () => setTouring(true) : undefined} checking={!!checking} message={message} onTitle={session.at === "open" ? () => scanning ? leaveScan("home") : goHome() : undefined}>
       {body}
+      {touring && session.at === "open" && <Tour onClose={() => { tourSeen(session.user.id); setTouring(false); }} onPhoto={scanning ? undefined : pickPhoto} />}
       {session.at === "open" && !checking && (
         <footer className="mt-9 text-sm/[1.5] text-mute">
           {!photo && !page && (

@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-28", title: "A quick tour", notes: [
+    "New to Shelves? A short tour shows you how it works, in five pictures. It opens by itself the first time you sign in.",
+    "See it again whenever you like: tap the question mark at the top.",
+  ] },
   { size: "new", date: "2026-12-28", title: "This changelog", notes: [
     "See what has changed in Shelves, and which version you have. The link is at the bottom of the page.",
   ] },

@@ -1,6 +1,7 @@
 // Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
 import { norm } from "./books.ts";
+import { seenKey } from "./tour.ts";
 import type { Backend, Book, Change, People, Reading, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com", NAME = "Sam Reader";
@@ -171,6 +172,14 @@ const SPINES: Reading[] = [
 // Reading is quick here. Add ?wait=25 to the address to wait as long as a real photo takes, in seconds.
 const WAIT = (Number(new URLSearchParams(location.search).get("wait")) || .8) * 1000;
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+// Add ?new to see Shelves as someone who has just joined: no books yet, and the tour opens by itself.
+const NEW = new URLSearchParams(location.search).has("new");
+if (NEW) {
+  for (const id of Object.keys(library)) delete library[id];
+  changes.length = shared.length = 0;
+  delete viewers.study;
+  try { localStorage.removeItem(seenKey("sample")); } catch { /* it opens anyway */ }
+}
 // Add ?signin to the address to see the sign-in screen. Nothing is emailed: any code works, except all zeros.
 const SIGNED_OUT = new URLSearchParams(location.search).has("signin");
 const pictures = new Map<string, string>();
