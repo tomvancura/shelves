@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { reason } from "../books.ts";
 import { codeAddress, codeProblem, digits, keepSent, sentLately, type Sent } from "../signin.ts";
+import googleG from "../google-g.png";
 import { Button, Field, Input, Panel } from "./ui.tsx";
 
 const AGAIN = 60; // Supabase sends one address a code a minute at most
@@ -58,7 +59,7 @@ export function SignIn({ text, onDone }: { text: string; onDone: () => void }) {
     <Panel className="max-w-[460px]!">
       <h2 className="text-center">Find any book you own</h2>
       <p className="text-center">{text}</p>
-      <Button look="go" className="mt-4 w-full" disabled={busy} onClick={() => run(api.signIn, e => `Couldn’t start sign-in (${reason(e)}).`)}>Sign in with Google</Button>
+      <GoogleButton disabled={busy} onClick={() => run(api.signIn, e => `Couldn’t start sign-in (${reason(e)}).`)} />
       {asking
         ? (
           <form className="mt-5 border-t border-line pt-4" onSubmit={e => { e.preventDefault(); ask(); }}>
@@ -72,6 +73,17 @@ export function SignIn({ text, onDone }: { text: string; onDone: () => void }) {
         )
         : <>{problem}<Button className="mt-2.5 w-full" disabled={busy} onClick={() => { setNote(""); setAsking(true); }}>Email me a code</Button></>}
     </Panel>
+  );
+}
+
+// Google's own button, light or dark with the app. Its colors, lettering, "G" and proportions are set by Google
+// (https://developers.google.com/identity/branding-guidelines), drawn here at 1.15 times so it is as tall as our buttons.
+function GoogleButton(props: { disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" {...props} className="mt-4 flex h-[46px] w-full items-center justify-center gap-[11.5px] rounded-[4.6px] border border-[light-dark(#747775,#8e918f)] bg-[light-dark(#fff,#131314)] px-[14px] font-[Google_Sans,arial,sans-serif] text-[16px]/[23px] font-medium text-[light-dark(#1f1f1f,#e3e3e3)] disabled:opacity-45">
+      <img src={googleG} alt="" className="size-[23px]" />
+      Sign in with Google
+    </button>
   );
 }
 
