@@ -54,15 +54,15 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
         <Segments value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
       </TopRow>
       {cases.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto p-[3px]">
+        <div className="bar flex gap-2 overflow-x-auto">
           {cases.map(c => (
-            <Button key={c} aria-pressed={c === bookcase} onClick={() => onState({ ...state, bookcase: c, pick: null })}
+            <Button key={c} aria-pressed={c === bookcase} onClick={() => { onState({ ...state, bookcase: c, pick: null }); scrollTo(0, 0); }}
               className="flex-none aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
           ))}
         </div>
       )}
       <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
-        <div className="cornice -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]">Bookshelf {bookcase}</div>
+        <div className="cornice name -mx-[16px] flex h-[38px] items-center justify-center px-3 whitespace-pre rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]"><span className="truncate">{rows[0].room}</span>, bookshelf {bookcase}</div>
         <div ref={list}>
           {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
             const chosen = pick?.row === row.id ? pick.index : -1;
@@ -183,7 +183,7 @@ function Card({ row, index, onClose, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return (
-    <div ref={box} className="relative my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
+    <div ref={box} className="relative my-2 scroll-mt-40 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
       {editing
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
         : (

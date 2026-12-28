@@ -54,6 +54,26 @@
 }
 
 @layer components {
+  /* What stays in view while scrolling: the header, then a screen's main control (.bar), then the name of what is being
+     looked through (.name). On a phone held sideways only the name stays, since height is short. */
+  :root { --header: calc(env(safe-area-inset-top, 0px) + 60px); --bar: 62px; }
+  .stay { position: sticky; top: 0; z-index: 5; }
+  .bar {
+    position: sticky; top: var(--header); z-index: 4;
+    height: var(--bar);
+    padding-block: 8px;
+    /* as wide as the screen, so nothing shows beside it */
+    margin-inline: calc(50% - 50vw);
+    padding-inline: calc(50vw - 50%);
+    background: var(--texture), var(--color-stone);
+  }
+  .name { position: sticky; top: var(--header); z-index: 3; }
+  .bar ~ * .name { top: calc(var(--header) + var(--bar)); }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .stay, .bar { position: static; }
+    .name, .bar ~ * .name { top: 0; }
+  }
+
   /* Tabs: plain lettering, the open one ruled in brass */
   .tab { min-height: 44px; padding: 8px 2px; border-bottom: 2px solid #0000; font-weight: 600; color: var(--color-mute); }
   .tab[aria-pressed=true] { color: var(--color-ink); border-color: #b98f3d; }
@@ -62,8 +82,7 @@
   /* Wood */
   .beam {
     background: var(--grain), linear-gradient(#62401f, #4c2e16);
-    margin-top: calc(-1 * env(safe-area-inset-top, 0px));
-    padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
     border-bottom: 2px solid #b98f3d;
     box-shadow: 0 1px 0 var(--color-deep), 0 3px 12px #0004;
   }

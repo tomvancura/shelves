@@ -158,10 +158,10 @@ export function App() {
   };
   return (
     <>
-      <header className="beam band pb-3">
+      <header className={`beam band pb-1.5 ${scanning ? "" : "stay"}`}>
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-1.5">
-            <h1 className="text-[27px] text-[#ecd08c] [text-shadow:0_1px_1px_#0008]">
+            <h1 className="text-[27px] text-[#ecd08c] max-[359px]:text-[21px] [text-shadow:0_1px_1px_#0008]">
               {session.at === "open"
                 ? <button type="button" title="Main screen" className="min-h-11" onClick={() => scanning ? leaveScan("home") : goHome()}>Shelves</button>
                 : "Shelves"}
@@ -171,7 +171,7 @@ export function App() {
           {checking || (photo && leaving)
             ? <button type="button" disabled={saving} className="min-h-[46px] font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
             : session.at === "open" && (
-              <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold max-sm:px-3.5`}>
+              <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold max-sm:px-3.5 max-[359px]:px-2.5 max-[359px]:text-sm`}>
                 Photograph a row
                 <input type="file" accept="image/*" className="absolute size-px opacity-0"
                   onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />

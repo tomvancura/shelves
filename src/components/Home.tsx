@@ -18,9 +18,12 @@ export function Home({ shelves, state, onState, onOpen, onPick }: Props) {
   const catalogue = mode === "catalogue" || searching, found = search(shelves, text);
   return (
     <section>
-      <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text}
-        onChange={e => onState({ ...state, text: e.target.value })} />
-      <TopRow className="mt-2 mb-5 flex-row-reverse border-b border-line">
+      <div className="bar -mt-2">
+        {/* The books found start at the top, however far down the page the search began. */}
+        <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text}
+          onChange={e => { onState({ ...state, text: e.target.value }); scrollTo(0, 0); }} />
+      </div>
+      <TopRow className="mb-5 flex-row-reverse border-b border-line">
         <h2 className="font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
         <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
           onPick={mode => onState({ ...state, mode, text: mode === "libraries" ? "" : text })} />
@@ -115,13 +118,13 @@ function Catalogue({ found, any, by, onBy, onPick }: { found: Entry[]; any: bool
           <option value="room">Library</option>
         </Select>
       </label>
-      <div className={found.length ? "mt-4 overflow-hidden rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]" : ""}>
+      <div className={found.length ? "mt-4 overflow-clip rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]" : ""}>
         {arrange(found, by).map(([heading, entries]) => (
           <div key={heading} className="border-b border-line last:border-0">
-            <h3 className="border-b border-line bg-hi px-4 py-1.5 text-[15px] text-mute">{heading}</h3>
+            <h3 className="name border-b border-line bg-hi px-4 py-1.5 text-[15px] text-mute">{heading}</h3>
             {entries.map(e => (
               <button key={`${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
-                className="grid w-full grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
+                className="grid w-full scroll-mt-40 grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
                 <span className="rounded-[2px] shadow-[inset_0_0_0_1px_#ffffff30]" style={{ background: leather(e.book) }} />
                 <span className="text-[15px]/[1.4] text-mute *:block">
                   <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>
