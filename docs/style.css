@@ -20,7 +20,7 @@ button:disabled{opacity:.45;cursor:default}
 .go:focus-within{outline:3px solid var(--gold);outline-offset:2px}
 .link{background:none;border:0;padding-inline:0;text-decoration:underline;text-underline-offset:3px}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.row>*{flex:1 1 130px}.row>.fit{flex:0 1 auto}
-label{color:var(--mute);font-size:14px;display:block}label input{margin-top:3px;display:block}
+label{color:var(--mute);font-size:14px;display:block}label :is(input,select){margin-top:3px;display:block}
 .file{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0;margin:0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:44px}.seg [aria-pressed=true]{background:var(--green);color:#f8eed8}
 #msg{background:var(--paper);border-left:4px solid var(--gold);padding:10px 14px;margin-bottom:16px}#msg:empty{display:none}
@@ -69,3 +69,8 @@ label{color:var(--mute);font-size:14px;display:block}label input{margin-top:3px;
 img{max-width:100%}[hidden]{display:none!important}
 #gate{text-align:center}#gate .btn,#gate button{margin-top:16px}
 footer{margin-top:36px;color:var(--mute);font-size:14px}footer button{margin-left:8px;font-size:14px}
+#match{margin-top:12px;color:var(--mute)}
+.found{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;width:100%;text-align:left;font-weight:400;margin-top:8px;padding:8px;color:var(--ink);background:var(--hi);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:3px}.found span{overflow-wrap:anywhere}.found span span{display:block;color:var(--mute);font-size:15px}
+.cover{display:block;width:44px;height:64px;object-fit:cover;background:var(--oak);box-shadow:0 1px 3px #0006;grid-column:1}.found>span{grid-column:2;grid-row:1}
+.card>.cover{float:right;width:84px;height:auto;margin:0 0 10px 14px}.card a{color:inherit}.card .row{clear:both}
+button.found[aria-pressed=true]{background:var(--green);color:#f8eed8;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}button.found[aria-pressed=true] span span{color:#dcd0b4}.neither{display:block}

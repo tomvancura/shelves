@@ -7,9 +7,9 @@ const library = {
   "study-1-1": { room: "Study", bookcase: 1, shelf: 1, photo: "", books: [
     book("The Hobbit", "J. R. R. Tolkien", "Fantasy"),
     book("Invisible Cities", "Italo Calvino", "Fiction"),
-    book("The Name of the Rose", "Umberto Eco", "Mystery"),
+    book("The Name of the Rose", "Umberto Eco", "Crime & mystery"),
     book("Middlemarch", "George Eliot", "Fiction"),
-    book("The Periodic Table", "Primo Levi", "Memoir"),
+    book("The Periodic Table", "Primo Levi", "Biography & memoir"),
   ] },
   "study-1-2": { room: "Study", bookcase: 1, shelf: 2, photo: "", books: [
     book("The Death and Life of Great American Cities", "Jane Jacobs", "Architecture"),
