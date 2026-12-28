@@ -1,32 +1,32 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { api } from "../api.ts";
-import { asked, hasPlace, listed, plural, where } from "../books.ts";
+import { asked, hasPlace, listed, plural } from "../books.ts";
 import type { Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { pointAt } from "./Crop.tsx";
-import { Button, Buttons, CategorySelect, Cover, Field, Input, Panel, TopRow } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, Input } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
   onChange: (step: (d: Draft) => Draft) => void;
-  onDiscard: () => void;
   say: (text: string) => void;
 }
 
-/* Check one book at a time */
-export function Review({ draft, onChange, onDiscard, say }: Props) {
+/* Check one book at a time. Each asks one question, and the green button at the bottom is always the next step. */
+export function Review({ draft, onChange, say }: Props) {
   const book = draft.books[draft.n], placed = hasPlace(book);
-  // What is being typed, and any dividing lines, belong to one book and are ignored once another is shown.
+  // What is being typed, any dividing lines and the open help belong to one book and are ignored once another is shown.
   const [typing, setTyping] = useState<Text & { id: number }>(), [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
-  const [splitting, setSplitting] = useState(false), title = useRef<HTMLInputElement>(null);
+  const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), title = useRef<HTMLInputElement>(null);
   const text: Text = typing?.id === book.id ? typing : book, lines = cutting?.id === book.id ? cutting.lines : null;
+  useLayoutEffect(() => { scrollTo(0, 0); }, [book.id]);
 
   const type = (change: Partial<Text>) => setTyping({ id: book.id, title: text.title, author: text.author, category: text.category, ...change });
   // Puts what was typed into the draft, then takes the next step.
-  const go = (step: (d: Draft) => Draft = d => d) => {
-    onChange(d => step(keep(d, text)));
+  const go = (step: (d: Draft) => Draft = d => d, typed = text) => {
+    onChange(d => step(keep(d, typed)));
     setTyping(undefined);
   };
   const cut = (lines: number[]) => setCutting({ id: book.id, lines });
@@ -51,74 +51,145 @@ export function Review({ draft, onChange, onDiscard, say }: Props) {
     setSplitting(false);
     onChange(d => d.id === draft.id ? split(d, book.id, pieces) : d);
   };
+
+  const { question, hint, options, fields, waiting, chosen } = ask(book);
+  const left = draft.books.filter(b => !b.ok).length;
+  // Choosing "None of these" opens the title and author, which may be off the screen.
+  const pick = (match: Match | null) => {
+    flushSync(() => go(d => choose(d, match)));
+    if (!match) title.current?.scrollIntoView({ block: "center" });
+  };
   return (
-    <section>
-      <Panel>
-        <Strip draft={draft} onPick={i => { if (!lines) go(d => goTo(d, i)); }} />
-        <TopRow className="mt-3">
-          <h2>{lines ? `Split into ${lines.length + 1}` : `Book ${draft.n + 1} of ${draft.books.length}`}</h2>
-          <Button disabled={!placed} onClick={() => lines ? onChange(turn) : go(turn)}>Turn picture</Button>
-        </TopRow>
-        <CloseUp draft={draft} book={book} lines={lines} onLines={cut} />
-        {lines
-          ? (
-            <div>
-              <p className="mt-2.5">Drag each line to the gap between two books. If the books aren’t lying flat, turn the picture first.</p>
-              <Buttons>
-                <Button disabled={lines.length > 6} onClick={() => cut(even(lines.length + 1))}>Add a line</Button>
-                <Button disabled={lines.length < 2} onClick={() => cut(even(lines.length - 1))}>Remove a line</Button>
-              </Buttons>
-              <Buttons>
-                <Button onClick={() => setCutting(undefined)}>Cancel</Button>
-                <Button look="go" disabled={splitting} onClick={divide}>{splitting ? "Reading each book…" : "Split here"}</Button>
-              </Buttons>
+    <section className="mx-auto max-w-[620px]">
+      <Strip draft={draft} onPick={i => { if (!lines) go(d => goTo(d, i)); }} />
+      <p className="mt-1.5 flex justify-between text-[15px] text-mute">
+        <span>Book {draft.n + 1} of {draft.books.length}</span><span>{left ? `${left} to check` : "All checked"}</span>
+      </p>
+      {placed
+        ? <CloseUp draft={draft} book={book} lines={lines} onLines={cut} onTurn={() => lines ? onChange(turn) : go(turn)} />
+        : <p className="mt-3 rounded-[5px] bg-[#17100a] p-7 text-center text-[#e9d9b8]">There’s no picture for a book you add.</p>}
+      {lines
+        ? (
+          <>
+            <Question hint={`Drag ${lines.length > 1 ? "each line" : "the line"} to the gap between two books. If they aren’t lying flat, turn the picture first.`}>Where does one book end?</Question>
+            <div className="mt-1 flex gap-6">
+              <Button look="link" disabled={lines.length > 6} onClick={() => cut(even(lines.length + 1))}>Add a line</Button>
+              {lines.length > 1 && <Button look="link" onClick={() => cut(even(lines.length - 1))}>Remove a line</Button>}
             </div>
-          )
-          : (
-            <div>
-              {/* Typing counts once the field is left, or on Enter, so each letter isn't looked up. */}
-              <div onBlur={() => { if (typing) go(); }} onKeyDown={e => { if (e.key === "Enter" && typing) go(); }}>
-                {book.unsure && <p className="font-semibold text-warn">Hard to read, please check this one.</p>}
-                <Field label="Title">
-                  <Input ref={title} value={text.title} onChange={e => type({ title: e.target.value })}
-                    className={`font-serif text-xl/[1.3]! font-bold ${book.unsure ? "border-2! border-warn!" : ""}`} />
-                </Field>
-                <Buttons>
-                  <Field label="Author"><Input value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
-                  <Field label="Category"><CategorySelect value={text.category} onChange={e => type({ category: e.target.value })} /></Field>
-                </Buttons>
+            <NextStep back="Cancel" onBack={splitting ? undefined : () => setCutting(undefined)} disabled={splitting} onNext={divide}>
+              {splitting ? "Reading each book…" : `Split into ${lines.length + 1}`}
+            </NextStep>
+          </>
+        )
+        : (
+          <>
+            <div aria-live="polite">
+              <Question hint={hint}>{question}</Question>
+              {book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
+              {waiting && <p className="mt-3 rounded-[6px] border border-line bg-paper px-3.5 py-3 text-mute"><b className="block font-serif text-lg/[1.2] text-ink">{book.title}</b>{book.author || "Unknown author"}</p>}
+              {options && <Options options={options} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
+            </div>
+            {fields && (
+              // Typing counts once both fields are left, or on Enter, so each letter isn't looked up.
+              <div className="mt-3 grid gap-2.5" onBlur={e => { if (typing && !e.currentTarget.contains(e.relatedTarget)) go(); }}
+                onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLElement).blur(); }}>
+                <Field label="Title"><Input ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
+                <Field label="Author"><Input value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
               </div>
-              <Buttons>
-                <Button disabled={!draft.n} onClick={() => go(d => goTo(d, d.n - 1))}>Back</Button>
-                <Button look="go" className="grow-2!" onClick={() => text.title.trim() ? go(accept) : title.current?.focus()}>Accept</Button>
-              </Buttons>
-              <Suggestions book={book} onChoose={m => go(d => choose(d, m))} onRetry={() => go(lookAgain)} />
-              <Buttons>
-                <Button disabled={!placed} onClick={() => { go(); cut([.5]); }}>Split into separate books</Button>
-                {/* Phones only open the keyboard while the tap is being handled, so the new book has to be on screen by then. */}
-                <Button onClick={() => { flushSync(() => go(addMissed)); title.current?.focus(); }}>Add a missed book</Button>
-                <Button onClick={() => onChange(drop)}>Not a book</Button>
-              </Buttons>
-              <Button look="link" onClick={onDiscard}>Discard this scan</Button>
-            </div>
-          )}
-      </Panel>
+            )}
+            {(fields || chosen) && (
+              <Field label="Category" className="mt-2.5"><CategorySelect value={text.category} onChange={e => go(undefined, { ...text, category: e.target.value })} /></Field>
+            )}
+            <Help open={helping === book.id} onToggle={open => setHelping(open ? book.id : undefined)}>
+              {placed && <Fix name="It shows more than one book" what="Split it into separate books" onPick={() => { go(); cut([.5]); setHelping(undefined); }} />}
+              {/* Phones only open the keyboard while the tap is being handled, so the new book has to be on screen by then. */}
+              <Fix name="A book was missed before this one" what="Add it by hand" onPick={() => { flushSync(() => go(addMissed)); title.current?.focus(); }} />
+              <Fix name="It isn’t a book" what="Leave it out" onPick={() => onChange(drop)} />
+            </Help>
+            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onNext={() => go(accept)}
+              disabled={!text.title.trim() || (!book.ok && !!options && !chosen && !fields)}>
+              {book.ok && !typing ? "Next" : fields || waiting ? "Use this title" : chosen ? "Use this book" : "Choose a book"}
+            </NextStep>
+          </>
+        )}
     </section>
   );
 }
 const even = (n: number) => Array.from({ length: n }, (_, i) => (i + 1) / (n + 1));
 const pct = (v: number) => `${v * 100}%`;
 
-// The whole row, with each book marked: green once accepted, framed while it is being checked.
+// What to ask about a book, from what was read and what Open Library said.
+function ask(book: DraftBook): { question: string; hint: string; options?: Match[]; chosen?: Match | null; fields?: boolean; waiting?: boolean } {
+  const look = book.look?.asked === asked(book) ? book.look : undefined;
+  if (!book.title) {
+    return hasPlace(book)
+      ? { question: "What does the spine say?", hint: "Type what you can see. The title is enough.", fields: true }
+      : { question: "Which book was missed?", hint: "Type its title. The author helps too.", fields: true };
+  }
+  if (!look || look.wait) return { question: "Looking for this book…", hint: "Open Library is checking the title.", waiting: true };
+  if (look.options?.length) {
+    const { options, match, kept } = look;
+    if (match && book.auto) return { question: "Matched", hint: "The title and author agree with Open Library.", options, chosen: match };
+    return {
+      question: "Which book is this?", options, chosen: match, fields: kept,
+      hint: kept ? "Correct the title and author if they’re wrong." : book.unsure ? "This one was hard to read, so compare it with the spine." : "Tap the one that matches the spine.",
+    };
+  }
+  return {
+    question: "Is this right?", fields: true,
+    hint: look.failed ? "Open Library couldn’t be reached, so check it against the spine."
+      : book.unsure ? "This one was hard to read. Correct what you can."
+      : "It isn’t in Open Library, so check the spelling.",
+  };
+}
+
+const Question = ({ hint, children }: { hint: string; children: ReactNode }) => (
+  <>
+    <h2 className="mt-4 text-[23px]/[1.2]">{children}</h2>
+    <p className="mt-0.5 text-mute">{hint}</p>
+  </>
+);
+
+// The way on, always in the same place.
+interface NextStepProps { back?: string; onBack?: () => void; disabled?: boolean; onNext: () => void; children: ReactNode }
+const NextStep = ({ back = "Back", onBack, disabled, onNext, children }: NextStepProps) => (
+  <div className="band fixed inset-x-0 bottom-0 z-2 border-t border-line bg-stone pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))]">
+    <div className="mx-auto flex max-w-[620px] gap-2.5">
+      <Button disabled={!onBack} onClick={onBack} className="w-[84px] flex-none">{back}</Button>
+      <Button look="go" disabled={disabled} onClick={onNext} className="flex-1">{children}</Button>
+    </div>
+  </div>
+);
+
+const Help = ({ open, onToggle, children }: { open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) => {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (open) list.current?.scrollIntoView({ block: "center" }); }, [open]);
+  return (
+    <div className="mt-4 border-t border-line">
+      <button type="button" aria-expanded={open} onClick={() => onToggle(!open)} className="flex min-h-12 w-full items-center justify-between font-semibold text-mute">
+        Something wrong with this book?<span aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
+      {open && <div ref={list} className="overflow-hidden rounded-[6px] border border-line bg-paper">{children}</div>}
+    </div>
+  );
+};
+const Fix = ({ name, what, onPick }: { name: string; what: string; onPick: () => void }) => (
+  <button type="button" onClick={onPick} className="block min-h-[54px] w-full border-b border-line px-3.5 py-2 text-left last:border-0">
+    <b className="block font-semibold">{name}</b><span className="text-[15px] text-mute">{what}</span>
+  </button>
+);
+
+// The whole row. Books already accepted are dimmed, and the one being checked is framed.
 function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => void }) {
   const holder = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => holder.current!.replaceChildren(draft.row), [draft.row]);
   return (
-    <div className="relative mt-3 border-4 border-oak bg-black">
-      <div ref={holder} className="*:block *:max-h-[120px] *:w-full" />
+    <div className="relative overflow-hidden rounded-[4px] border-2 border-oak bg-black">
+      <div ref={holder} className="*:block *:max-h-[84px] *:w-full" />
       {draft.books.map((b, i) => hasPlace(b) && (
-        <span key={b.id} title={b.title} onClick={() => onPick(i)}
-          className={`absolute cursor-pointer ${i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : `border border-[#fff5] ${b.ok ? "bg-[#2d8a5e88]" : "bg-[#0007]"}`}`}
+        <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={!draft.done && i === draft.n}
+          aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${b.ok ? "done" : "to check"}`}
+          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : "border border-[#fff8]"}`}
           style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }} />
       ))}
     </div>
@@ -127,92 +198,84 @@ function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => voi
 
 // The book itself, turned to be read. While splitting it is larger, with lines to drag between the books.
 // Books lie flat in the turned picture, so every line is level.
-function CloseUp({ draft, book, lines, onLines }: { draft: Draft; book: DraftBook; lines: number[] | null; onLines: (lines: number[]) => void }) {
+interface CloseUpProps { draft: Draft; book: DraftBook; lines: number[] | null; onLines: (lines: number[]) => void; onTurn: () => void }
+function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
   const canvas = useRef<HTMLCanvasElement>(null), held = useRef(-1);
   const { photo, frame } = draft, { x0, x1, y0, y1, dir } = book, whole = !lines;
   useLayoutEffect(() => drawBook(canvas.current!, { photo, frame }, { x0, x1, y0, y1, dir }, whole), [photo, frame, x0, x1, y0, y1, dir, whole]);
   const move = (i: number, to: number) => onLines(lines!.with(i, Math.min(.97, Math.max(.03, to))));
   const drop = () => { held.current = -1; };
   return (
-    <div className={`mt-3 grid min-h-[110px] items-center overflow-x-auto bg-[#17100a] p-2.5 text-center ${lines ? "justify-start" : ""}`}>
-      <div className={`relative inline-block justify-self-center ${lines ? "max-w-none cursor-ns-resize touch-pan-x" : "max-w-full"}`}
-        onPointerDown={e => {
-          if (!lines) return;
-          const { y } = pointAt(e);
-          held.current = lines.reduce((near, v, i) => Math.abs(v - y) < Math.abs(lines[near] - y) ? i : near, 0);
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={e => { if (lines && held.current >= 0) move(held.current, pointAt(e).y); }}
-        onPointerUp={drop} onPointerCancel={drop}>
-        <canvas ref={canvas} className={`mx-auto block ${lines ? "h-[210px] max-w-none" : "max-h-[38vh] max-w-full"}`} />
-        {lines?.map((v, i) => (
-          <div key={i} role="slider" tabIndex={0} aria-label={`Dividing line ${i + 1}`} aria-valuenow={Math.round(v * 100)} style={{ top: pct(v) }}
-            className="absolute inset-x-0 -mt-[15px] h-[30px] bg-linear-[#0000_13px,var(--color-glow)_13px_17px,#0000_17px]"
-            onKeyDown={e => {
-              const by = { ArrowUp: -.01, ArrowDown: .01 }[e.key];
-              if (by) { e.preventDefault(); move(i, v + by); }
-            }} />
-        ))}
+    <div className="mt-3 flex items-center justify-center rounded-[5px] bg-[#17100a]">
+      <div className={`grid min-h-[96px] items-center overflow-x-auto py-2.5 pl-2.5 text-center ${lines ? "justify-start" : ""}`}>
+        <div className={`relative inline-block justify-self-center ${lines ? "max-w-none cursor-ns-resize touch-pan-x" : "max-w-full"}`}
+          onPointerDown={e => {
+            if (!lines) return;
+            const { y } = pointAt(e);
+            held.current = lines.reduce((near, v, i) => Math.abs(v - y) < Math.abs(lines[near] - y) ? i : near, 0);
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={e => { if (lines && held.current >= 0) move(held.current, pointAt(e).y); }}
+          onPointerUp={drop} onPointerCancel={drop}>
+          <canvas ref={canvas} className={`mx-auto block ${lines ? "h-[210px] max-w-none" : "max-h-[20vh] max-w-full"}`} />
+          {lines?.map((v, i) => (
+            <div key={i} role="slider" tabIndex={0} aria-label={`Dividing line ${i + 1}`} aria-valuenow={Math.round(v * 100)} style={{ top: pct(v) }}
+              className="absolute inset-x-0 -mt-[15px] h-[30px] bg-linear-[#0000_13px,var(--color-glow)_13px_17px,#0000_17px]"
+              onKeyDown={e => {
+                const by = { ArrowUp: -.01, ArrowDown: .01 }[e.key];
+                if (by) { e.preventDefault(); move(i, v + by); }
+              }} />
+          ))}
+        </div>
       </div>
+      <button type="button" aria-label="Turn the picture" title="Turn the picture" onClick={onTurn} className="grid min-h-[76px] w-12 flex-none place-items-center text-[#ecd08c]">
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5" /></svg>
+      </button>
     </div>
   );
 }
 
-/* What Open Library found */
-function Suggestions({ book, onChoose, onRetry }: { book: DraftBook; onChoose: (match: Match | null) => void; onRetry: () => void }) {
-  const look = book.look?.asked === asked(book) ? book.look : undefined;
-  let body: ReactNode = null;
-  if (look?.wait) body = <p>Looking this up in Open Library…</p>;
-  else if (look?.failed) body = <><p>Open Library couldn’t be reached.</p><Button look="link" className="text-ink" onClick={onRetry}>Try again</Button></>;
-  else if (look?.options?.length) {
-    body = (
-      <>
-        <p>{book.ok && book.auto ? "Accepted for you: the title and author match Open Library."
-          : look.match ? "Found in Open Library"
-          : look.kept ? "Keeping your title and author, without a cover or year."
-          : "Is it one of these?"}</p>
-        {look.options.map(o => (
-          <Choice key={o.ol} chosen={look.match?.ol === o.ol} onChoose={() => onChoose(o)}>
-            <span className="grid grid-cols-[44px_1fr] items-center gap-3">
-              {o.cover ? <Cover key={o.cover} id={o.cover} className="h-16 w-11" /> : <span className="h-16 w-11 bg-oak shadow-[0_1px_3px_#0006]" />}
-              <span className="col-start-2 row-start-1 wrap-anywhere">
-                <b className="font-serif leading-[1.15] text-balance">{o.title}</b>
-                <span className="block text-[15px]/[1.2] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(o.author || "Unknown author", o.year)}</span>
-              </span>
-            </span>
-          </Choice>
-        ))}
-        <Choice chosen={!!look.kept} onChoose={() => onChoose(null)}>None of these</Choice>
-      </>
-    );
-  } else if (look) body = <p>Not in Open Library. Check the spelling, or keep it as it is.</p>;
-  return <div aria-live="polite" className="mt-3 text-mute">{body}</div>;
-}
+/* What Open Library found. Every suggestion stays on screen, with the chosen one marked. */
+interface OptionsProps { options: Match[]; chosen?: Match | null; none: boolean; onChoose: (match: Match | null) => void }
+const Options = ({ options, chosen, none, onChoose }: OptionsProps) => (
+  <div className="mt-2.5 grid gap-[7px]">
+    {options.map(o => (
+      <Choice key={o.ol} chosen={chosen?.ol === o.ol} onChoose={() => onChoose(o)}>
+        <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]">{o.cover && <Cover key={o.cover} id={o.cover} className="absolute inset-0 size-full rounded-[2px]" />}</span>
+        <span className="flex-1 wrap-anywhere">
+          <b className="block font-serif leading-[1.2] text-balance">{o.title}</b>
+          <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(o.author || "Unknown author", o.year)}</span>
+        </span>
+      </Choice>
+    ))}
+    <Choice chosen={none} onChoose={() => onChoose(null)}><span className="flex-1 pl-1">None of these</span></Choice>
+  </div>
+);
 const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () => void; children: ReactNode }) => (
   <button type="button" aria-pressed={chosen} onClick={() => { if (!chosen) onChoose(); }}
-    className="mt-2 block min-h-[46px] w-full rounded-[3px] border border-l-4 border-line border-l-gold bg-hi p-2 text-left text-base/[1.2] text-ink aria-pressed:border-gold aria-pressed:bg-green aria-pressed:text-cream aria-pressed:shadow-[0_0_0_2px_var(--color-gold)]">
+    className="group flex min-h-[46px] w-full items-center gap-3 rounded-[6px] border border-line bg-paper py-1.5 pr-3 pl-2 text-left aria-pressed:border-green aria-pressed:bg-green aria-pressed:text-cream">
     {children}
+    <span aria-hidden="true" className="grid size-[21px] flex-none place-items-center rounded-full border-[1.5px] border-line text-sm/none font-bold text-transparent group-aria-pressed:border-gold group-aria-pressed:bg-gold group-aria-pressed:text-sepia">✓</span>
   </button>
 );
 
 /* Every book is accepted */
-export function Done({ draft, saving, onChange, onSave, onDiscard }: Omit<Props, "say"> & { saving: boolean; onSave: () => void }) {
-  const { auto, waiting, open } = progress(draft);
+export function Done({ draft, saving, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; onSave: () => void }) {
+  const { auto, waiting, open } = progress(draft), none = !draft.books.length;
   return (
-    <section>
-      <Panel>
-        <h2>{plural(draft.books.length, "book")} ready for {where(draft.spot)}</h2>
-        <p>{[
-          auto && `${plural(auto, "book")} matched Open Library and ${auto === 1 ? "was" : "were"} accepted for you.`,
+    <section className="mx-auto max-w-[620px]">
+      <Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} />
+      <div className="mx-auto mt-7 max-w-[38ch] text-center">
+        <h2 className="text-[23px]/[1.2]">{plural(draft.books.length, "book")} ready</h2>
+        <p className="mt-1.5 text-mute">{[
+          auto && `${plural(auto, "book")} matched on ${auto === 1 ? "its" : "their"} own.`,
           waiting && `Still looking up ${plural(waiting, "book")}. Saving now keeps them without a cover or year.`,
-          open && `${plural(open, "book")} ${open === 1 ? "has" : "have"} possible matches to choose from. Review again to see them.`,
+          open && `${plural(open, "book")} ${open === 1 ? "has" : "have"} possible matches you haven’t chosen from.`,
+          !none && "Tap any book in the row to look again.",
         ].filter(Boolean).join(" ")}</p>
-        <Buttons>
-          <Button disabled={!draft.books.length} onClick={() => onChange(again)}>Review again</Button>
-          <Button look="go" disabled={saving || !draft.books.length} onClick={onSave}>Save row</Button>
-        </Buttons>
-        <Button look="link" onClick={onDiscard}>Discard this scan</Button>
-      </Panel>
+        {!none && <Button look="link" onClick={() => onChange(again)}>Go through them all again</Button>}
+      </div>
+      <NextStep onBack={draft.trail.length ? () => onChange(back) : undefined} disabled={saving || none} onNext={onSave}>{saving ? "Saving…" : "Save row"}</NextStep>
     </section>
   );
 }

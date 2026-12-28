@@ -8,7 +8,7 @@ const dune: Match = { title: "Dune", author: "Frank Herbert", year: 1965, cover:
 function draft(...titles: string[]): review.Draft {
   const width = 1 / titles.length;
   return {
-    id: 1, spot: { room: "Study", bookcase: 1, shelf: 1 }, blob: new Blob(), n: 0, all: false, done: false,
+    id: 1, spot: { room: "Study", bookcase: 1, shelf: 1 }, blob: new Blob(), n: 0, trail: [], all: false, done: false,
     row: {} as HTMLCanvasElement, photo: {} as ImageBitmap, frame: { x: 0, y: 0, w: 400, h: 100 },
     books: review.withIds(titles.map((title, i) => clean({ title, author: "Frank Herbert", dir: "down", x0: i * width, x1: (i + 1) * width, y0: 0, y1: 1 }, 4))),
   };
@@ -26,6 +26,22 @@ test("accepting moves to the next open book, back to a skipped one, then finishe
   assert.ok(d.done);
   d = review.accept(review.again(d));
   assert.deepEqual([d.n, d.done], [1, false], "reviewing again goes through every book");
+});
+
+test("going back retraces the books shown, even after the last one", () => {
+  let d = review.accept(review.accept(review.accept(draft("A", "B", "C"))));
+  assert.ok(d.done);
+  d = review.back(d);
+  assert.deepEqual([d.n, d.done], [2, false]);
+  d = review.back(review.goTo(d, 0));
+  assert.equal(d.n, 2);
+  d = review.back({ ...d, books: d.books.toSpliced(1, 1) });
+  assert.deepEqual([d.n, d.trail], [0, []], "a book that is gone is passed over");
+  assert.equal(review.back(d).n, 0);
+});
+
+test("moving on from a matched book leaves it as matched", () => {
+  assert.ok(review.accept(found(draft("Dune"))).books[0].auto);
 });
 
 test("dropping a book shows the one that takes its place", () => {

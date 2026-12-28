@@ -27,6 +27,7 @@ export interface Draft {
   frame: { x: number; y: number; w: number; h: number }; // the row's place in it, in pixels
   books: DraftBook[];
   n: number; // the book being checked
+  trail: number[]; // the books shown before it, for going back
   all: boolean; // go through every book, not only those still to be accepted
   done: boolean;
 }
@@ -38,7 +39,7 @@ export const withIds = (books: Read[]): DraftBook[] => books.map(b => ({ ...b, i
 const change = (d: Draft, id: number, to: (b: DraftBook) => DraftBook): Draft => ({ ...d, books: d.books.map(b => b.id === id ? to(b) : b) });
 const current = (d: Draft, to: (b: DraftBook) => DraftBook) => change(d, d.books[d.n].id, to);
 function show(d: Draft, n: number): Draft {
-  if (n < d.books.length) return { ...d, n };
+  if (n < d.books.length) return { ...d, n, done: false };
   const left = d.books.findIndex(b => !b.ok);
   return left >= 0 ? { ...d, n: left } : { ...d, n: d.books.length, done: true, all: false };
 }
@@ -47,14 +48,20 @@ function next(d: Draft): Draft {
   const i = d.all ? d.n + 1 : d.books.findIndex((b, j) => j > d.n && !b.ok);
   return show(d, i < 0 ? d.books.length : i);
 }
+const leave = (d: Draft): Draft => d.done ? d : { ...d, trail: [...d.trail, d.books[d.n].id] };
 
 export const keep = (d: Draft, text: Text): Draft => current(d, b => {
   const c = { ...b, title: text.title.trim(), author: text.author.trim(), category: text.category };
   return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false };
 });
-export const accept = (d: Draft): Draft => next(current(d, b => ({ ...b, unsure: false, auto: false, ok: true })));
+export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok ? b : { ...b, unsure: false, auto: false, ok: true })));
 export const drop = (d: Draft): Draft => next({ ...d, books: d.books.filter((_, i) => i !== d.n), n: d.n - 1 });
-export const goTo = show;
+export const goTo = (d: Draft, n: number): Draft => show(leave(d), n);
+// Goes back to the book shown before, passing over any that were dropped or split since.
+export function back(d: Draft): Draft {
+  const trail = d.trail.filter(id => d.books.some(b => b.id === id)), id = trail.pop();
+  return id === undefined ? { ...d, trail } : { ...show(d, d.books.findIndex(b => b.id === id)), trail };
+}
 export const again = (d: Draft): Draft => show({ ...d, all: true, done: false }, 0);
 export const addMissed = (d: Draft): Draft => ({
   ...d, books: d.books.toSpliced(d.n, 0, { id: newId(), title: "", author: "", category: "", unsure: false, dir: "across" }),

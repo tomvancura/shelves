@@ -119,8 +119,8 @@ export function App() {
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
-    else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} onSave={() => saveDraft(draft)} onDiscard={discard} />;
-    else if (draft) body = <Review draft={draft} onChange={step} onDiscard={discard} say={say} />;
+    else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} onSave={() => saveDraft(draft)} />;
+    else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
     else if (library) {
       body = (
         <Library shelves={shelves} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} say={say}
@@ -134,12 +134,13 @@ export function App() {
       );
     }
   }
+  const checking = !photo && draft;
   return (
     <>
       <header className="beam band pb-3">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
-          <h1 className="text-[28px] text-[#ecd08c] [text-shadow:0_1px_1px_#0008]">Shelves</h1>
-          {session.at === "open" && (
+          <h1 className={`${checking ? "text-lg" : "text-[28px]"} text-[#ecd08c] [text-shadow:0_1px_1px_#0008]`}>{checking ? `${checking.spot.room}, row ${checking.spot.shelf}` : "Shelves"}</h1>
+          {checking ? <Discard key={checking.id} onDiscard={discard} /> : session.at === "open" && (
             <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold`}>
               Photograph a row
               <input type="file" accept="image/*" className="absolute size-px opacity-0"
@@ -149,11 +150,11 @@ export function App() {
         </div>
       </header>
       {PREVIEW && <p className="band bg-gold py-2 text-center font-semibold text-sepia">Preview with sample books. Photos aren’t really read, and nothing here touches your library.</p>}
-      <main className="band pt-5 pb-14">
+      <main className={`band ${checking ? "pt-3.5 pb-28" : "pt-5 pb-14"}`}>
         <div className="mx-auto max-w-[1000px]">
           <p role="status" className="mb-4 border-l-4 border-gold bg-paper px-3.5 py-2.5 empty:hidden">{message}</p>
           {body}
-          {session.at === "open" && (
+          {session.at === "open" && !checking && (
             <footer className="mt-9 text-sm/[1.5] text-mute">
               Signed in as {session.user.email}
               <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
@@ -163,6 +164,17 @@ export function App() {
       </main>
     </>
   );
+}
+
+// Asks for a second tap within four seconds, since a scan can't be brought back.
+function Discard({ onDiscard }: { onDiscard: () => void }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const timer = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(timer);
+  }, [sure]);
+  return <button type="button" className="min-h-11 font-semibold text-ivory" onClick={() => sure ? onDiscard() : setSure(true)}>{sure ? "Tap again to discard" : "Discard scan"}</button>;
 }
 
 const Gate = ({ title, text, button, act }: GateProps) => (

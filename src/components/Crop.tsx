@@ -37,7 +37,7 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
       if (!here.current) return;
       if (Array.isArray(found) && found.length) {
         const books = withIds(found.map(o => clean(o, frame.w / frame.h, row.width, row.height)));
-        onRead({ id: newId(), spot, blob, row, photo: photo.image, frame, books, n: 0, all: false, done: false });
+        onRead({ id: newId(), spot, blob, row, photo: photo.image, frame, books, n: 0, trail: [], all: false, done: false });
         return;
       }
       say("No spines found. Adjust the frame and try again.");
