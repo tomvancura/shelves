@@ -246,7 +246,7 @@ function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
   );
 }
 
-function EditBook({ book, onSave, onRemove }: { book: Book; onSave: (book: Book) => void; onRemove: () => void }) {
+export function EditBook({ book, onSave, onRemove }: { book: Book; onSave: (book: Book) => void; onRemove: () => void }) {
   const [text, setText] = useState({ title: book.title, author: book.author ?? "", category: book.category ?? "" });
   const title = useRef<HTMLInputElement>(null);
   const save = () => {

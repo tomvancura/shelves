@@ -1,10 +1,12 @@
-import { useId, type ReactNode } from "react";
-import { arrange, countBooks, hash, leather, listed, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { arrange, countBooks, entryKey, hash, leather, listed, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
+import { recordUrl } from "../lookup.ts";
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
-import type { SharedLibrary, Sharing, Shelves } from "../types.ts";
-import { Bar, Input, Segments, Toggle, toTop } from "./ui.tsx";
+import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
+import { EditBook } from "./Library.tsx";
+import { Bar, Cover, Input, Segments, Toggle, toTop } from "./ui.tsx";
 
-export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean } // all: the catalogue includes libraries shared by others
+export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; book: string | null } // all: the catalogue includes libraries shared by others. book: the open one, by its entryKey
 
 interface Props {
   shelves: Shelves;
@@ -13,7 +15,9 @@ interface Props {
   state: HomeState;
   onState: (state: HomeState) => void;
   onOpen: (room: string, library?: SharedLibrary) => void;
-  onPick: (entry: Entry) => void;
+  onBook: (next: (book: string | null) => string | null) => void; // opens a book in the catalogue, or closes it
+  onShelf: (entry: Entry) => void; // shows it in its bookshelf
+  onSave: (id: string, shelf: Shelf, library?: string) => Promise<boolean>; // false if it couldn't, having said why
 }
 
 const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!text.trim();
@@ -22,7 +26,7 @@ const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!tex
 export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">) {
   const { text, by, all } = state, catalogue = isCatalogue(state), scoped = shared.some(l => !canEdit(l)), name = !scoped || all ? "Search every library" : "Search your libraries";
   // What a change shows starts at the top, however far down the page it was made.
-  const change = (to: Partial<HomeState>) => { onState({ ...state, ...to }); toTop(); };
+  const change = (to: Partial<HomeState>) => { onState({ ...state, ...to, book: null }); toTop(); };
   return (
     <Bar className="sm:flex sm:gap-7">
       <div className="flex items-center gap-2.5 sm:flex-1">
@@ -48,7 +52,7 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
   );
 }
 
-export function Home({ shelves, shared, sharing, state, onOpen, onPick }: Omit<Props, "onState">) {
+export function Home({ shelves, shared, sharing, state, onOpen, ...actions }: Omit<Props, "onState">) {
   const { text, by, all } = state, rooms = [...new Set([...roomKeys(shelves), ...sharing.map(s => norm(s.room))])].sort(), searching = !!text.trim(), catalogue = isCatalogue(state);
   const mine = shared.filter(canEdit), others = shared.filter(l => !canEdit(l)), inThem = (list: SharedLibrary[]) => list.flatMap(l => search(l.shelves, text, l));
   // What the user can edit counts as theirs. The switch adds what they can only look at.
@@ -76,7 +80,7 @@ export function Home({ shelves, shared, sharing, state, onOpen, onPick }: Omit<P
         {more > 0 && `. ${more} more shared with you`}
       </h2>
       {catalogue
-        ? <Catalogue found={found} any={[shelves, ...(all ? shared : mine).map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} onPick={onPick} />
+        ? <Catalogue found={found} any={[shelves, ...(all ? shared : mine).map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} open={state.book} {...actions} />
         : <>
           {others.length > 0 && <h2 className="mb-3 text-[19px]">Your libraries</h2>}
           <div className={columns}>
@@ -162,29 +166,72 @@ function fit(books: Row["books"], x: number, end: number) {
   return placed;
 }
 
-function Catalogue({ found, any, by, onPick }: { found: Entry[]; any: boolean; by: Arrangement; onPick: (entry: Entry) => void }) {
+type CatalogueProps = Pick<Props, "onBook" | "onShelf" | "onSave"> & { found: Entry[]; any: boolean; by: Arrangement; open: string | null };
+function Catalogue({ found, any, by, open, onBook, ...actions }: CatalogueProps) {
+  const list = useRef<HTMLDivElement>(null);
+  // Coming back from the bookshelf, the book that was open is still open, and in the middle of the screen.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => list.current?.querySelector("[aria-expanded=true]")?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
-    <div>
+    <div ref={list}>
       <div className={found.length ? "overflow-clip rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]" : ""}>
         {arrange(found, by).map(([heading, entries]) => (
           <div key={heading} className="border-b border-line last:border-0">
             <h3 className="name border-b border-line bg-hi px-4 py-1.5 text-[15px] text-mute">{heading}</h3>
-            {entries.map(e => (
-              <button key={`${e.library?.id} ${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
-                className="grid clear w-full grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
-                <span className="rounded-[2px] shadow-[inset_0_0_0_1px_#ffffff30]" style={{ background: leather(e.book) }} />
-                <span className="text-[15px]/[1.4] text-mute *:block">
-                  <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>
-                  <span>{listed(e.book.author || "Unknown author", e.book.year)}</span>
-                  <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}</span>
-                  {e.library && <span className="plate mt-1.5 mb-0.5 w-fit max-w-full truncate rounded-[3px] px-2 py-0.5 text-[13px]/[1.3] font-semibold text-sepia">{e.library.owner}</span>}
-                </span>
-              </button>
-            ))}
+            {entries.map(e => {
+              const key = entryKey(e), shown = key === open;
+              return (
+                <div key={key} className="relative clear border-b border-line last:border-0">
+                  <span className="absolute inset-y-3 left-4 w-2 rounded-[2px] shadow-[inset_0_0_0_1px_#ffffff30]" style={{ background: leather(e.book) }} />
+                  <button type="button" aria-expanded={shown} onClick={() => onBook(() => shown ? null : key)}
+                    className="flex w-full items-start gap-3 py-3 pr-4 pl-[38px] text-left hover:bg-hi">
+                    <span className="min-w-0 flex-1 text-[15px]/[1.4] text-mute *:block">
+                      <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>
+                      <span>{listed(e.book.author || "Unknown author", e.book.year, shown ? e.book.category : "")}</span>
+                      <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}{shown && " from the left"}</span>
+                      {e.library && <span className="plate mt-1.5 mb-0.5 w-fit max-w-full truncate rounded-[3px] px-2 py-0.5 text-[13px]/[1.3] font-semibold text-sepia">{e.library.owner}</span>}
+                    </span>
+                    <svg viewBox="0 0 16 16" aria-hidden="true" className={`mt-0.5 size-4 flex-none text-mute transition-transform ${shown ? "rotate-180" : ""}`}><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+                  </button>
+                  {shown && <Details entry={e} onBook={onBook} {...actions} />}
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>
       {!found.length && <p>{any ? "No book matches that search. Try part of the title or the author’s surname." : "The catalogue fills up as you save rows."}</p>}
+    </div>
+  );
+}
+
+/* The rest of what the bookshelf says about a book, under its lines in the catalogue */
+function Details({ entry, onBook, onShelf, onSave }: Pick<Props, "onBook" | "onShelf" | "onSave"> & { entry: Entry }) {
+  const { book, row, index, library } = entry, [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { box.current?.parentElement?.scrollIntoView({ block: "nearest" }); }, [editing]);
+  const put = async (books: Book[], after: string | null) => {
+    const { id, ...shelf } = row;
+    if (!await onSave(id, { ...shelf, books }, library?.id)) return;
+    setEditing(false);
+    onBook(now => now === entryKey(entry) ? after : now); // another may have been opened meanwhile
+  };
+  const link = "min-h-11 font-semibold text-ink underline underline-offset-3";
+  return (
+    <div ref={box} className="pr-4 pb-3 pl-[38px] text-[15px]/[1.4] text-mute">
+      {editing
+        ? <EditBook book={book} onRemove={() => put(row.books.toSpliced(index, 1), null)} onSave={b => put(row.books.with(index, b), entryKey({ ...entry, book: b }))} />
+        : (
+          <div className="flex items-start gap-4">
+            {book.cover && <Cover key={book.cover} id={book.cover} className="mt-1 h-auto w-[84px] flex-none" />}
+            <div className="-my-1.5 flex flex-col items-start">
+              <button type="button" className={link} onClick={() => onShelf(entry)}>View in bookshelf</button>
+              {book.ol && <a href={recordUrl(book.ol)} target="_blank" rel="noopener" className={`${link} content-center`}>Open Library record</a>}
+              {(!library || canEdit(library)) && <button type="button" className={link} onClick={() => setEditing(true)}>Edit details</button>}
+            </div>
+          </div>
+        )}
     </div>
   );
 }

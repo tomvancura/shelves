@@ -78,7 +78,7 @@ export function App() {
   const [message, say] = useState("Opening your library…"), [session, setSession] = useState<Session>({ at: "opening" });
   const [shelves, setShelves] = useState<Shelves>({}), [{ shared, sharing, people }, setOthers] = useState<Others>({ shared: [], sharing: [], people: null });
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
-  const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll() });
+  const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), book: null });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
   const [page, setPage] = useState<"changes" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
@@ -182,9 +182,9 @@ export function App() {
     setRows(at.library, all => ({ ...all, [id]: { ...shelf, version } }));
     if (!at.library && !sharingOf(sharing, norm(shelf.room))) await refresh().catch(() => {}); // a new library has a record of its own
   };
-  const editRow = async (id: string, shelf: Shelf) => {
+  const editRow = async (id: string, shelf: Shelf, library?: string) => {
     try {
-      await saveShelf({ library: from?.id, id, version: shelf.version }, shelf);
+      await saveShelf({ library, id, version: shelf.version }, shelf);
       return true;
     } catch (e) {
       failed("Couldn’t save", e, "Someone changed this row while you had it open. Here it is now. Make your change again if it’s still needed.");
@@ -284,14 +284,15 @@ export function App() {
       bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
         <Library shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} photos={photos} onState={setLibrary} say={say}
-          onSave={editRow} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
+          onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
       );
     } else {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
       body = (
-        <Home shelves={shelves} shared={shared} sharing={sharing} state={home}
+        <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow}
+          onBook={next => setHome(h => ({ ...h, book: next(h.book) }))}
           onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0]?.bookcase ?? 1, pick: null }, l)}
-          onPick={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
+          onShelf={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
       );
     }
   }
@@ -300,7 +301,7 @@ export function App() {
     say("");
     setPage(null);
     setLibrary(null);
-    setHome(h => ({ ...h, mode: "libraries", text: "" }));
+    setHome(h => ({ ...h, mode: "libraries", text: "", book: null }));
     toTop();
   };
   // Leaving a scan loses it, so that takes a second tap.

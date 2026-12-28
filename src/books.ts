@@ -54,6 +54,8 @@ export function nextFreeRow(shelves: Shelves, room: string, bookcase: number) {
 /* Catalogue */
 export type Arrangement = "title" | "author" | "category" | "year" | "room" | "owner";
 export interface Entry { book: Book; row: Row; index: number; library?: SharedLibrary } // with a library if it is someone else's
+// Names one book in the catalogue. The title is part of it, so that a change to the row can't put another book in its place.
+export const entryKey = ({ book, row, index, library }: Entry) => JSON.stringify([library?.id, row.id, index, book.title]);
 export function search(shelves: Shelves, text: string, library?: SharedLibrary): Entry[] {
   const q = norm(text);
   return Object.entries(shelves)
