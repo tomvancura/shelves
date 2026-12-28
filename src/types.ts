@@ -34,18 +34,13 @@ export interface Reading extends Partial<Place> {
 
 export interface User { id: string; email?: string }
 
-// Whether someone may use the app: approved, invited to a library but not approved yet, or neither. "manages" may approve others.
-export interface Access { access: "approved" | "waiting" | "no"; manages: boolean }
+// Whether someone may use the app: approved, invited to a library but not approved yet, or neither.
+export type Access = "approved" | "waiting" | "no";
 // One of the user's own libraries, and who else may look at it.
 export interface Person { email: string; opened: boolean; approved: boolean }
 export interface Sharing { id: string; room: string; photos: boolean; people: Person[] }
 // Someone else's library that the user may look at. "fresh" until they first open it.
 export interface SharedLibrary { id: string; owner: string; email: string; photos: boolean; fresh: boolean; shelves: Shelves }
-export interface People {
-  waiting: { email: string; by: string; yours: boolean }[];
-  approved: { email: string; manages: boolean }[];
-}
-
 // What the app needs from a server. backend.ts is the real one and sample.ts stands in for it in previews.
 export interface Backend {
   configured: boolean;
@@ -69,8 +64,6 @@ export interface Backend {
   showPhotos(library: string, shown: boolean): Promise<unknown>;
   openedLibrary(library: string): Promise<unknown>;
   leaveLibrary(library: string): Promise<unknown>;
-  loadPeople(): Promise<People>;
-  approve(email: string, approved: boolean): Promise<unknown>;
 
   readRow(photo: Blob, width: number, height: number): Promise<Reading[]>;
   readSpines(photos: Blob[]): Promise<Reading[]>;

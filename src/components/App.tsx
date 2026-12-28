@@ -1,32 +1,31 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, PREVIEW } from "../api.ts";
 import { asked, idFor, norm, reason, roomKeys, rowsIn, type Row } from "../books.ts";
-import { sharingOf, waitingFor } from "../sharing.ts";
+import { sharingOf } from "../sharing.ts";
 import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
 import { setDark, useDark } from "../theme.ts";
-import type { Access, Change, People as PeopleLists, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
+import type { Change, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changes } from "./Changes.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
-import { People } from "./People.tsx";
 import { Done, Review } from "./Review.tsx";
 import { Share } from "./Share.tsx";
 import { BackBar, Button, goLook, Panel, toTop } from "./ui.tsx";
 
 interface GateProps { title: string; text: string; button?: string; act?: () => void }
-type Session = { at: "opening" } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
+type Session = { at: "opening" } | { at: "gate"; gate: GateProps } | { at: "open"; user: User };
 
 const reload = () => location.reload();
 const leave = async () => { await api.signOut(); reload(); };
 
 // Everything about other people. It can change while the app is open.
-interface Others { shared: SharedLibrary[]; sharing: Sharing[]; people: PeopleLists | null }
-async function loadOthers({ manages }: Pick<Access, "manages">): Promise<Others> {
-  const [shared, sharing, people] = await Promise.all([api.loadShared(), api.loadSharing(), manages ? api.loadPeople() : null]);
-  return { shared, sharing, people };
+interface Others { shared: SharedLibrary[]; sharing: Sharing[] }
+async function loadOthers(): Promise<Others> {
+  const [shared, sharing] = await Promise.all([api.loadShared(), api.loadSharing()]);
+  return { shared, sharing };
 }
 // Whether the catalogue starts with everyone's libraries. Remembered on this device only.
 const ALL = "shelves-all";
@@ -34,7 +33,7 @@ const wantsAll = () => { try { return localStorage.getItem(ALL) === "yes"; } cat
 const keepAll = (all: boolean) => { try { localStorage.setItem(ALL, all ? "yes" : "no"); } catch { /* it lasts until the page reloads */ } };
 
 /* Sign-in, then the library */
-async function enter(say: (text: string) => void): Promise<{ gate: GateProps } | { user: User; manages: boolean; shelves: Shelves; others: Others }> {
+async function enter(say: (text: string) => void): Promise<{ gate: GateProps } | { user: User; shelves: Shelves; others: Others }> {
   if (!api.configured) return { gate: { title: "Almost ready", text: "Add your Supabase address and publishable key to src/config.ts." } };
   const failed = new URLSearchParams(location.search).has("error_description");
   try {
@@ -47,15 +46,15 @@ async function enter(say: (text: string) => void): Promise<{ gate: GateProps } |
         act: () => { api.signIn().catch(e => say(`Couldn’t start sign-in (${reason(e)}).`)); },
       } };
     }
-    const { access, manages } = await api.access();
+    const access = await api.access();
     if (access === "waiting") {
       return { gate: { title: "Waiting for approval", text: `${user.email} has been invited to a library. The person who runs Shelves approves everyone who joins. Once that’s done, open Shelves again: the library will be there, and you can start your own.`, button: "Use another account", act: leave } };
     }
     if (access !== "approved") {
       return { gate: { title: "Not on the list yet", text: `${user.email} hasn’t been approved. Ask the owner to add it, or use another account.`, button: "Use another account", act: leave } };
     }
-    const [shelves, others] = await Promise.all([api.loadShelves(), loadOthers({ manages })]);
-    return { user, manages, shelves, others };
+    const [shelves, others] = await Promise.all([api.loadShelves(), loadOthers()]);
+    return { user, shelves, others };
   } catch {
     return { gate: { title: "Couldn’t open your library", text: "Check your connection and try again.", button: "Try again", act: reload } };
   }
@@ -63,11 +62,11 @@ async function enter(say: (text: string) => void): Promise<{ gate: GateProps } |
 
 export function App() {
   const [message, say] = useState("Opening your library…"), [session, setSession] = useState<Session>({ at: "opening" });
-  const [shelves, setShelves] = useState<Shelves>({}), [{ shared, sharing, people }, setOthers] = useState<Others>({ shared: [], sharing: [], people: null });
+  const [shelves, setShelves] = useState<Shelves>({}), [{ shared, sharing }, setOthers] = useState<Others>({ shared: [], sharing: [] });
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll() });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
-  const [page, setPage] = useState<"changes" | "people" | "share" | null>(null); // a page open over the library or home screen
+  const [page, setPage] = useState<"changes" | "share" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState({ room: "", bookcase: "" });
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
@@ -87,15 +86,14 @@ export function App() {
       else {
         setShelves(r.shelves);
         setOthers(r.others);
-        setSession({ at: "open", user: r.user, manages: r.manages });
+        setSession({ at: "open", user: r.user });
         api.tidyPhotos().catch(() => {}); // it can wait for another day
       }
       say("");
     });
   }, []);
 
-  const manages = session.at === "open" && session.manages, open = session.at === "open";
-  const refresh = useCallback(async () => setOthers(await loadOthers({ manages })), [manages]);
+  const open = session.at === "open", refresh = useCallback(async () => setOthers(await loadOthers()), []);
   // Coming back to the app shows what has been shared or stopped since. If that fails, what was there stays.
   useEffect(() => {
     if (!open) return;
@@ -211,13 +209,10 @@ export function App() {
     else if (page === "changes") {
       bar = <BackBar to="Back" title="Recent changes" onBack={closePage} />;
       body = <Changes onUndo={undo} say={say} />;
-    } else if (page === "people" && people) {
-      bar = <BackBar to="Back" title="People" onBack={closePage} />;
-      body = <People people={people} onChanged={refresh} />;
     } else if (page === "share" && library && sharingOf(sharing, library.room)) {
       const s = sharingOf(sharing, library.room)!;
       bar = <BackBar to={s.room} title="Sharing" onBack={closePage} />;
-      body = <Share key={s.id} sharing={s} mine={session.user.email} manages={manages} onChanged={refresh} />;
+      body = <Share key={s.id} sharing={s} mine={session.user.email} onChanged={refresh} />;
     } else if (library && !lost) {
       const rows = from?.shelves ?? shelves;
       bar = <LibraryBar shelves={rows} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
@@ -228,16 +223,9 @@ export function App() {
     } else {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
       body = (
-        <>
-          {!!people?.waiting.length && !home.text.trim() && home.mode === "libraries" && (
-            <button type="button" onClick={() => openPage("people")} className="mb-5 flex min-h-11 w-full items-center justify-between gap-3 border-l-4 border-gold bg-paper px-3.5 py-2.5 text-left">
-              {waitingFor(people.waiting.length)}<b className="flex-none underline underline-offset-3">Review</b>
-            </button>
-          )}
-          <Home shelves={shelves} shared={shared} sharing={sharing} state={home}
-            onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0].bookcase, pick: null }, l)}
-            onPick={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
-        </>
+        <Home shelves={shelves} shared={shared} sharing={sharing} state={home}
+          onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0].bookcase, pick: null }, l)}
+          onPick={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
       );
     }
   }
@@ -291,10 +279,7 @@ export function App() {
             {session.at === "open" && !checking && (
               <footer className="mt-9 text-sm/[1.5] text-mute">
                 {!photo && !page && (
-                  <p className="flex gap-5">
-                    <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
-                    {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
-                  </p>
+                  <p><Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button></p>
                 )}
                 Signed in as {session.user.email}
                 <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>

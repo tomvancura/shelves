@@ -8,12 +8,11 @@ import { Button, Buttons, Field, Input, Panel } from "./ui.tsx";
 interface Props {
   sharing: Sharing;
   mine?: string; // the owner's address
-  manages: boolean;
   onChanged: () => Promise<unknown>; // loads who may look again
 }
 
 /* Who may look at one library */
-export function Share({ sharing: { id, room, photos, people }, mine, manages, onChanged }: Props) {
+export function Share({ sharing: { id, room, photos, people }, mine, onChanged }: Props) {
   const [chosen, setChosen] = useState(people.length > 0), [stopping, setStopping] = useState(false);
   const [text, setText] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
   // Makes one change at a time, and says so if it fails.
@@ -77,8 +76,7 @@ export function Share({ sharing: { id, room, photos, people }, mine, manages, on
       {chosen && !stopping && people.length > 0 && <>
         <ul className="mt-3 rounded-[6px] border border-line bg-paper">
           {people.map(p => (
-            <Viewer key={p.email} person={p} busy={busy} onRemove={() => run(() => api.stopSharing(id, p.email))}
-              onApprove={manages ? () => run(() => api.approve(p.email, true)) : undefined} />
+            <Viewer key={p.email} person={p} busy={busy} onRemove={() => run(() => api.stopSharing(id, p.email))} />
           ))}
         </ul>
         <Buttons><Button look="go" onClick={invite}>Send an invitation</Button></Buttons>
@@ -92,25 +90,18 @@ export function Share({ sharing: { id, room, photos, people }, mine, manages, on
   );
 }
 
-function Viewer({ person: { email, opened, approved }, busy, onApprove, onRemove }: { person: Person; busy: boolean; onApprove?: () => void; onRemove: () => void }) {
+function Viewer({ person: { email, opened, approved }, busy, onRemove }: { person: Person; busy: boolean; onRemove: () => void }) {
   const [sure, setSure] = useState(false);
   return (
     <li className="border-b border-line px-4 py-2 last:border-0">
       <div className="flex min-h-11 items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="block truncate">{email}</span>
-          <span className="block text-sm/[1.3] text-mute">{!approved ? onApprove ? "Not approved for Shelves yet" : "Waiting to be approved for Shelves" : opened ? "Has opened it" : "Hasn’t opened it yet"}</span>
+          <span className="block text-sm/[1.3] text-mute">{!approved ? "Waiting to be approved for Shelves" : opened ? "Has opened it" : "Hasn’t opened it yet"}</span>
         </span>
         <button type="button" aria-label={`Remove ${email}`} className="min-h-11 flex-none text-[15px] font-semibold underline underline-offset-3" onClick={() => setSure(!sure)}>Remove</button>
       </div>
-      {sure
-        ? <Sure text="They lose access at once." yes="Remove" busy={busy} onNo={() => setSure(false)} onYes={onRemove} />
-        : !approved && onApprove && (
-          <div className="pb-1.5">
-            <p className="text-[15px]/[1.4] text-mute">Once approved, they can see this library, keep their own and read photos on your Claude credit.</p>
-            <Button className="mt-2" disabled={busy} onClick={onApprove}>Approve</Button>
-          </div>
-        )}
+      {sure && <Sure text="They lose access at once." yes="Remove" busy={busy} onNo={() => setSure(false)} onYes={onRemove} />}
     </li>
   );
 }
@@ -123,9 +114,9 @@ const Ask = ({ title, children, no, yes, busy, onNo, onYes }: AskProps & { title
     <Buttons><Button onClick={onNo}>{no}</Button><Button look="go" disabled={busy} onClick={onYes}>{yes}</Button></Buttons>
   </Panel>
 );
-export const Sure = ({ text, no = "Keep", yes, busy, onNo, onYes }: Omit<AskProps, "no"> & { text: string; no?: string }) => (
+const Sure = ({ text, yes, busy, onNo, onYes }: Omit<AskProps, "no"> & { text: string }) => (
   <div className="pb-1.5">
     <p className="text-[15px]/[1.4] text-mute">{text}</p>
-    <Buttons className="mt-2"><Button onClick={onNo}>{no}</Button><Button look="go" disabled={busy} onClick={onYes}>{yes}</Button></Buttons>
+    <Buttons className="mt-2"><Button onClick={onNo}>Keep</Button><Button look="go" disabled={busy} onClick={onYes}>{yes}</Button></Buttons>
   </div>
 );

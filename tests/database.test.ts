@@ -158,11 +158,9 @@ const call = async <T>(who: string, f: string, params: unknown[] = []) => (await
 const libraryOf = async (who: string, name: string) => (await all(`select id from public.libraries where owner_id = '${who}' and name = '${name}'`))[0].id as string;
 const viewers = async (who: string, room: string) => (await call<{ room: string; people: Person[] }[]>(who, "my_sharing")).find(l => l.room === room)!.people;
 const shared = (who: string) => call<Shared[]>(who, "shared_with_me");
-const people = () => call<{ waiting: { email: string; by: string; yours: boolean }[]; approved: { email: string; manages: boolean }[] }>(ANNA, "people");
-const approve = (email: string, yes: boolean) => call(ANNA, "approve_person", [email, yes]);
+const approve = (email: string, yes: boolean) => db.query(yes ? "insert into private.approved_users (email) values ($1)" : "delete from private.approved_users where email = $1", [email]);
 
 test("people see a library only while it is shared with them, and only that one", async () => {
-  await db.exec("update private.approved_users set manages = true where email = 'a@example.com'");
   const study = await libraryOf(ANNA, "Study");
   assert.deepEqual(await shared(BEN), []);
   await call(ANNA, "share_library", [study, [" B@Example.com ", "b@example.com", "d@example.com"]]);
@@ -191,8 +189,7 @@ test("only the owner can share, and only sensibly", async () => {
     await assert.rejects(call(who, "share_library", [study, ["c@example.com"]]), /isn’t yours/);
     await assert.rejects(call(who, "stop_sharing", [study, null]), /isn’t yours/);
     await assert.rejects(call(who, "show_photos", [study, true]), /isn’t yours/);
-    await assert.rejects(call(who, "people"), /Only the person/);
-    await assert.rejects(call(who, "approve_person", ["c@example.com", true]), /Only the person/);
+    await assert.rejects(as(who, "insert into private.approved_users (email) values ('c@example.com')"), /permission denied/);
   }
   await assert.rejects(call(ANNA, "share_library", [study, ["A@example.com"]]), /your own/);
   await assert.rejects(call(ANNA, "share_library", [study, ["nobody"]]), /check constraint/);
@@ -233,25 +230,18 @@ test("viewers see photos only where the owner shows them", async () => {
 });
 
 test("someone invited waits until they are approved", async () => {
-  const study = await libraryOf(ANNA, "Study"), attic = await libraryOf(BEN, "Attic"), access = (who: string) => call<{ access: string; manages: boolean }>(who, "my_access");
-  assert.deepEqual(await access(ANNA), { access: "approved", manages: true });
-  assert.deepEqual(await access(BEN), { access: "approved", manages: false });
-  assert.equal((await access(STRANGER)).access, "no");
+  const study = await libraryOf(ANNA, "Study"), access = () => call<string>(STRANGER, "my_access");
+  assert.equal(await access(), "no");
   await call(ANNA, "share_library", [study, ["c@example.com"]]);
-  assert.equal((await access(STRANGER)).access, "waiting");
+  assert.equal(await access(), "waiting");
   assert.deepEqual(await shared(STRANGER), []);
-  assert.deepEqual((await people()).waiting, [{ email: "c@example.com", by: "Reader a", yours: true }]);
-  await call(BEN, "share_library", [attic, ["C@example.com"]]);
-  assert.deepEqual((await people()).waiting, [{ email: "c@example.com", by: "Reader a, Reader b", yours: false }]);
-  await approve("C@example.com", true);
-  assert.equal((await shared(STRANGER)).length, 2);
-  assert.deepEqual((await people()).waiting, []);
+  assert.equal((await viewers(ANNA, "Study")).at(-1)!.approved, false);
+  await approve("c@example.com", true);
+  assert.equal(await access(), "approved");
+  assert.equal((await shared(STRANGER)).length, 1);
   await approve("c@example.com", false);
-  assert.equal((await access(STRANGER)).access, "waiting");
+  assert.equal(await access(), "waiting");
   assert.deepEqual(await shared(STRANGER), []);
-  const now = await people();
-  assert.deepEqual([now.waiting.map(p => p.email), now.approved.some(p => p.email === "c@example.com")], [["c@example.com"], false], "removed, but still invited");
-  await assert.rejects(approve("a@example.com", false), /can’t be removed/);
 });
 
 test("what someone shared stops showing when they are removed, and comes back with them", async () => {
@@ -268,7 +258,7 @@ test("dots in a Gmail address don't matter, and the address must be the one Goog
   const plain = async (e: string) => (await db.query<{ e: string }>("select private.plain_email($1) as e", [e])).rows[0].e;
   assert.equal(await plain(" J.Ane.Doe@GoogleMail.com"), "janedoe@gmail.com");
   assert.equal(await plain("J.Doe@example.com"), "j.doe@example.com");
-  const access = async () => (await call<{ access: string }>(CARA, "my_access")).access;
+  const access = () => call<string>(CARA, "my_access");
   assert.equal(await access(), "approved");
   // An account that changes its own address to an approved one gains nothing.
   await db.exec(`update auth.users set email = 'x@example.com' where id = '${CARA}'`);

@@ -1,7 +1,7 @@
 // Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
 import { norm } from "./books.ts";
-import type { Backend, Book, Change, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
+import type { Backend, Book, Change, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com";
 const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
@@ -87,11 +87,7 @@ function change(id: string, after: Shelf | null) {
   if (JSON.stringify(before) !== JSON.stringify(after)) changes.unshift({ id: changes.length + 1, at: new Date().toISOString(), before, after });
 }
 
-// Made-up people. Anna and Ben share a library each, and Ben has invited someone who isn't approved yet.
-const people: People = {
-  waiting: [{ email: "carol@example.com", by: "Ben Carter", yours: false }],
-  approved: [{ email: ME, manages: true }, { email: "anna.novak@example.com", manages: false }, { email: "ben.carter@example.com", manages: false }],
-};
+// Made-up people. Anna and Ben share a library each.
 const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, people: [{ email: "ben.carter@example.com", opened: true, approved: true }] } };
 let shared: SharedLibrary[] = [
   { id: "anna-1", owner: "Anna Novak", email: "anna.novak@example.com", photos: false, fresh: true, shelves: {
@@ -116,13 +112,12 @@ let shared: SharedLibrary[] = [
     ] },
   } },
 ];
-const isApproved = (email: string) => people.approved.some(p => p.email === email);
 // Every library has a record, which goes with its last row.
 function sharing(): Sharing[] {
   const rooms = new Map(Object.values(library).map(s => [norm(s.room), s.room]));
   for (const key of Object.keys(viewers)) if (!rooms.has(key)) delete viewers[key];
   for (const [key, room] of rooms) viewers[key] ??= { id: key, room, photos: false, people: [] };
-  return structuredClone(Object.values(viewers)).map(s => ({ ...s, people: s.people.map(p => ({ ...p, approved: isApproved(p.email) })) }));
+  return structuredClone(Object.values(viewers));
 }
 
 // What "reading" any photo returns: easy books, then a misspelling, a missing author and a bare name.
@@ -145,7 +140,7 @@ export const sample: Backend = {
   currentUser: async () => ({ id: "sample", email: ME }),
   signIn: async () => {},
   signOut: async () => {},
-  access: async () => ({ access: "approved", manages: true }),
+  access: async () => "approved",
 
   loadShelves: async () => structuredClone(library),
   saveShelf: async (id, { room, bookcase, shelf, photo, books }) => change(id, { room, bookcase, shelf, photo, books }),
@@ -162,31 +157,21 @@ export const sample: Backend = {
   sharedPhotoUrl: async () => "",
 
   loadSharing: async () => sharing(),
-  loadShared: async () => structuredClone(shared.filter(l => isApproved(l.email))),
+  loadShared: async () => structuredClone(shared),
   async share(id, emails) {
     const { people: list } = viewers[id];
     for (const email of emails) {
-      if (list.some(p => p.email === email)) continue;
-      list.push({ email, opened: false, approved: false });
-      if (!isApproved(email) && !people.waiting.some(p => p.email === email)) people.waiting.push({ email, by: "", yours: true });
+      if (!list.some(p => p.email === email)) list.push({ email, opened: false, approved: shared.some(l => l.email === email) });
     }
   },
   async stopSharing(id, email) {
     const s = viewers[id];
     s.people = email ? s.people.filter(p => p.email !== email) : [];
     if (!email) s.photos = false;
-    people.waiting = people.waiting.filter(p => !p.yours || Object.values(viewers).some(v => v.people.some(q => q.email === p.email)));
   },
   showPhotos: async (id, shown) => { viewers[id].photos = shown; },
   openedLibrary: async id => { shared = shared.map(l => l.id === id ? { ...l, fresh: false } : l); },
   leaveLibrary: async id => { shared = shared.filter(l => l.id !== id); },
-  loadPeople: async () => structuredClone(people),
-  async approve(email, approved) {
-    people.waiting = people.waiting.filter(p => p.email !== email);
-    people.approved = people.approved.filter(p => p.email !== email);
-    if (approved) people.approved.push({ email, manages: false });
-    else if (Object.values(viewers).some(v => v.people.some(p => p.email === email))) people.waiting.push({ email, by: "", yours: true });
-  },
 
   async readRow(_, width, height) {
     await pause(WAIT);

@@ -1,5 +1,5 @@
 // Who may look at which library.
-import { norm, plural } from "./books.ts";
+import { norm } from "./books.ts";
 import type { Sharing } from "./types.ts";
 
 export const sharingOf = (all: Sharing[], room: string) => all.find(s => norm(s.room) === room);
@@ -14,4 +14,3 @@ export function addresses(text: string, mine = ""): { emails: string[] } | { wro
 
 export const invitation = (room: string, address: string) =>
   `I’ve shared my library “${room}” with you in Shelves. Open ${address} and sign in with the Google account I added.`;
-export const waitingFor = (n: number) => `${plural(n, "person is", "people are")} waiting for your approval`;
