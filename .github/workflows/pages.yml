@@ -1,5 +1,5 @@
 # Publishes the app from main, plus a preview of each open pull request at preview/pr-<number>/.
-# If main has new database changes, it first waits for approval and runs them. Until then the live app stays as it is.
+# If main has new database changes, it runs them first, without waiting: merging is the approval. If one fails, the live app stays as it is.
 # Needs Settings > Pages > Source set to "GitHub Actions".
 name: Publish app and previews
 on:
@@ -48,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/database/plan.sh
-      - name: Check that the database job will wait for approval
+      - name: Check that only main can change the database
         if: steps.plan.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,7 +103,7 @@ jobs:
         with:
           path: _site
 
-  # Waits until a reviewer approves it on the run's page. The secrets are only handed over after that.
+  # Runs the new files. The environment only hands its secrets to main.
   database:
     needs: [plan, build]
     if: needs.plan.outputs.needed == 'true'
@@ -134,10 +134,10 @@ jobs:
           path: ${{ runner.temp }}/shelves.sql.gpg
           if-no-files-found: error
           retention-days: 90
-      - name: Run the approved changes
+      - name: Run the new changes
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          APPROVED: ${{ needs.plan.outputs.versions }}
+          PLANNED: ${{ needs.plan.outputs.versions }}
         run: .github/database/apply.sh
 
   publish:
