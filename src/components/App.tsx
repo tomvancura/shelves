@@ -6,6 +6,7 @@ import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
+import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
 import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
@@ -80,7 +81,7 @@ export function App() {
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), book: null });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
-  const [page, setPage] = useState<"changes" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
+  const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
@@ -270,6 +271,9 @@ export function App() {
     else if (page === "changes") {
       bar = <BackBar to="Back" title="Recent changes" onBack={closePage} />;
       body = <Changes onUndo={undo} say={say} />;
+    } else if (page === "changelog") {
+      bar = <BackBar to="Back" title="Changelog" onBack={closePage} />;
+      body = <Changelog />;
     } else if (page === "people" && people) {
       bar = <BackBar to="Back" title="People" onBack={closePage} />;
       body = <People people={people} onChanged={refresh} />;
@@ -327,8 +331,9 @@ export function App() {
       {session.at === "open" && !checking && (
         <footer className="mt-9 text-sm/[1.5] text-mute">
           {!photo && !page && (
-            <p className="flex gap-5">
+            <p className="flex flex-wrap gap-x-5">
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
+              <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changelog")}>Changelog</Button>
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("costs")}>Costs</Button>}
             </p>
