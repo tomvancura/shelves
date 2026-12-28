@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { api } from "../api.ts";
+import { clean, countBooks, nextFreeRow, plural, reason, roomKeys, rowId, rowsIn } from "../books.ts";
+import { cropRow, toJpeg, type Frame } from "../photo.ts";
+import { newId, withIds, type Draft } from "../review.ts";
+import type { Shelves, Spot } from "../types.ts";
+import { Button, Buttons, Field, Input, Panel } from "./ui.tsx";
+
+export interface Photo { id: number; url: string; image: ImageBitmap }
+
+interface Props {
+  photo: Photo;
+  shelves: Shelves;
+  start: { room: string; bookcase: string };
+  onStart: (start: Props["start"]) => void; // remembered for the next photo
+  onRead: (draft: Draft) => void;
+  onCancel: () => void;
+  say: (text: string) => void;
+}
+
+export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: Props) {
+  const [box, setBox] = useState<Frame>({ l: .05, t: .35, r: .95, b: .65 });
+  const [shelf, setShelf] = useState(() => String(nextFreeRow(shelves, start.room, +start.bookcase)));
+  const [reading, setReading] = useState(false), here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+
+  const move = (to: Props["start"]) => { onStart(to); setShelf(String(nextFreeRow(shelves, to.room, +to.bookcase))); };
+  const spot: Spot = { room: start.room.trim() || "Home", bookcase: Math.max(1, +start.bookcase || 1), shelf: Math.max(1, +shelf || 1) };
+  const taken = shelves[rowId(spot)];
+
+  const read = async () => {
+    setReading(true);
+    say("");
+    try {
+      const { row, frame } = cropRow(photo.image, box), blob = await toJpeg(row);
+      const found = await api.readRow(blob, row.width, row.height);
+      if (!here.current) return;
+      if (Array.isArray(found) && found.length) {
+        const books = withIds(found.map(o => clean(o, frame.w / frame.h, row.width, row.height)));
+        onRead({ id: newId(), spot, blob, row, photo: photo.image, frame, books, n: 0, all: false, done: false });
+        return;
+      }
+      say("No spines found. Adjust the frame and try again.");
+    } catch (e) {
+      if (here.current) say(`Couldn’t read the photo (${reason(e)}). Try again.`);
+    }
+    setReading(false);
+  };
+  return (
+    <section>
+      <Panel>
+        <h2>Frame one row</h2>
+        <p>Drag the brass dots to the row’s top left and bottom right corners.</p>
+        <Framer url={photo.url} box={box} onBox={setBox} />
+        <Buttons>
+          <Field label="Library" className="basis-full!">
+            <Input list="rooms" value={start.room} onChange={e => move({ ...start, room: e.target.value })} />
+          </Field>
+          <datalist id="rooms" className="hidden">{roomKeys(shelves).map(r => <option key={r} value={rowsIn(shelves, r)[0].room} />)}</datalist>
+          <Field label="Bookshelf"><Input type="number" min="1" value={start.bookcase} onChange={e => move({ ...start, bookcase: e.target.value })} /></Field>
+          <Field label="Row from top"><Input type="number" min="1" value={shelf} onChange={e => setShelf(e.target.value)} /></Field>
+        </Buttons>
+        <p className="font-semibold text-warn">{taken && `This row already holds ${plural(countBooks([taken]), "book")}. Saving replaces them.`}</p>
+        <Buttons>
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button look="go" disabled={reading} onClick={read}>{reading ? "Reading the spines…" : "Read this row"}</Button>
+        </Buttons>
+      </Panel>
+    </section>
+  );
+}
+
+const within = (low: number, v: number, high: number) => Math.max(low, Math.min(high, v));
+// Where a finger is on an element, from 0 to 1 each way.
+export function pointAt(e: PointerEvent<HTMLElement>) {
+  const r = e.currentTarget.getBoundingClientRect();
+  return { x: within(0, (e.clientX - r.left) / r.width, 1), y: within(0, (e.clientY - r.top) / r.height, 1) };
+}
+
+// The photo with a frame to move, or to resize by its two brass corners.
+function Framer({ url, box, onBox }: { url: string; box: Frame; onBox: (box: Frame) => void }) {
+  const drag = useRef<{ corner?: string; from: { x: number; y: number }; box: Frame }>(null);
+  const start = (e: PointerEvent<HTMLElement>) => {
+    drag.current = { corner: (e.target as HTMLElement).dataset.corner, from: pointAt(e), box };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const go = (e: PointerEvent<HTMLElement>) => {
+    if (!drag.current) return;
+    const { corner, from, box: o } = drag.current, p = pointAt(e);
+    if (corner === "start") onBox({ ...o, l: Math.min(p.x, o.r - .05), t: Math.min(p.y, o.b - .05) });
+    else if (corner === "end") onBox({ ...o, r: Math.max(p.x, o.l + .05), b: Math.max(p.y, o.t + .05) });
+    else {
+      const dx = within(-o.l, p.x - from.x, 1 - o.r), dy = within(-o.t, p.y - from.y, 1 - o.b);
+      onBox({ l: o.l + dx, r: o.r + dx, t: o.t + dy, b: o.b + dy });
+    }
+  };
+  const stop = () => { drag.current = null; };
+  const knob = "knob absolute -m-[22px] size-11 rounded-full";
+  return (
+    <div className="relative mt-3 touch-none overflow-hidden select-none" onPointerDown={start} onPointerMove={go} onPointerUp={stop} onPointerCancel={stop}>
+      <img src={url} alt="Your photo" draggable={false} className="w-full" />
+      <div className="absolute border-2 border-gold shadow-[0_0_0_2000px_#000a]"
+        style={{ left: `${box.l * 100}%`, top: `${box.t * 100}%`, width: `${(box.r - box.l) * 100}%`, height: `${(box.b - box.t) * 100}%` }}>
+        <span data-corner="start" className={`${knob} top-0 left-0`} />
+        <span data-corner="end" className={`${knob} top-full left-full`} />
+      </div>
+    </div>
+  );
+}

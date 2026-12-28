@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { asked, clean } from "../src/books.ts";
+import type { Match } from "../src/lookup.ts";
+import * as review from "../src/review.ts";
+
+const dune: Match = { title: "Dune", author: "Frank Herbert", year: 1965, cover: 7, ol: "/works/1", byAuthor: true };
+function draft(...titles: string[]): review.Draft {
+  const width = 1 / titles.length;
+  return {
+    id: 1, spot: { room: "Study", bookcase: 1, shelf: 1 }, blob: new Blob(), n: 0, all: false, done: false,
+    row: {} as HTMLCanvasElement, photo: {} as ImageBitmap, frame: { x: 0, y: 0, w: 400, h: 100 },
+    books: review.withIds(titles.map((title, i) => clean({ title, author: "Frank Herbert", dir: "down", x0: i * width, x1: (i + 1) * width, y0: 0, y1: 1 }, 4))),
+  };
+}
+const text = (title: string, author = "Frank Herbert") => ({ title, author, category: "" });
+const query = (d: review.Draft, i = 0) => { const { id, title, author } = d.books[i]; return { id, title, author }; };
+const found = (d: review.Draft, match: Match | null = dune, i = 0) => review.lookFinished(review.lookStarted(d, [query(d, i)]), query(d, i), { match, options: [dune] });
+
+test("accepting moves to the next open book, back to a skipped one, then finishes", () => {
+  let d = review.accept(review.goTo(draft("A", "B", "C"), 1));
+  assert.equal(d.n, 2);
+  d = review.accept(d);
+  assert.equal(d.n, 0);
+  d = review.accept(d);
+  assert.ok(d.done);
+  d = review.accept(review.again(d));
+  assert.deepEqual([d.n, d.done], [1, false], "reviewing again goes through every book");
+});
+
+test("dropping a book shows the one that takes its place", () => {
+  const d = review.drop(review.goTo(draft("A", "B", "C"), 1));
+  assert.deepEqual([d.books.map(b => b.title), d.n], [["A", "C"], 1]);
+  assert.ok(review.drop(draft("A")).done);
+});
+
+test("a confident match accepts a book, unless its spine was hard to read", () => {
+  const d = draft("Dune");
+  assert.ok(found(d).books[0].auto);
+  assert.ok(!found({ ...d, books: [{ ...d.books[0], unsure: true }] }).books[0].ok);
+  assert.ok(!found(d, null).books[0].ok);
+});
+
+test("changing the title withdraws the acceptance and asks Open Library again", () => {
+  const d = review.keep(found(draft("Dune")), text("Dune Messiah"));
+  assert.equal(d.books[0].ok, false);
+  assert.equal(review.toLookUp(d).length, 1);
+  assert.equal(review.toLookUp(review.keep(found(draft("Dune")), text(" dune "))).length, 0, "the same words are the same book");
+});
+
+test("an answer that arrives after the title changed is ignored", () => {
+  const start = draft("Dune"), q = query(start);
+  const d = review.lookFinished(review.keep(review.lookStarted(start, [q]), text("Emma")), q, { match: dune, options: [dune] });
+  assert.equal(d.books[0].ok, false);
+  const [saved] = review.toSave(d);
+  assert.equal(saved.year, undefined);
+});
+
+test("a suggestion can be taken and given back", () => {
+  let d = review.choose(found(draft("Doon"), null), dune);
+  assert.equal(d.books[0].title, "Dune");
+  assert.equal(review.toLookUp(d).length, 0);
+  assert.equal(review.toSave(d)[0].year, 1965);
+  d = review.choose(d, null);
+  assert.equal(d.books[0].title, "Doon");
+  assert.equal(review.toSave(d)[0].ol, undefined);
+});
+
+test("splitting follows the turned picture and keeps shelf order", () => {
+  const [b] = draft("A").books, cuts = [.25];
+  const at = (dir: typeof b.dir) => review.parts({ ...b, dir }, cuts).map(p => [p.x0, p.x1, p.y0, p.y1]);
+  assert.deepEqual(at("across"), [[0, 1, 0, .25], [0, 1, .25, 1]]);
+  assert.deepEqual(at("over"), [[0, 1, 0, .75], [0, 1, .75, 1]]);
+  assert.deepEqual(at("up"), [[0, .25, 0, 1], [.25, 1, 0, 1]]);
+  assert.deepEqual(at("down"), [[0, .75, 0, 1], [.75, 1, 0, 1]]);
+  const d = review.split(draft("A", "B"), -1, []);
+  assert.equal(d.books.length, 2, "a book that is gone is left alone");
+});
+
+test("only what belongs to the book is stored", () => {
+  const d = review.addMissed(review.keep(found(draft("Dune")), text("Dune")));
+  assert.deepEqual(review.toSave(d), [{ title: "Dune", author: "Frank Herbert", category: "", dir: "down", ar: 4, x0: 0, y0: 0, x1: 1, y1: 1, ol: "/works/1", year: 1965, cover: 7 }]);
+});
+
+test("readings with bad corners or directions are still usable", () => {
+  const b = clean({ title: " A ", dir: "sideways", x0: 5, x1: 2, y0: 0, y1: 1 }, 4);
+  assert.deepEqual([b.title, b.dir, b.x0, asked(b)], ["A", "down", undefined, "a|"]);
+});

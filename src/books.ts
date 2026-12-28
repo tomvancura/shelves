@@ -1,0 +1,96 @@
+// Naming, sorting and colouring books and rows.
+import { plain } from "./lookup.ts";
+import type { Book, Direction, Reading, Shelf, Shelves, Spot } from "./types.ts";
+
+// The same list is in supabase/functions/read-spines/index.ts. Older books keep any other category they have.
+export const CATEGORIES = [
+  "Architecture", "Art", "Biography & memoir", "Business", "Children’s", "Comics", "Cooking", "Crime & mystery",
+  "Design", "Essays", "Fantasy", "Fiction", "Film & music", "Gardening & nature", "Health", "History",
+  "Language & reference", "Magazine", "Philosophy", "Photography", "Poetry & drama", "Politics & society",
+  "Psychology", "Religion", "Science", "Science fiction", "Technology", "Travel", "Urban planning", "Other",
+];
+
+export const norm = (s: unknown) => String(s || "").trim().toLowerCase();
+export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+export const listed = (...parts: (string | number | null | undefined)[]) => parts.filter(Boolean).join(", ");
+export const reason = (e: unknown) => { const { message, code } = (e ?? {}) as { message?: string; code?: string }; return message || code; };
+
+/* Each book's colour and size come from its title, so it always looks the same */
+const LEATHERS = ["#5b1a20", "#1e4334", "#1f2f4c", "#7b4a22", "#3b2417", "#4a4a2a", "#6d2f1a", "#2f3f45"];
+export function hash(s: string) {
+  let h = 7;
+  for (const c of s || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+export const leather = (b: Book) => LEATHERS[hash((b.title || "") + (b.author || "")) % LEATHERS.length];
+
+/* Places */
+export const hasPlace = <T extends Partial<{ x0: number; x1: number }>>(b: T) => b.x1! > b.x0!;
+export const hasHeight = (b: Book) => b.y1! > b.y0!;
+export const where = (s: Spot) => `${s.room}, bookshelf ${s.bookcase}, row ${s.shelf}`;
+export const rowId = (s: Spot) => `${encodeURIComponent(s.room.toLowerCase()).replace(/[^a-z0-9]/g, "_")}-${s.bookcase}-${s.shelf}`;
+// Whether a book lies flat on the shelf: its lettering runs across, and it is wider than it is tall.
+export const isFlat = (b: Book) => b.dir === "across" && hasPlace(b) && hasHeight(b)
+  && (b.x1! - b.x0!) * (b.ar || 6) > (b.y1! - b.y0!) * 1.3;
+
+export type Row = Shelf & { id: string };
+export const roomKeys = (shelves: Shelves) => [...new Set(Object.values(shelves).map(s => norm(s.room)))].sort();
+export const rowsIn = (shelves: Shelves, room: string): Row[] => Object.entries(shelves)
+  .filter(([, s]) => norm(s.room) === room)
+  .map(([id, s]) => ({ ...s, id }))
+  .sort((a, b) => a.bookcase - b.bookcase || a.shelf - b.shelf);
+export const countBooks = (rows: Shelf[]) => rows.reduce((sum, s) => sum + s.books.length, 0);
+export function nextFreeRow(shelves: Shelves, room: string, bookcase: number) {
+  const rows = rowsIn(shelves, norm(room)).filter(s => s.bookcase === bookcase);
+  return rows.length ? Math.max(...rows.map(s => s.shelf)) + 1 : 1;
+}
+
+/* Catalogue */
+export type Arrangement = "title" | "author" | "category" | "year" | "room";
+export interface Entry { book: Book; row: Row; index: number }
+export function search(shelves: Shelves, text: string): Entry[] {
+  const q = norm(text);
+  return Object.entries(shelves)
+    .flatMap(([id, s]) => s.books.map((book, index) => ({ book, row: { ...s, id }, index })))
+    .filter(({ book: b }) => `${b.title} ${b.author ?? ""} ${b.category ?? ""}`.toLowerCase().includes(q));
+}
+function heading({ book: b, row }: Entry, by: Arrangement) {
+  switch (by) {
+    case "title": return (b.title.replace(/^(the|an?)\s+/i, "")[0] || "#").toUpperCase();
+    case "author": return b.author || "Unknown author";
+    case "category": return b.category || "Uncategorized";
+    case "year": return String(b.year || "Year unknown");
+    case "room": return row.room;
+  }
+}
+export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] {
+  const groups = new Map<string, Entry[]>();
+  for (const e of entries) {
+    const h = heading(e, by);
+    if (groups.has(h)) groups.get(h)!.push(e); else groups.set(h, [e]);
+  }
+  for (const g of groups.values()) g.sort((a, b) => a.book.title.localeCompare(b.book.title));
+  return [...groups].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/* Changing a saved book */
+export const asked = (b: { title: string; author?: string }) => `${plain(b.title)}|${plain(b.author)}`;
+// Another title or author is another book, so what Open Library said no longer applies.
+export function editBook(book: Book, text: Required<Pick<Book, "title" | "author" | "category">>): Book {
+  const next = { ...book, ...text };
+  if (asked(next) !== asked(book)) { delete next.year; delete next.cover; delete next.ol; }
+  return next;
+}
+
+/* What the scan function returned, checked and measured as shares of the photo */
+const DIRECTIONS: readonly string[] = ["down", "up", "across", "over"] satisfies Direction[];
+const text = (v: unknown) => typeof v === "string" ? v.trim() : "";
+export type Read = Required<Pick<Book, "title" | "author" | "category" | "dir">> & Book & { unsure: boolean };
+export function clean(o: Reading, ar: number | undefined, width = 1, height = 1): Read {
+  const b: Read = {
+    title: text(o.title), author: text(o.author), category: text(o.category), unsure: !!o.unsure,
+    dir: DIRECTIONS.includes(o.dir!) ? o.dir as Direction : "down", ar,
+  };
+  const [x0, y0, x1, y1] = [o.x0! / width, o.y0! / height, o.x1! / width, o.y1! / height].map(v => Math.min(1, Math.max(0, v)));
+  return [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0 ? { ...b, x0, y0, x1, y1 } : b;
+}

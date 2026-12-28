@@ -1,0 +1,120 @@
+// The steps of checking a scan. Each takes the draft and returns the next one, so they can be tested without a screen.
+import { asked, clean, type Read } from "./books.ts";
+import type { Match, Result } from "./lookup.ts";
+import type { Book, Direction, Reading, Spot } from "./types.ts";
+
+// What Open Library said. It counts only while the title and author are still the ones asked about.
+export interface Look extends Partial<Result> {
+  asked: string;
+  wait?: boolean;
+  failed?: boolean;
+  kept?: boolean; // "None of these" was chosen
+  was?: { title: string; author: string }; // as read, before a suggestion was chosen
+}
+export interface DraftBook extends Read {
+  id: number;
+  ok?: boolean;
+  auto?: boolean; // accepted without being asked, because Open Library agreed
+  look?: Look;
+}
+export interface Text { title: string; author: string; category: string }
+export interface Draft {
+  id: number;
+  spot: Spot;
+  blob: Blob; // the framed row, as sent and stored
+  row: HTMLCanvasElement; // the same, for the strip at the top
+  photo: ImageBitmap; // the whole photo, for close-ups
+  frame: { x: number; y: number; w: number; h: number }; // the row's place in it, in pixels
+  books: DraftBook[];
+  n: number; // the book being checked
+  all: boolean; // go through every book, not only those still to be accepted
+  done: boolean;
+}
+
+let ids = 0;
+export const newId = () => ++ids;
+export const withIds = (books: Read[]): DraftBook[] => books.map(b => ({ ...b, id: newId() }));
+
+const change = (d: Draft, id: number, to: (b: DraftBook) => DraftBook): Draft => ({ ...d, books: d.books.map(b => b.id === id ? to(b) : b) });
+const current = (d: Draft, to: (b: DraftBook) => DraftBook) => change(d, d.books[d.n].id, to);
+function show(d: Draft, n: number): Draft {
+  if (n < d.books.length) return { ...d, n };
+  const left = d.books.findIndex(b => !b.ok);
+  return left >= 0 ? { ...d, n: left } : { ...d, n: d.books.length, done: true, all: false };
+}
+// Goes to the next book still to be accepted, or simply the next one after "Review again".
+function next(d: Draft): Draft {
+  const i = d.all ? d.n + 1 : d.books.findIndex((b, j) => j > d.n && !b.ok);
+  return show(d, i < 0 ? d.books.length : i);
+}
+
+export const keep = (d: Draft, text: Text): Draft => current(d, b => {
+  const c = { ...b, title: text.title.trim(), author: text.author.trim(), category: text.category };
+  return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false };
+});
+export const accept = (d: Draft): Draft => next(current(d, b => ({ ...b, unsure: false, auto: false, ok: true })));
+export const drop = (d: Draft): Draft => next({ ...d, books: d.books.filter((_, i) => i !== d.n), n: d.n - 1 });
+export const goTo = show;
+export const again = (d: Draft): Draft => show({ ...d, all: true, done: false }, 0);
+export const addMissed = (d: Draft): Draft => ({
+  ...d, books: d.books.toSpliced(d.n, 0, { id: newId(), title: "", author: "", category: "", unsure: false, dir: "across" }),
+});
+
+/* Turning and splitting */
+export const TURNS: Record<Direction, number> = { across: 0, up: 1, over: 2, down: 3 }; // quarter turns until the lettering is level
+export const turn = (d: Draft): Draft => current(d, b => ({ ...b, dir: (["across", "up", "over", "down"] as const)[(TURNS[b.dir] + 1) % 4] }));
+// Cuts are level lines across the turned picture, from 0 at the top to 1. The parts come back in shelf order.
+export function parts(b: DraftBook, cuts: number[]): Read[] {
+  const edges = [0, ...cuts.toSorted((x, y) => x - y), 1], t = TURNS[b.dir];
+  const { x0, x1, y0, y1 } = b as Required<Book>;
+  return edges.slice(1).map((edge, i) => {
+    const [p, q] = t > 1 ? [1 - edge, 1 - edges[i]] : [edges[i], edge];
+    const place = t % 2
+      ? { x0: x0 + (x1 - x0) * p, x1: x0 + (x1 - x0) * q, y0, y1 }
+      : { x0, x1, y0: y0 + (y1 - y0) * p, y1: y0 + (y1 - y0) * q };
+    return { title: "", author: "", category: "", unsure: true, dir: b.dir, ar: b.ar, ...place };
+  }).sort((a, c) => t % 2 ? a.x0 - c.x0 : a.y0 - c.y0);
+}
+export const label = (pieces: Read[], readings: Reading[]) => pieces.map((p, i) => {
+  const { title, author, category, unsure, dir } = clean(readings[i], p.ar);
+  return { ...p, title, author, category, unsure, dir };
+});
+export function split(d: Draft, id: number, pieces: Read[]): Draft {
+  const i = d.books.findIndex(b => b.id === id);
+  return i < 0 ? d : { ...d, books: d.books.toSpliced(i, 1, ...withIds(pieces)) };
+}
+
+/* Open Library */
+export const toLookUp = (d: Draft) => d.books.filter(b => b.title && b.look?.asked !== asked(b));
+export const lookStarted = (d: Draft, queries: { id: number; title: string; author: string }[]) => queries.reduce(
+  (e, q) => change(e, q.id, b => asked(b) === asked(q) ? { ...b, look: { asked: asked(q), wait: true } } : b), d);
+export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | { failed: true }): Draft => change(d, q.id, b => {
+  if (asked(b) !== asked(q) || b.look?.asked !== asked(q) || !b.look.wait) return b;
+  const sure = "match" in r && !!r.match && !b.unsure && !b.ok;
+  return { ...b, look: { asked: asked(q), ...r }, ...(sure && { ok: true, auto: true }) };
+});
+export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined }));
+// Takes one of the suggestions, or with null goes back to what was read.
+export const choose = (d: Draft, match: Match | null): Draft => current(d, b => {
+  const look = b.look!, was = look.was ?? (match ? { title: b.title, author: b.author } : undefined);
+  const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false };
+  return { ...c, look: { ...look, was, match, kept: !match, asked: asked(c) } };
+});
+export function progress(d: Draft) {
+  const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
+  return {
+    auto: count(b => b.ok && b.auto),
+    waiting: count(b => b.look?.wait),
+    open: count(({ look: l }) => l && !l.match && !l.kept && l.options?.length),
+  };
+}
+
+// The books as they are stored.
+export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title).map(({ id: _, unsure, ok, auto, look, ar, ...b }) => {
+  const m = look?.asked === asked(b) ? look.match : null;
+  return {
+    ...b,
+    ...(ar && { ar: +ar.toFixed(2) }),
+    ...(m && { ol: m.ol, ...(m.year && { year: m.year }), ...(m.cover && { cover: m.cover }) }),
+  };
+});
