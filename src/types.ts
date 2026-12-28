@@ -50,6 +50,10 @@ export interface People {
   waiting: { email: string; by: string; yours: boolean }[];
   approved: { email: string; manages: boolean }[];
 }
+// What reading photos has cost, in dollars. "month" is the last 30 days. Whoever's account has gone has no name.
+export interface Scan { id: number; at: string; by: string | null; kind: "row" | "split"; books: number | null; dollars: number | null } // no books: the answer couldn't be used. No dollars: the price isn't known
+export interface Spender { name: string | null; email: string | null; month: number; month_scans: number; total: number; scans: number }
+export interface Costs { since: string | null; unpriced: number; people: Spender[]; scans: Scan[] }
 
 // Which row to change: in the user's own libraries unless one is named, and only if it is still at the version they saw.
 export interface RowRef { library?: string; id?: string; version?: string }
@@ -88,6 +92,7 @@ export interface Backend {
   leaveLibrary(library: string): Promise<unknown>;
   loadPeople(): Promise<People>;
   approve(email: string, approved: boolean): Promise<unknown>;
+  loadCosts(count: number, olderThan?: number): Promise<Costs>; // the scans come newest first
 
   readRow(photo: Blob, width: number, height: number): Promise<Reading[]>;
   readSpines(photos: Blob[]): Promise<Reading[]>;

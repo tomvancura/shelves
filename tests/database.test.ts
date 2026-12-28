@@ -10,9 +10,9 @@ const [first, ...rest] = readdirSync(folder).sort().map(f => readFileSync(folder
 
 // The parts of Supabase the migrations rely on. Its tables have every column they have live, because one can clash with a name in a function.
 const SUPABASE = `
-  create role anon; create role authenticated;
+  create role anon; create role authenticated; create role service_role;
   create schema auth; create schema storage;
-  grant usage on schema public, auth, storage to anon, authenticated;
+  grant usage on schema public, auth, storage to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated;
   create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{"provider":"google"}', email_confirmed_at timestamptz default now(), email_change_sent_at timestamptz,
     instance_id uuid, aud text, role text, encrypted_password text, invited_at timestamptz, confirmation_token text, confirmation_sent_at timestamptz, recovery_token text, recovery_sent_at timestamptz,
@@ -511,9 +511,33 @@ test("a code sent to an approved address opens Shelves, and a password or a chan
   assert.deepEqual([await access("otp"), await access("oauth")], [approved, approved]);
 });
 
+/* Costs */
+test("the server records what scans cost, and only the person who runs Shelves sees it", async () => {
+  type Seen = { since: string | null; unpriced: number; people: { name: string | null; total: number; month: number; month_scans: number; scans: number }[]; scans: { id: number; by: string; books: number | null; dollars: number | null }[] };
+  const costs = (who: string, ...params: unknown[]) => call<Seen>(who, "scan_costs", params);
+  assert.deepEqual(await costs(ANNA, 30), { since: null, unpriced: 0, people: [], scans: [] });
+  const record = (...params: unknown[]) => db.transaction(async tx => {
+    await tx.exec("set local role service_role");
+    await tx.query("select public.record_scan($1, $2, $3, 'claude-sonnet-5-6', 2000, 3000, $4)", params);
+  });
+  await record(BEN, "row", 30, .034);
+  await db.exec("update private.scan_costs set at = now() - interval '40 days'");
+  await record(BEN, "split", 2, .006);
+  await record(ANNA, "row", null, .02);
+  await record(ANNA, "row", 9, null);
+  const seen = await costs(ANNA, 2);
+  assert.deepEqual(seen.people.map(p => [p.name, p.total, p.month, p.scans, p.month_scans]), [["Reader b", .04, .006, 2, 1], ["Reader a", .02, .02, 2, 2]]);
+  assert.deepEqual([seen.unpriced, seen.scans.map(s => [s.by, s.books, s.dollars])], [1, [["Reader a", 9, null], ["Reader a", null, .02]]]);
+  assert.deepEqual((await costs(ANNA, 30, seen.scans[1].id)).scans.map(s => s.books), [2, 30]);
+  for (const who of [BEN, STRANGER]) await assert.rejects(costs(who, 30), /Only the person/);
+  await assert.rejects(call(ANNA, "record_scan", [ANNA, "row", 1, "x", 1, 1, 1]), /permission denied/);
+  await assert.rejects(as(ANNA, "select 1 from private.scan_costs"), /permission denied/);
+});
+
 test("deleting an account removes its rows, libraries and history", async () => {
   await db.exec(`delete from auth.users where id = '${BEN}'`);
   for (const [table, owner] of [["shelves", "user_id"], ["libraries", "owner_id"], ["shelf_changes", "owner_id"]]) {
     assert.equal((await all(`select 1 from public.${table} where ${owner} = '${BEN}'`)).length, 0, table);
   }
+  assert.equal((await all("select 1 from private.scan_costs where user_id is null")).length, 2, "what it spent still counts");
 });

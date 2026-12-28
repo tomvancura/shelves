@@ -1,7 +1,14 @@
 // Reads book spines from a photo with Claude. Runs on Supabase, so the API key stays off the phone.
-// Secrets: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (optional).
+// Secrets: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (optional). Supabase itself adds SUPABASE_SECRET_KEYS, used to note the cost.
 
 const MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-5-6";
+// Dollars per million tokens in and out, from https://platform.claude.com/docs/en/about-claude/pricing.
+// Update them if the prices change. A model that isn't listed is still recorded, without a cost.
+const PRICES: Record<string, [number, number]> = {
+  "claude-sonnet-5-6": [2, 10],
+  "claude-opus-5-6": [4, 20],
+  "claude-haiku-5-5": [0.1, 0.5], // for requests up to 100,000 tokens, far more than a scan sends
+};
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -43,6 +50,28 @@ const schema = (props: Record<string, unknown>) => ({
   required: ["books"],
   additionalProperties: false,
 });
+
+interface Usage { input_tokens: number; output_tokens: number }
+// Notes who asked and what it cost, for the Costs page. If that fails, the person still gets their books.
+async function record(auth: string, kind: "row" | "split", books: number | null, usage: Usage) {
+  try {
+    // take_scan() has already had this token checked, so what it says can be trusted.
+    const { sub } = JSON.parse(atob(auth.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
+    const price = PRICES[MODEL], { input_tokens, output_tokens } = usage;
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/record_scan`, {
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      headers: { apikey: JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        person: sub, kind, books, model: MODEL, input_tokens, output_tokens,
+        dollars: price ? (input_tokens * price[0] + output_tokens * price[1]) / 1e6 : null,
+      }),
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  } catch (e) {
+    console.error("Cost not recorded", e);
+  }
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -113,12 +142,17 @@ Deno.serve(async (req: Request) => {
     return reply({ error: "Claude couldn’t read the photo just now." }, 502);
   }
   const msg = await res.json();
+  let books: unknown[] | null = null;
   try {
     if (msg.stop_reason !== "end_turn") throw new Error(`stopped: ${msg.stop_reason}`);
     const out = msg.content.filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
-    return reply({ books: JSON.parse(out).books });
+    books = JSON.parse(out).books;
   } catch (e) {
     console.error("Unusable answer", e);
+  }
+  await record(req.headers.get("Authorization") ?? "", split ? "split" : "row", books?.length ?? null, msg.usage);
+  if (!books) {
     return reply({ error: "Claude’s answer was incomplete. Try a smaller section." }, 502);
   }
+  return reply({ books });
 });
