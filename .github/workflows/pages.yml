@@ -70,7 +70,7 @@ jobs:
             # A pull request that doesn't build loses its preview, but doesn't hold up the live app.
             site "$sha" "_site/preview/pr-$number" ||
               { echo "::warning::The preview for #$number didn't build"; rm -rf "_site/preview/pr-$number"; continue; }
-            echo "Preview: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/preview/pr-$number/" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Preview: https://shelves.tomvancura.com/preview/pr-$number/" | tee -a "$GITHUB_STEP_SUMMARY"
           done < "$RUNNER_TEMP/previews.txt"
       - uses: actions/upload-pages-artifact@v5
         with:

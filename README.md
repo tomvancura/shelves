@@ -24,17 +24,22 @@ Everything here can be done in a browser.
 1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `src/config.ts`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
 2. Push this folder to a public GitHub repository.
 3. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. `.github/workflows/pages.yml` then builds and publishes the app on every change to `main`. If it doesn't build, the current site stays up.
-4. Note the address, such as `https://tomvancura.github.io/shelves/`.
+4. Note the address, such as `https://<your-username>.github.io/shelves/`.
+5. To use your own domain instead, as this copy does with `https://shelves.tomvancura.com/`:
+   - Verify the domain in your GitHub account under **Settings > Pages**, so nobody else can claim it.
+   - At your domain provider, add a `CNAME` record from the subdomain to `<your-username>.github.io`, without the repository name.
+   - In the repository, open **Settings > Pages**, enter the subdomain under **Custom domain**, and turn on **Enforce HTTPS** once GitHub offers it. The github.io address then forwards to it.
+   - The setting is kept by GitHub, so the repository needs no `CNAME` file.
 
 ### 4. Google sign-in
 1. In Supabase, open **Authentication > Providers > Google** and copy the callback URL.
 2. In the Google Cloud console, create a project and an OAuth client of type **Web application**.
-   - Authorized JavaScript origin: `https://tomvancura.github.io`
+   - Authorized JavaScript origin: your address without a path, such as `https://shelves.tomvancura.com`
    - Authorized redirect URI: the Supabase callback URL
    - If the audience is left in testing mode, add each person as a test user.
 3. Paste the client ID and secret into the Supabase Google page and turn it on.
 4. Turn the **Email** provider off.
-5. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to your Pages address, including the final `/`.
+5. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to the app's address, including the final `/`, such as `https://shelves.tomvancura.com/`.
 
 Open the address on your phone, sign in, then use **Add to Home Screen**.
 
@@ -46,7 +51,7 @@ Year, cover and link are stored with each book in the existing `books` column, s
 
 ## Previews
 
-Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. If a pull request doesn't build, only its preview is missing.
+Each open pull request from a branch of this repository gets its own copy of the app at `https://shelves.tomvancura.com/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. If a pull request doesn't build, only its preview is missing.
 
 To see the wait while a photo is read, add `?wait=25` to the address: the sample answer then takes 25 seconds.
 
