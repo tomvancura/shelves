@@ -149,5 +149,82 @@
     &::after { right: 5px; left: auto; }
     &[aria-expanded=true] { transform: translateX(10px); }
   }
+
+  /* Books being shelved while a photo is read. Each is a box standing spine out, its spine level with the edge of the shelf.
+     Turned by -90deg it shows its front cover, by 90deg its back. */
+  .shelving {
+    --deep: 94px; /* from spine to fore-edge */
+    position: relative;
+    height: 330px;
+    overflow: hidden;
+
+    & *, & ::before { box-sizing: border-box; }
+    .track { position: absolute; left: 50%; bottom: 22px; transition: transform .9s cubic-bezier(.4, 0, .2, 1); }
+    /* The top of the shelf, seen from a little above, and its front edge. */
+    .ledge { position: absolute; inset: auto 0 0; height: 40px; background: linear-gradient(#1a0e06, #5a361a 18px, #9a6a42 18px 20px, #7a4e2c 20px, #4e2e16); }
+
+    /* Each book has its own 3D space, seen from the middle of the picture. 
+       Once shelved, its faces are only painted in order, because Chrome loses some of a 3D book's faces at the edge of the picture. */
+    .place { position: absolute; bottom: 0; perspective: 900px; }
+    .volume {
+      height: 100%;
+      transform-style: preserve-3d;
+      transform-origin: 50% 50% calc(var(--deep) / -2);
+      > * { position: absolute; }
+    }
+    .volume:not(.in-hand) { transform-style: flat; perspective: 900px; perspective-origin: inherit; }
+    /* Sides run back from the spine */
+    .cover, .back, .page { top: 0; left: 0; width: var(--deep); height: 100%; transform-origin: left; transform: rotateY(90deg); }
+    .cover, .back { border-radius: 0 3px 3px 0; background: linear-gradient(90deg, #0006, #0000 9%, #fff1 40%, #0003), var(--leather); }
+    .cover { left: 100%; }
+    .cover::before, .back::before { content: ""; position: absolute; inset: 9px 8px 9px 13px; border: 1px solid #d3ad5acc; outline: 1px solid #d3ad5a66; outline-offset: -4px; }
+    .page {
+      transform: rotateY(90deg) translateX(1px);
+      top: 3px;
+      left: calc(100% - 2px);
+      width: calc(var(--deep) - 4px);
+      height: calc(100% - 6px);
+      background: linear-gradient(90deg, #6b4a2466, #0000 14%), repeating-linear-gradient(#0000 0 6px, #5c504555 6px 7px) 55% 50% / 66% 74% no-repeat, #efe5cc;
+    }
+    .leaf { left: calc(100% - 1.5px + var(--n) * .3px); }
+    .top { left: 2px; top: 3px; width: calc(100% - 4px); height: calc(var(--deep) - 4px); transform-origin: top; transform: rotateX(-90deg); background: repeating-linear-gradient(90deg, #e9dcbd 0 2px, #cdbb94 2px 3px); }
+    .edges { left: 2px; top: 3px; width: calc(100% - 4px); height: calc(100% - 6px); transform: translateZ(calc(4px - var(--deep))); background: repeating-linear-gradient(90deg, #e9dcbd 0 2px, #cdbb94 2px 3px); }
+
+    .in-hand { animation: handle 4.6s both; }
+    .in-hand .cover { animation: open 4.6s both; }
+    .in-hand .leaf { animation: 4.6s both; }
+    .in-hand .leaf-1 { animation-name: leaf-1; }
+    .in-hand .leaf-2 { animation-name: leaf-2; }
+    .in-hand .leaf-3 { animation-name: leaf-3; }
+  }
+}
+@keyframes handle {
+  0% { transform: translate3d(var(--middle), 260px, 90px) rotateX(-14deg) rotateY(90deg); animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  15% { transform: translate3d(var(--middle), -150px, 60px) rotateX(-6deg) rotateY(78deg); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  33% { transform: translate3d(var(--middle), -150px, 60px) rotateX(-6deg) rotateY(-84deg); animation-timing-function: ease-in-out; }
+  46%, 64% { transform: translate3d(calc(var(--middle) + var(--deep) / 2), -150px, 40px) rotateX(-6deg) rotateY(-90deg); animation-timing-function: ease-in-out; }
+  75% { transform: translate3d(var(--middle), -150px, 60px) rotateX(-4deg) rotateY(-84deg); animation-timing-function: ease-in-out; }
+  90% { transform: translate3d(0, -3px, 100px) rotateX(0deg) rotateY(0deg); animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+  100% { transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg); }
+}
+@keyframes open {
+  0%, 33% { transform: rotateY(90deg); animation-timing-function: ease-in-out; }
+  46%, 64% { transform: rotateY(-80deg); animation-timing-function: ease-in-out; }
+  75%, 100% { transform: rotateY(90deg); }
+}
+@keyframes leaf-3 {
+  0%, 38% { transform: translateX(0) rotateY(90deg) translateX(1px); animation-timing-function: ease-in-out; }
+  49%, 64% { transform: translateX(2px) rotateY(-70deg) translateX(1px); animation-timing-function: ease-in-out; }
+  75%, 100% { transform: translateX(0) rotateY(90deg) translateX(1px); }
+}
+@keyframes leaf-2 {
+  0%, 44% { transform: translateX(0) rotateY(90deg) translateX(1px); animation-timing-function: ease-in-out; }
+  55%, 64% { transform: translateX(2px) rotateY(-73deg) translateX(1px); animation-timing-function: ease-in-out; }
+  75%, 100% { transform: translateX(0) rotateY(90deg) translateX(1px); }
+}
+@keyframes leaf-1 {
+  0%, 50% { transform: translateX(0) rotateY(90deg) translateX(1px); animation-timing-function: ease-in-out; }
+  61%, 64% { transform: translateX(2px) rotateY(-76deg) translateX(1px); animation-timing-function: ease-in-out; }
+  75%, 100% { transform: translateX(0) rotateY(90deg) translateX(1px); }
 }
 @keyframes shelve { from { transform: translateY(-190px); opacity: 0; } }

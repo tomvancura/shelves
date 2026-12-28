@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { api } from "../api.ts";
 import { clean, countBooks, nextFreeRow, plural, reason, roomKeys, rowId, rowsIn } from "../books.ts";
 import { cropRow, toJpeg, type Frame } from "../photo.ts";
 import { newId, withIds, type Draft } from "../review.ts";
 import type { Shelves, Spot } from "../types.ts";
+import { Shelving } from "./Shelving.tsx";
 import { Button, Buttons, Field, Input, Panel } from "./ui.tsx";
 
 export interface Photo { id: number; url: string; image: ImageBitmap }
@@ -21,8 +22,13 @@ interface Props {
 export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: Props) {
   const [box, setBox] = useState<Frame>({ l: .05, t: .35, r: .95, b: .65 });
   const [shelf, setShelf] = useState(() => String(nextFreeRow(shelves, start.room, +start.bookcase)));
-  const [reading, setReading] = useState(false), here = useRef(true);
+  const [reading, setReading] = useState(false), [found, setFound] = useState(false), here = useRef(true), heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // The button pressed is far down the page, and what replaces it starts at the top.
+  useLayoutEffect(() => {
+    scrollTo(0, 0);
+    if (reading) heading.current?.focus({ preventScroll: true });
+  }, [reading]);
 
   const move = (to: Props["start"]) => { onStart(to); setShelf(String(nextFreeRow(shelves, to.room, +to.bookcase))); };
   const spot: Spot = { room: start.room.trim() || "Home", bookcase: Math.max(1, +start.bookcase || 1), shelf: Math.max(1, +shelf || 1) };
@@ -37,6 +43,9 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
       if (!here.current) return;
       if (Array.isArray(found) && found.length) {
         const books = withIds(found.map(o => clean(o, frame.w / frame.h, row.width, row.height)));
+        setFound(true);
+        await new Promise(done => setTimeout(done, 250)); // the books fade out
+        if (!here.current) return;
         onRead({ id: newId(), spot, blob, row, photo: photo.image, frame, books, n: 0, trail: [], all: false, done: false });
         return;
       }
@@ -46,6 +55,18 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
     }
     setReading(false);
   };
+  if (reading) {
+    return (
+      <section>
+        <Panel className={`text-center transition-opacity duration-250 ${found ? "opacity-0" : ""}`}>
+          <h2 ref={heading} tabIndex={-1} className="outline-none">Reading the spines…</h2>
+          <p className="mt-1 text-mute">This usually takes about half a minute.</p>
+          <Shelving />
+          <Button className="mt-4 min-w-[130px]" onClick={onCancel}>Cancel</Button>
+        </Panel>
+      </section>
+    );
+  }
   return (
     <section>
       <Panel>
@@ -63,7 +84,7 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
         <p className="font-semibold text-warn">{taken && `This row already holds ${plural(countBooks([taken]), "book")}. Saving replaces them.`}</p>
         <Buttons>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button look="go" disabled={reading} onClick={read}>{reading ? "Reading the spines…" : "Read this row"}</Button>
+          <Button look="go" onClick={read}>Read this row</Button>
         </Buttons>
       </Panel>
     </section>
