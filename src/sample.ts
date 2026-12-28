@@ -1,7 +1,7 @@
 // Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
 import { norm } from "./books.ts";
-import type { Backend, Book, Change, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
+import type { Backend, Book, Change, People, Reading, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com", NAME = "Sam Reader";
 const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
@@ -142,6 +142,12 @@ const DANA: { link: string; library: SharedLibrary } = { link: "dana", library: 
     ] },
   },
 } };
+// Made-up scans, one of them unusable, to fill the Costs page.
+const scans: Scan[] = Array.from({ length: 42 }, (_, i) => {
+  const split = i % 7 === 3, books = i === 5 ? null : split ? 2 + i % 3 : 12 + (i * 11) % 27;
+  return { id: 42 - i, at: new Date(now - (2 + i * 19) * 36e5).toISOString(), by: i % 5 === 2 ? "Anna Novak" : i % 9 === 4 ? "Ben Carter" : NAME, kind: split ? "split" : "row", books, dollars: split ? .004 + books! * .0011 : .011 + (books ?? 20) * .0013 };
+});
+const spenders = [[NAME, ME], ["Anna Novak", "anna.novak@example.com"], ["Ben Carter", "ben.carter@example.com"]];
 const isApproved = (email: string) => people.approved.some(p => p.email === email);
 // Every library has a record, which goes with its last row.
 function sharing(): Sharing[] {
@@ -242,6 +248,13 @@ export const sample: Backend = {
     if (approved) people.approved.push({ email, manages: false });
     else if (Object.values(viewers).some(v => v.people.some(p => p.email === email))) people.waiting.push({ email, by: "", yours: true });
   },
+  loadCosts: async (count, olderThan = Infinity) => ({
+    since: scans.at(-1)!.at, unpriced: 0, scans: scans.filter(s => s.id < olderThan).slice(0, count),
+    people: spenders.map(([name, email]) => {
+      const own = scans.filter(s => s.by === name), recent = own.filter(s => Date.parse(s.at) > now - 30 * 864e5), sum = (list: Scan[]) => list.reduce((n, s) => n + s.dollars!, 0);
+      return { name, email, month: sum(recent), month_scans: recent.length, total: sum(own), scans: own.length };
+    }),
+  }),
 
   async readRow(_, width, height) {
     await pause(WAIT);

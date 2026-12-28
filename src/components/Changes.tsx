@@ -6,7 +6,7 @@ import type { Change } from "../types.ts";
 import { Button, Panel, toTop } from "./ui.tsx";
 
 const PAGE = 30;
-const when = (at: string) => new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+export const when = (at: string) => new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /* What was added, changed and removed in the last 30 days, newest first */
 export function Changes({ onUndo, say }: { onUndo: (change: Change) => Promise<void>; say: (text: string) => void }) {

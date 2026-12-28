@@ -7,6 +7,7 @@ import { lookUp } from "../lookup.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changes } from "./Changes.tsx";
+import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
@@ -79,7 +80,7 @@ export function App() {
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll() });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
-  const [page, setPage] = useState<"changes" | "people" | "share" | null>(null); // a page open over the library or home screen
+  const [page, setPage] = useState<"changes" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
@@ -272,6 +273,9 @@ export function App() {
     } else if (page === "people" && people) {
       bar = <BackBar to="Back" title="People" onBack={closePage} />;
       body = <People people={people} onChanged={refresh} />;
+    } else if (page === "costs" && manages) {
+      bar = <BackBar to="Back" title="Costs" onBack={closePage} />;
+      body = <Costs say={say} />;
     } else if (page === "share" && library && sharingOf(sharing, library.room)) {
       const s = sharingOf(sharing, library.room)!;
       bar = <BackBar to={s.room} title="Sharing" onBack={closePage} />;
@@ -325,6 +329,7 @@ export function App() {
             <p className="flex gap-5">
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
+              {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("costs")}>Costs</Button>}
             </p>
           )}
           Signed in as {session.user.email}
