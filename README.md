@@ -89,10 +89,21 @@ npm run build    # checks the types and builds into dist/
 - `src/components/` holds the screens, starting from `App.tsx`.
 - `src/review.ts` holds the steps of checking a scan, `src/books.ts` names and sorts books, and `src/photo.ts` cuts up the photo.
 - `src/changes.ts` describes and undoes changes. The database records them itself, in `shelf_changes`.
+- `src/changelog.ts` holds the versions and what changed in each, for the **Changelog** page.
 - `src/components/Share.tsx` and `People.tsx` are the screens for sharing and approving. `Visitor.tsx` is what someone with a public link sees.
 - `src/components/SignIn.tsx` and `src/signin.ts` are the sign-in screen.
 - `src/style.css` holds the colours and the stone, wood, leather and brass. Layout is in Tailwind classes in the components.
 - `src/sw.js` keeps the app's files on the phone, so it opens without a connection.
+
+## Versions
+
+Every pull request that changes something people using Shelves would notice adds a version at the top of `src/changelog.ts`, in plain words that someone who isn't a developer understands. It gets a size, and the app works out the number:
+
+- `big`, a new way of using Shelves: 1.6.0 becomes 2.0.0
+- `new`, something new to use or see: 2.0.0 becomes 2.1.0
+- `small`, a fix or an improvement: 2.1.0 becomes 2.1.1
+
+Work that nobody would notice, such as changes to publishing or to this file, gets no version. Everyone signed in can read the list under **Changelog**, at the bottom of the app.
 
 ## Managing it
 

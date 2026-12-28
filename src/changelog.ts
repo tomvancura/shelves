@@ -1,0 +1,104 @@
+// What changed in each version, for the Changelog page. Everyone who uses Shelves reads it, so it is written in plain words:
+// what they can now do or will notice, never how it was built. Work that nobody using the app would notice is left out.
+//
+// To add a version, put it at the top. Its number is worked out from its size:
+//   big    a new way of using Shelves   1.6.0 → 2.0.0
+//   new    something new to use or see  2.0.0 → 2.1.0
+//   small  a fix or an improvement      2.1.0 → 2.1.1
+export type Size = "big" | "new" | "small";
+export interface Release { size: Size; date: string; title: string; notes: string[] }
+
+const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-28", title: "This changelog", notes: [
+    "See what has changed in Shelves, and which version you have. The link is at the bottom of the page.",
+  ] },
+  { size: "small", date: "2026-12-28", title: "A familiar Google button", notes: [
+    "The sign-in screen now has the standard Google button that you know from other sites.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Book details in the catalogue", notes: [
+    "Tap a book in the catalogue to see its details right there, without leaving the list.",
+    "From there you can edit the book, or go to its place on the bookshelf.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "What scans cost", notes: [
+    "Reading a photo costs a little money. The person who runs Shelves can now see what each scan cost and who made it.",
+  ] },
+  { size: "small", date: "2026-12-28", title: "Saving works again", notes: [
+    "Fixed a problem that stopped new rows and edits from being saved.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Sign in without Google", notes: [
+    "No Google account? Sign in with a code sent to your email.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Public links", notes: [
+    "Make a library public, and anyone with its link can look at the books without signing in. They never see your photos or email address.",
+    "Replace the link or make the library private again whenever you like. The old link stops working at once.",
+    "If you open someone’s public link, you can keep that library in your own Shelves.",
+  ] },
+  { size: "small", date: "2026-12-28", title: "A new address", notes: [
+    "Shelves moved to shelves.tomvancura.com. The old address brings you here.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Look after a library together", notes: [
+    "Let someone edit a library you share, so they can add, change and remove books too.",
+    "Recent changes shows who changed what, and the owner can undo it.",
+    "If two people change the same row, Shelves tells you instead of quietly replacing the other person’s work.",
+  ] },
+  { size: "big", date: "2026-12-28", title: "Share your libraries", notes: [
+    "Share a library with people you choose, by email. You decide whether they see your photos, and you can stop sharing at any time.",
+    "Libraries shared with you appear on the main screen, with their owner’s name.",
+    "Search only your own books, or everyone’s at once.",
+    "The person who runs Shelves can approve new people inside the app.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Undo", notes: [
+    "Recent changes lists everything added, changed or removed in the last 30 days. Undo any of it with a tap.",
+    "Libraries whose names differ only by an accent no longer get mixed up.",
+  ] },
+  { size: "small", date: "2026-12-28", title: "Turning pages", notes: [
+    "The books you see while a photo is being read now turn their pages, as they were meant to.",
+  ] },
+  { size: "small", date: "2026-12-28", title: "Search stays in reach", notes: [
+    "Search, the bookshelf buttons and the other controls stay at the top while you scroll.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Something to watch while you wait", notes: [
+    "While a photo is being read, leather books open, turn their pages and settle on a shelf.",
+  ] },
+  { size: "new", date: "2026-12-28", title: "Light and dark", notes: [
+    "Tap the sun or moon at the top to switch between light and dark.",
+    "Tap the name Shelves to return to the main screen.",
+  ] },
+  { size: "new", date: "2026-12-27", title: "Easier checking after a scan", notes: [
+    "Shelves now asks one simple question at a time about each book, and shows other choices only when you need them.",
+    "Go back to any book you have already checked.",
+  ] },
+  { size: "new", date: "2026-12-27", title: "A tidier look", notes: [
+    "Long titles now fit on the spines.",
+    "Calmer stone, slimmer wood and a neater main screen and catalogue.",
+  ] },
+  { size: "small", date: "2026-12-27", title: "Rebuilt behind the scenes", notes: [
+    "Shelves was rebuilt so that it is easier to improve. Everything looks and works as it did before.",
+  ] },
+  { size: "new", date: "2026-12-27", title: "Covers and years", notes: [
+    "After a scan, Shelves looks up each book in Open Library, a free online catalogue, and adds its cover and the year it first came out.",
+    "When it isn’t sure, it offers up to three suggestions to choose from.",
+    "Categories now come from one tidy list, and the catalogue can be arranged by year.",
+  ] },
+  { size: "small", date: "2026-12-27", title: "A new name", notes: [
+    "Shelf Finder is now called Shelves.",
+  ] },
+  { size: "big", date: "2026-12-27", title: "The first version", notes: [
+    "Photograph a row of books, and Shelves reads the titles from the spines for you to check.",
+    "See your books on drawn bookshelves or in the photos you took, and search to find where any book is.",
+    "Sign in with Google. Your library is private to you.",
+  ] },
+];
+
+// Gives each version its number. The list is newest first, as on the page.
+export function numbered(releases: Release[]): (Release & { version: string })[] {
+  let [big, added, small] = [0, 0, 0];
+  return releases.toReversed().map(r => {
+    if (r.size === "big") [big, added, small] = [big + 1, 0, 0];
+    else if (r.size === "new") [added, small] = [added + 1, 0];
+    else small++;
+    return { ...r, version: `${big}.${added}.${small}` };
+  }).reverse();
+}
+export const CHANGELOG = numbered(RELEASES);
+export const VERSION = CHANGELOG[0]!.version;
