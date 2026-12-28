@@ -6,10 +6,10 @@ import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "
 import { setDark, useDark } from "../theme.ts";
 import type { Shelf, Shelves, User } from "../types.ts";
 import { Crop, type Photo } from "./Crop.tsx";
-import { Home, type HomeState } from "./Home.tsx";
-import { Library, type LibraryState } from "./Library.tsx";
+import { Home, HomeBar, type HomeState } from "./Home.tsx";
+import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { Done, Review } from "./Review.tsx";
-import { Button, goLook, Panel } from "./ui.tsx";
+import { Button, goLook, Panel, toTop } from "./ui.tsx";
 
 interface GateProps { title: string; text: string; button?: string; act?: () => void }
 type Session = { at: "opening" } | { at: "gate"; gate: GateProps } | { at: "open"; user: User };
@@ -71,7 +71,12 @@ export function App() {
   useLookup(draft, step);
 
   const screen = session.at !== "open" ? session.at : photo ? "crop" : draft ? draft.done ? "done" : "review" : library ? "library" : "home";
-  useLayoutEffect(() => { scrollTo(0, 0); }, [screen]);
+  // Each screen starts at the top, and takes the focus so that the arrow and page keys scroll it.
+  const pane = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    toTop();
+    if (document.activeElement === document.body) pane.current?.focus({ preventScroll: true });
+  }, [screen]);
 
   const pickPhoto = async (file: File) => {
     let image: ImageBitmap;
@@ -122,20 +127,22 @@ export function App() {
     }
   };
 
-  let body: ReactNode = null;
+  let body: ReactNode = null, bar: ReactNode = null;
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} onSave={() => saveDraft(draft)} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
     else if (library) {
+      bar = <LibraryBar shelves={shelves} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
-        <Library shelves={shelves} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} say={say}
-          onHome={() => { say(""); setLibrary(null); }} onSave={saveShelf} onRemove={removeRow} />
+        <Library shelves={shelves} state={library} photos={photos} onState={setLibrary} say={say}
+          onSave={saveShelf} onRemove={removeRow} />
       );
     } else {
+      bar = <HomeBar state={home} onState={setHome} />;
       body = (
-        <Home shelves={shelves} state={home} onState={setHome}
+        <Home shelves={shelves} state={home}
           onOpen={room => setLibrary({ room, bookcase: rowsIn(shelves, room)[0].bookcase, pick: null })}
           onPick={({ row, index }) => setLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } })} />
       );
@@ -146,7 +153,7 @@ export function App() {
     say("");
     setLibrary(null);
     setHome(h => ({ ...h, mode: "libraries", text: "" }));
-    scrollTo(0, 0);
+    toTop();
   };
   // Leaving a scan loses it, so that takes a second tap.
   const leaveScan = (to: "back" | "home") => {
@@ -157,8 +164,8 @@ export function App() {
     if (leaving === "home") goHome();
   };
   return (
-    <>
-      <header className={`beam band pb-1 ${scanning ? "" : "stay"}`}>
+    <div className="shell">
+      <header className="beam steady band pb-[7px]">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-1.5">
             <h1 className="text-[27px] text-[#ecd08c] max-[359px]:text-[21px] [text-shadow:0_1px_1px_#0008]">
@@ -169,9 +176,9 @@ export function App() {
             <ThemeSwitch />
           </div>
           {checking || (photo && leaving)
-            ? <button type="button" disabled={saving} className="min-h-[46px] font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
+            ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
             : session.at === "open" && (
-              <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold max-sm:px-3.5 max-[359px]:px-2.5 max-[359px]:text-sm`}>
+              <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold min-h-[42px]! py-2! max-sm:px-3.5 max-[359px]:px-2.5 max-[359px]:text-sm`}>
                 Photograph a row
                 <input type="file" accept="image/*" className="absolute size-px opacity-0"
                   onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />
@@ -179,20 +186,24 @@ export function App() {
             )}
         </div>
       </header>
-      {PREVIEW && <p className="band bg-gold py-2 text-center font-semibold text-sepia">Preview with sample books. Photos aren’t really read, and nothing here touches your library.</p>}
-      <main className={`band ${checking ? "pt-3.5 pb-28" : "pt-5 pb-14"}`}>
-        <div className="mx-auto max-w-[1000px]">
-          <p role="status" className="mb-4 border-l-4 border-gold bg-paper px-3.5 py-2.5 empty:hidden">{message}</p>
-          {body}
-          {session.at === "open" && !checking && (
-            <footer className="mt-9 text-sm/[1.5] text-mute">
-              Signed in as {session.user.email}
-              <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
-            </footer>
-          )}
+      {bar}
+      {/* While a scan is checked, this ends above the buttons fixed to the bottom of the screen. */}
+      <main ref={pane} tabIndex={-1} className={`pane ${checking ? "mb-[calc(67px+env(safe-area-inset-bottom,0px))]" : ""}`}>
+        <div className={`band ${checking ? "pt-3.5 pb-6" : bar ? "pt-3.5 pb-14" : "pt-5 pb-14"}`}>
+          <div className="mx-auto max-w-[1000px]">
+            {PREVIEW && <p className="mb-3.5 rounded-[5px] bg-gold px-3.5 py-2 text-center text-[15px]/[1.35] font-semibold text-balance text-sepia">Preview with sample books. Photos aren’t really read, and nothing here touches your library.</p>}
+            <p role="status" className="mb-4 border-l-4 border-gold bg-paper px-3.5 py-2.5 empty:hidden">{message}</p>
+            {body}
+            {session.at === "open" && !checking && (
+              <footer className="mt-9 text-sm/[1.5] text-mute">
+                Signed in as {session.user.email}
+                <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
+              </footer>
+            )}
+          </div>
         </div>
       </main>
-    </>
+    </div>
   );
 }
 

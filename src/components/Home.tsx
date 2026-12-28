@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { arrange, countBooks, hash, leather, listed, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
 import type { Shelves } from "../types.ts";
-import { Input, Segments } from "./ui.tsx";
+import { Bar, Input, Segments, toTop } from "./ui.tsx";
 
 export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement }
 
@@ -13,33 +13,41 @@ interface Props {
   onPick: (entry: Entry) => void;
 }
 
-export function Home({ shelves, state, onState, onOpen, onPick }: Props) {
-  const { mode, text, by } = state, rooms = roomKeys(shelves), searching = !!text.trim();
+const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!text.trim();
+
+/* Search, and what to look through. Two rows on a phone, one where there is room, with the tabs reaching the line below them. */
+export function HomeBar({ state, onState }: Pick<Props, "state" | "onState">) {
+  const { text, by } = state, catalogue = isCatalogue(state);
   // What a change shows starts at the top, however far down the page it was made.
-  const change = (to: Partial<HomeState>) => { onState({ ...state, ...to }); scrollTo(0, 0); };
-  const catalogue = mode === "catalogue" || searching, found = search(shelves, text);
+  const change = (to: Partial<HomeState>) => { onState({ ...state, ...to }); toTop(); };
   return (
-    <section className="[--bar:98px]">
-      <div className="bar -mt-2 pt-1.5">
-        <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text} className="mb-0.5"
-          onChange={e => change({ text: e.target.value })} />
-        <div className="flex h-[42px] items-stretch justify-between gap-4">
-          <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
-            onPick={mode => change({ mode, text: mode === "libraries" ? "" : text })} />
-          {catalogue && (
-            <select aria-label="Arrange by" value={by} onChange={e => change({ by: e.target.value as Arrangement })}
-              className="truncate bg-transparent text-right text-[15px] font-semibold text-mute">
-              <option value="title">By title</option>
-              <option value="author">By author</option>
-              <option value="category">By category</option>
-              <option value="year">By year</option>
-              <option value="room">By library</option>
-            </select>
-          )}
-        </div>
+    <Bar className="sm:flex sm:gap-7">
+      <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text} className="h-[46px] sm:flex-1"
+        onChange={e => change({ text: e.target.value })} />
+      <div className="flex h-[45px] items-stretch justify-between gap-4 sm:-mt-2.5 sm:h-[66px] sm:gap-7">
+        <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
+          onPick={mode => change({ mode, text: mode === "libraries" ? "" : text })} />
+        {catalogue && (
+          <select aria-label="Arrange by" value={by} onChange={e => change({ by: e.target.value as Arrangement })}
+            className="bare truncate pb-[3px] font-semibold text-mute">
+            <option value="title">By title</option>
+            <option value="author">By author</option>
+            <option value="category">By category</option>
+            <option value="year">By year</option>
+            <option value="room">By library</option>
+          </select>
+        )}
       </div>
-      <h2 className="mt-3 mb-3 font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
-      {catalogue
+    </Bar>
+  );
+}
+
+export function Home({ shelves, state, onOpen, onPick }: Omit<Props, "onState">) {
+  const { text, by } = state, rooms = roomKeys(shelves), searching = !!text.trim(), found = search(shelves, text);
+  return (
+    <section>
+      <h2 className="mb-3.5 font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
+      {isCatalogue(state)
         ? <Catalogue found={found} any={Object.values(shelves).some(s => s.books.length)} by={by} onPick={onPick} />
         : (
           <div className={`grid gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${rooms.length > 1 ? "grid-cols-2" : ""}`}>
