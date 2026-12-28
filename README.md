@@ -73,7 +73,7 @@ npm run build    # checks the types and builds into dist/
 ## Managing it
 
 - **People:** add or remove approved people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it, and they can't be removed there. Someone removed loses access at once, what they shared stops showing, and their books stay. Being invited to a library doesn't approve anyone.
-- **Sharing:** the owner of a library adds people by email under **Share**. They can look at it once they are approved, and see its photos only if the owner switches that on. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()`, which check who is asking every time.
+- **Sharing:** the owner of a library adds people by email under **Share**. Once they are approved, viewers can look at it, and see its photos only if the owner switches that on. Editors can also change it, always see the photos, and store new ones in the owner's folder. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()` and `save_shelf()`, which check who is asking every time. `save_shelf()` also refuses to overwrite a change the caller hasn't seen.
 - **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.

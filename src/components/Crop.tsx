@@ -1,27 +1,31 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { api } from "../api.ts";
-import { clean, countBooks, nextFreeRow, plural, reason, roomKeys, idFor, rowsIn } from "../books.ts";
+import { clean, countBooks, nextFreeRow, norm, plural, idFor, reason, roomKeys, rowsIn } from "../books.ts";
 import { cropRow, toJpeg, type Frame } from "../photo.ts";
 import { newId, withIds, type Draft } from "../review.ts";
-import type { Shelves, Spot } from "../types.ts";
+import { canEdit } from "../sharing.ts";
+import type { SharedLibrary, Shelves, Spot } from "../types.ts";
 import { Shelving } from "./Shelving.tsx";
-import { Button, Buttons, Field, Input, Panel, toTop } from "./ui.tsx";
+import { Button, Buttons, Field, Input, Panel, Select, toTop } from "./ui.tsx";
 
 export interface Photo { id: number; url: string; image: ImageBitmap }
 
 interface Props {
   photo: Photo;
   shelves: Shelves;
-  start: { room: string; bookcase: string };
+  shared: SharedLibrary[];
+  start: { room: string; bookcase: string; library?: string }; // library: a shared one, if the row goes there
   onStart: (start: Props["start"]) => void; // remembered for the next photo
   onRead: (draft: Draft) => void;
   onCancel: () => void;
   say: (text: string) => void;
 }
 
-export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: Props) {
+export function Crop({ photo, shelves, shared, start, onStart, onRead, onCancel, say }: Props) {
   const [box, setBox] = useState<Frame>({ l: .05, t: .35, r: .95, b: .65 });
-  const [shelf, setShelf] = useState(() => String(nextFreeRow(shelves, start.room, +start.bookcase)));
+  const editable = shared.filter(canEdit), rowsOf = (library?: string) => editable.find(l => l.id === library)?.shelves ?? shelves;
+  const nextRow = (at: Props["start"]) => String(nextFreeRow(rowsOf(at.library), at.room, +at.bookcase));
+  const [shelf, setShelf] = useState(() => nextRow(start));
   const [reading, setReading] = useState(false), [found, setFound] = useState(false), here = useRef(true), heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   // The button pressed is far down the page, and what replaces it starts at the top.
@@ -30,9 +34,16 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
     if (reading) heading.current?.focus({ preventScroll: true });
   }, [reading]);
 
-  const move = (to: Props["start"]) => { onStart(to); setShelf(String(nextFreeRow(shelves, to.room, +to.bookcase))); };
+  const move = (to: Props["start"]) => { onStart(to); setShelf(nextRow(to)); };
   const spot: Spot = { room: start.room.trim() || "Home", bookcase: Math.max(1, +start.bookcase || 1), shelf: Math.max(1, +shelf || 1) };
-  const taken = shelves[idFor(shelves, spot)];
+  const there = rowsOf(start.library), taken = there[idFor(there, spot)];
+  // The libraries a row can go into. A shared one is named with its owner, as two people can each have a Living room.
+  const targets: { name: string; to: Props["start"] }[] = [
+    ...roomKeys(shelves).map(r => rowsIn(shelves, r)[0].room).map(room => ({ name: room, to: { room, bookcase: "1" } })),
+    ...editable.map(l => ({ name: `${l.room}, ${l.owner}`, to: { room: l.room, bookcase: "1", library: l.id } })),
+  ];
+  const [naming, setNaming] = useState(false), known = targets.findIndex(t => t.to.library === start.library && norm(t.to.room) === norm(start.room));
+  const target = naming ? -1 : known;
 
   const read = async () => {
     setReading(true);
@@ -46,7 +57,7 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
         setFound(true);
         await new Promise(done => setTimeout(done, 250)); // the books fade out
         if (!here.current) return;
-        onRead({ id: newId(), spot, blob, row, photo: photo.image, frame, books, n: 0, trail: [], all: false, done: false });
+        onRead({ id: newId(), spot, library: start.library, blob, row, photo: photo.image, frame, books, n: 0, trail: [], all: false, done: false });
         return;
       }
       say("No spines found. Adjust the frame and try again.");
@@ -75,9 +86,12 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
         <Framer url={photo.url} box={box} onBox={setBox} />
         <Buttons>
           <Field label="Library" className="basis-full!">
-            <Input list="rooms" value={start.room} onChange={e => move({ ...start, room: e.target.value })} />
+            <Select value={target} onChange={e => { const t = targets[+e.target.value]; setNaming(!t); move(t?.to ?? { room: "", bookcase: "1" }); }}>
+              {targets.map((t, i) => <option key={i} value={i}>{t.name}</option>)}
+              <option value={-1}>New library…</option>
+            </Select>
           </Field>
-          <datalist id="rooms" className="hidden">{roomKeys(shelves).map(r => <option key={r} value={rowsIn(shelves, r)[0].room} />)}</datalist>
+          {target < 0 && <Field label="Its name" className="basis-full!"><Input value={start.room} placeholder="Home" onChange={e => { setNaming(true); move({ ...start, room: e.target.value }); }} /></Field>}
           <Field label="Bookshelf"><Input type="number" min="1" value={start.bookcase} onChange={e => move({ ...start, bookcase: e.target.value })} /></Field>
           <Field label="Row from top"><Input type="number" min="1" value={shelf} onChange={e => setShelf(e.target.value)} /></Field>
         </Buttons>

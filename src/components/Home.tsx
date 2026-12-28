@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { arrange, countBooks, hash, leather, listed, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
-import { sharingOf, status } from "../sharing.ts";
+import { arrange, countBooks, hash, leather, listed, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
+import { canEdit, sharingOf, status } from "../sharing.ts";
 import type { SharedLibrary, Sharing, Shelves } from "../types.ts";
 import { Bar, Input, Segments, Toggle, toTop } from "./ui.tsx";
 
@@ -20,14 +20,14 @@ const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!tex
 
 /* Search, and what to look through. Two rows on a phone, one where there is room, with the tabs reaching the line below them. */
 export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">) {
-  const { text, by, all } = state, catalogue = isCatalogue(state), name = !shared.length || all ? "Search every library" : "Search your libraries";
+  const { text, by, all } = state, catalogue = isCatalogue(state), scoped = shared.some(l => !canEdit(l)), name = !scoped || all ? "Search every library" : "Search your libraries";
   // What a change shows starts at the top, however far down the page it was made.
   const change = (to: Partial<HomeState>) => { onState({ ...state, ...to }); toTop(); };
   return (
     <Bar className="sm:flex sm:gap-7">
       <div className="flex items-center gap-2.5 sm:flex-1">
         <Input type="search" placeholder={name} aria-label={name} value={text} className="h-[46px] min-w-0 flex-1" onChange={e => change({ text: e.target.value })} />
-        {catalogue && shared.length > 0 && <Toggle value={all ? "all" : "yours"} options={{ yours: "Yours", all: "All" }} onPick={v => change({ all: v === "all" })} />}
+        {catalogue && scoped && <Toggle value={all ? "all" : "yours"} options={{ yours: "Yours", all: "All" }} onPick={v => change({ all: v === "all" })} />}
       </div>
       <div className="flex h-[45px] items-stretch justify-between gap-4 sm:-mt-2.5 sm:h-[66px] sm:gap-7">
         <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
@@ -49,49 +49,56 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
 }
 
 export function Home({ shelves, shared, sharing, state, onOpen, onPick }: Omit<Props, "onState">) {
-  const { text, by, all } = state, rooms = roomKeys(shelves), searching = !!text.trim(), catalogue = isCatalogue(state);
-  const own = search(shelves, text), theirs = shared.flatMap(l => search(l.shelves, text, l)), found = all && catalogue ? [...own, ...theirs] : own;
+  const { text, by, all } = state, rooms = [...new Set([...roomKeys(shelves), ...sharing.map(s => norm(s.room))])].sort(), searching = !!text.trim(), catalogue = isCatalogue(state);
+  const mine = shared.filter(canEdit), others = shared.filter(l => !canEdit(l)), inThem = (list: SharedLibrary[]) => list.flatMap(l => search(l.shelves, text, l));
+  // What the user can edit counts as theirs. The switch adds what they can only look at.
+  const own = [...search(shelves, text), ...inThem(mine)], theirs = inThem(others), found = all && catalogue ? [...own, ...theirs] : own;
   const more = !all && searching ? theirs.length : 0;
   const grid = (n: number) => `grid items-start gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${n > 1 ? "grid-cols-2" : ""}`;
   // Both groups use the same columns, so that their bays are of one size.
-  const columns = grid(Math.max(rooms.length, shared.length));
+  const columns = grid(Math.max(rooms.length + mine.length, others.length));
+  const theirBay = (l: SharedLibrary) => {
+    const rows = rowsIn(l.shelves, norm(l.room));
+    return (
+      <button key={l.id} type="button" onClick={() => onOpen(norm(l.room), l)} className="block w-full text-center text-base/[1.2]">
+        <Bay rows={rows} />
+        <Plate name={l.room}>
+          <b className="block font-semibold wrap-anywhere">{l.owner}</b>{rows.length ? plural(countBooks(rows), "book") : "Empty"}{l.fresh && ", new"}
+          {canEdit(l) && <b className="mt-0.5 block font-semibold">You can edit</b>}
+        </Plate>
+      </button>
+    );
+  };
   return (
     <section>
       <h2 className="mb-3.5 font-sans text-[15px] font-normal text-mute">
-        {searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + (all && catalogue ? shared.length : 0), "library", "libraries")}`}
+        {searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
         {more > 0 && `. ${more} more shared with you`}
       </h2>
       {catalogue
-        ? <Catalogue found={found} any={[shelves, ...(all ? shared.map(l => l.shelves) : [])].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} onPick={onPick} />
+        ? <Catalogue found={found} any={[shelves, ...(all ? shared : mine).map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} onPick={onPick} />
         : <>
-          {shared.length > 0 && <h2 className="mb-3 text-[19px]">Your libraries</h2>}
+          {others.length > 0 && <h2 className="mb-3 text-[19px]">Your libraries</h2>}
           <div className={columns}>
             {rooms.map(room => {
               const rows = rowsIn(shelves, room), s = sharingOf(sharing, room);
               return (
                 <button key={room} type="button" onClick={() => onOpen(room)} className="block w-full text-center text-base/[1.2]">
                   <Bay rows={rows} />
-                  <Plate name={rows[0].room}>
-                    {plural(new Set(rows.map(s => s.bookcase)).size, "bookshelf", "bookshelves")}, {plural(countBooks(rows), "book")}
+                  <Plate name={rows[0]?.room ?? s!.room}>
+                    {rows.length ? `${plural(new Set(rows.map(s => s.bookcase)).size, "bookshelf", "bookshelves")}, ${plural(countBooks(rows), "book")}` : "Empty"}
                     {!!s?.people.length && <b className="mt-0.5 block font-semibold">{status(s)}</b>}
                   </Plate>
                 </button>
               );
             })}
-            {!rooms.length && <div className="text-center"><Bay rows={[]} /><Plate name="Empty shelves">Photograph a row to fill them</Plate></div>}
+            {mine.map(theirBay)}
+            {!rooms.length && !mine.length && <div className="text-center"><Bay rows={[]} /><Plate name="Empty shelves">Photograph a row to fill them</Plate></div>}
           </div>
-          {shared.length > 0 && <>
+          {others.length > 0 && <>
             <h2 className="mt-9 mb-3 text-[19px]">Shared with you</h2>
             <div className={columns}>
-              {shared.map(l => {
-                const room = roomKeys(l.shelves)[0], rows = rowsIn(l.shelves, room);
-                return (
-                  <button key={l.id} type="button" onClick={() => onOpen(room, l)} className="block w-full text-center text-base/[1.2]">
-                    <Bay rows={rows} />
-                    <Plate name={rows[0].room}><b className="block font-semibold wrap-anywhere">{l.owner}</b>{plural(countBooks(rows), "book")}{l.fresh && ", new"}</Plate>
-                  </button>
-                );
-              })}
+              {others.map(theirBay)}
             </div>
           </>}
         </>}

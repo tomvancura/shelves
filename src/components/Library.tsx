@@ -1,27 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
-import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, reason, rowsIn, type Row } from "../books.ts";
+import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, rowsIn, type Row } from "../books.ts";
 import { recordUrl } from "../lookup.ts";
-import { status } from "../sharing.ts";
+import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
-import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Toggle, toTop } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, Toggle, toTop } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string } // from: the id of a library someone shared
 
 interface Props {
   shelves: Shelves; // the user's own rows, or those of the shared library
-  shared?: SharedLibrary; // set when it is someone else's, so there is nothing to change
+  name: string;
+  shared?: SharedLibrary; // set when it is someone else's
   sharing?: Sharing;
   state: LibraryState;
   photos: boolean;
   onState: (state: LibraryState) => void;
   onPhotos: (photos: boolean) => void;
   onHome: () => void;
-  onSave: (id: string, shelf: Shelf) => Promise<unknown>;
+  onSave: (id: string, shelf: Shelf) => Promise<boolean>; // false if it couldn't, having said why
   onRemove: (row: Row) => void;
   onShare: () => void;
   onLeave: () => void;
+  onEnd: () => void;
   say: (text: string) => void;
 }
 
@@ -32,15 +34,14 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
 }
 
 /* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
-export function LibraryBar({ shelves, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "onSave" | "onRemove" | "onShare" | "onLeave" | "say">) {
+export function LibraryBar({ shelves, name, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
   const { rows, cases, bookcase } = open(state, shelves);
-  if (!rows.length) return null;
   return (
     <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
       {/* The whole of this corner leads back, not only its small lettering. */}
       <div className="relative max-sm:flex-1 sm:max-w-1/3 sm:flex-none">
         <button type="button" onClick={onHome} className="block max-w-full truncate text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries{shared && ` · ${shared.owner}`}</button>
-        <h2 className="truncate text-[20px]/[25px]">{rows[0].room}</h2>
+        <h2 className="truncate text-[20px]/[25px]">{name}</h2>
       </div>
       {cases.length > 1 && (
         <div className="-m-1 flex gap-2 overflow-x-auto p-1 max-sm:order-1 max-sm:basis-[calc(100%+8px)]">
@@ -50,13 +51,13 @@ export function LibraryBar({ shelves, shared, state, photos, onState, onPhotos, 
           ))}
         </div>
       )}
-      {(!shared || shared.photos) && <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />}
+      {rows.length > 0 && (!shared || shared.photos) && <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />}
     </Bar>
   );
 }
 
 /* Library > bookshelf > row */
-export function Library({ shelves, shared, sharing, state, photos, onState, onSave, onRemove, onShare, onLeave, say }: Omit<Props, "onPhotos" | "onHome">) {
+export function Library({ shelves, shared, sharing, state, photos, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "onPhotos" | "onHome">) {
   const { pick } = state, { rows, cases, bookcase } = open(state, shelves);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
   // A book opened from the catalogue is brought into the middle of the screen.
@@ -65,53 +66,56 @@ export function Library({ shelves, shared, sharing, state, photos, onState, onSa
     const frame = requestAnimationFrame(() => list.current?.querySelector("[data-book][aria-expanded=true]")?.scrollIntoView({ block: "center", inline: "center" }));
     return () => cancelAnimationFrame(frame);
   }, []);
-  if (!rows.length) return null;
+  const fixed = !!shared && !canEdit(shared);
   const several = cases.length > 1; // the pressed button then names the bookshelf, so its board can scroll away
 
   const choose = (row: string, index: number) => onState({ ...state, bookcase, pick: pick?.row === row && pick.index === index ? null : { row, index } });
   const put = async (row: Row, books: Book[], after = pick) => {
     const { id, ...shelf } = row;
-    try {
-      await onSave(id, { ...shelf, books });
-      onState({ ...state, bookcase, pick: after });
-      return true;
-    } catch (e) {
-      say(`Couldn’t save (${reason(e)}). Try again.`);
-      return false;
-    }
+    const saved = await onSave(id, { ...shelf, books });
+    if (saved) onState({ ...state, bookcase, pick: after });
+    return saved;
   };
   return (
     <section>
       <div className="flex items-center justify-between gap-3 text-[15px]/[1.4] text-mute">
-        <p>{plural(countBooks(rows), "book")}. {shared ? "You can look, not change." : `${status(sharing)}.`}</p>
+        <p>{plural(countBooks(rows), "book")}. {shared ? fixed ? "You can look, not change." : "You can edit." : `${status(sharing)}.`}</p>
         {shared ? <Leave onLeave={onLeave} /> : sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>}
       </div>
-      <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
-        <div className={`cornice ${several ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {bookcase}</div>
-        <div ref={list}>
-          {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
-            const chosen = pick?.row === row.id ? pick.index : -1;
-            return (
-              <div key={row.id}>
-                <div className="recess overflow-x-auto overscroll-x-contain px-2.5 pt-4">
-                  {photos && (!shared || shared.photos)
-                    ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row.id, i)} say={say} />
-                    : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row.id, i)} />}
+      {!rows.length ? (
+        <Panel className="mt-3.5 text-center">
+          <h3>Nothing on these shelves</h3>
+          <p className="mt-1 text-mute">{fixed ? "Its owner hasn’t put any books here yet." : shared ? "Photograph a row to fill them." : "Someone who can edit this library removed its last row. Photograph a row to fill it, or bring one back under Recent changes."}</p>
+          {!shared && <Button className="mt-4" onClick={onEnd}>Remove this library</Button>}
+        </Panel>
+      ) : (
+        <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
+          <div className={`cornice ${several ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {bookcase}</div>
+          <div ref={list}>
+            {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
+              const chosen = pick?.row === row.id ? pick.index : -1;
+              return (
+                <div key={row.id}>
+                  <div className="recess overflow-x-auto overscroll-x-contain px-2.5 pt-4">
+                    {photos && (!shared || shared.photos)
+                      ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row.id, i)} say={say} />
+                      : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row.id, i)} />}
+                  </div>
+                  <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
+                    <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
+                    {!fixed && <RemoveRow onRemove={() => onRemove(row)} />}
+                  </div>
+                  {row.books[chosen] && (
+                    <Card key={chosen} fixed={fixed} row={row} index={chosen} onClose={() => choose(row.id, chosen)}
+                      onEdit={book => put(row, row.books.with(chosen, book))}
+                      onRemove={() => put(row, row.books.toSpliced(chosen, 1), null)} />
+                  )}
                 </div>
-                <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
-                  <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
-                  {!shared && <RemoveRow onRemove={() => onRemove(row)} />}
-                </div>
-                {row.books[chosen] && (
-                  <Card key={chosen} fixed={!!shared} row={row} index={chosen} onClose={() => choose(row.id, chosen)}
-                    onEdit={book => put(row, row.books.with(chosen, book))}
-                    onRemove={() => put(row, row.books.toSpliced(chosen, 1), null)} />
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

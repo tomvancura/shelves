@@ -1,7 +1,7 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Access, Backend, Change, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
+import type { Access, Backend, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -42,21 +42,20 @@ export const backend: Backend = {
   access: () => call<Access>("my_access"),
 
   async loadShelves() {
-    const rows = must(await sb.from("shelves").select("id, room, bookcase, shelf, photo, books").order("id").limit(1000));
+    const rows = must(await sb.from("shelves").select("id, room, bookcase, shelf, photo, books, version:updated_at").order("id").limit(1000));
     return byId(rows as Rows);
   },
-  saveShelf: async (id, s) => must(await sb.from("shelves").upsert({
-    id, room: s.room, bookcase: s.bookcase, shelf: s.shelf, photo: s.photo, books: s.books, updated_at: new Date().toISOString(),
-  })),
-  removeShelf: async id => must(await sb.from("shelves").delete().eq("id", id)),
+  saveShelf: ({ library, id, version }, s) => call("save_shelf", {
+    library: library ?? null, id: id ?? null, room: s.room, bookcase: s.bookcase, shelf: s.shelf, photo: s.photo, books: s.books, seen: version ?? null,
+  }),
+  removeShelf: ({ library, id, version }) => call("remove_shelf", { library: library ?? null, id, seen: version }),
+  restoreShelf: async (id, s) => must(await (s
+    ? sb.from("shelves").upsert({ id, room: s.room, bookcase: s.bookcase, shelf: s.shelf, photo: s.photo, books: s.books, updated_at: new Date().toISOString() })
+    : sb.from("shelves").delete().eq("id", id))),
+  loadChanges: (count, older_than) => call("my_changes", { count, older_than }),
 
-  async loadChanges(count, olderThan) {
-    const newest = sb.from("shelf_changes").select("id, at:changed_at, before, after").order("id", { ascending: false }).limit(count);
-    return must(await (olderThan ? newest.lt("id", olderThan) : newest)) as Change[];
-  },
-
-  async savePhoto(blob) {
-    const path = `${(await currentUser())!.id}/${crypto.randomUUID()}.jpg`;
+  async savePhoto(blob, folder) {
+    const path = `${folder ?? (await currentUser())!.id}/${crypto.randomUUID()}.jpg`;
     must(await photos().upload(path, blob, { contentType: "image/jpeg" }));
     return path;
   },
@@ -76,7 +75,9 @@ export const backend: Backend = {
 
   loadSharing: () => call<Sharing[]>("my_sharing"),
   loadShared: async () => (await call<(Omit<SharedLibrary, "shelves"> & { rows: Rows })[]>("shared_with_me")).map(({ rows, ...l }) => ({ ...l, shelves: byId(rows) })),
-  share: (library, emails) => call("share_library", { library, emails }),
+  share: (library, emails, role) => call("share_library", { library, emails, role }),
+  setRole: (library, person, role) => call("set_role", { library, person, role }),
+  endLibrary: library => call("end_library", { library }),
   stopSharing: (library, person) => call("stop_sharing", { library, person }),
   showPhotos: (library, shown) => call("show_photos", { library, shown }),
   openedLibrary: library => call("opened_library", { library }),

@@ -2,8 +2,8 @@ import { useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { plural, reason } from "../books.ts";
 import { addresses, invitation } from "../sharing.ts";
-import type { Person, Sharing } from "../types.ts";
-import { Button, Buttons, Field, Input, Panel } from "./ui.tsx";
+import type { Person, Role, Sharing } from "../types.ts";
+import { Button, Buttons, Field, Input, Panel, Select } from "./ui.tsx";
 
 interface Props {
   sharing: Sharing;
@@ -14,7 +14,7 @@ interface Props {
 /* Who may look at one library */
 export function Share({ sharing: { id, room, photos, people }, mine, onChanged }: Props) {
   const [chosen, setChosen] = useState(people.length > 0), [stopping, setStopping] = useState(false);
-  const [text, setText] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const [text, setText] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [role, setRole] = useState<Role>("viewer");
   // Makes one change at a time, and says so if it fails.
   const run = async (change: () => Promise<unknown>) => {
     setBusy(true);
@@ -31,7 +31,7 @@ export function Share({ sharing: { id, room, photos, people }, mine, onChanged }
   const add = async () => {
     const typed = addresses(text, mine);
     if ("wrong" in typed) setNote(typed.wrong);
-    else if (typed.emails.length && await run(() => api.share(id, typed.emails))) setText("");
+    else if (typed.emails.length && await run(() => api.share(id, typed.emails, role))) setText("");
   };
   const stop = async () => { if (await run(() => api.stopSharing(id))) { setStopping(false); setChosen(false); } };
   const invite = async () => {
@@ -65,10 +65,14 @@ export function Share({ sharing: { id, room, photos, people }, mine, onChanged }
       )}
       {chosen && !stopping && <>
         <form className="mt-5 grid grid-cols-[1fr_auto] items-end gap-2.5" onSubmit={e => { e.preventDefault(); void add(); }}>
-          <Field label="Add someone by email">
+          <Field label="Add someone by email" className="col-span-2">
             <Input type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="name@example.com" value={text}
               onChange={e => { setText(e.target.value); setNote(""); }} />
           </Field>
+          <Select aria-label="What they can do" value={role} onChange={e => setRole(e.target.value as Role)}>
+            <option value="viewer">Viewer, can look</option>
+            <option value="editor">Editor, can add and remove</option>
+          </Select>
           <Button type="submit" disabled={busy || !text.trim()} className="min-w-[80px]">Add</Button>
         </form>
       </>}
@@ -76,21 +80,21 @@ export function Share({ sharing: { id, room, photos, people }, mine, onChanged }
       {chosen && !stopping && people.length > 0 && <>
         <ul className="mt-3 rounded-[6px] border border-line bg-paper">
           {people.map(p => (
-            <Viewer key={p.email} person={p} busy={busy} onRemove={() => run(() => api.stopSharing(id, p.email))} />
+            <Guest key={p.email} person={p} busy={busy} onRole={r => run(() => api.setRole(id, p.email, r))} onRemove={() => run(() => api.stopSharing(id, p.email))} />
           ))}
         </ul>
         <Buttons><Button look="go" onClick={invite}>Send an invitation</Button></Buttons>
         <label className="mt-5 flex items-center gap-3.5">
-          <span className="flex-1"><b className="block">They can see shelf photos</b><span className="block text-[15px]/[1.35] text-mute">Photos can show more than books.</span></span>
+          <span className="flex-1"><b className="block">Viewers can see shelf photos</b><span className="block text-[15px]/[1.35] text-mute">Photos can show more than books. Editors always see them.</span></span>
           <input type="checkbox" className="size-6 accent-[#1e4334]" disabled={busy} checked={photos} onChange={e => run(() => api.showPhotos(id, e.target.checked))} />
         </label>
-        <p className="mt-5 text-[15px]/[1.45] text-mute">They can only look, and they see your name and email address. Rows you add later are shared too.</p>
+        <p className="mt-5 text-[15px]/[1.45] text-mute">Viewers can only look. {people.some(p => p.role === "editor") && "Editors can add, change and remove books and rows, and you can undo that for 30 days. "}Everyone here sees your name and email address. Rows added later are shared too.</p>
       </>}
     </section>
   );
 }
 
-function Viewer({ person: { email, opened, approved }, busy, onRemove }: { person: Person; busy: boolean; onRemove: () => void }) {
+function Guest({ person: { email, role, opened, approved }, busy, onRole, onRemove }: { person: Person; busy: boolean; onRole: (role: Role) => void; onRemove: () => void }) {
   const [sure, setSure] = useState(false);
   return (
     <li className="border-b border-line px-4 py-2 last:border-0">
@@ -99,9 +103,14 @@ function Viewer({ person: { email, opened, approved }, busy, onRemove }: { perso
           <span className="block truncate">{email}</span>
           <span className="block text-sm/[1.3] text-mute">{!approved ? "Waiting to be approved for Shelves" : opened ? "Has opened it" : "Hasn’t opened it yet"}</span>
         </span>
-        <button type="button" aria-label={`Remove ${email}`} className="min-h-11 flex-none text-[15px] font-semibold underline underline-offset-3" onClick={() => setSure(!sure)}>Remove</button>
+        <select aria-label={`What ${email} can do`} value={role} disabled={busy} className="bare min-h-11 flex-none text-[16px] font-semibold"
+          onChange={e => { const to = e.target.value; setSure(to === "remove"); if (to !== "remove") onRole(to as Role); }}>
+          <option value="viewer">Viewer</option>
+          <option value="editor">Editor</option>
+          <option value="remove">Remove access</option>
+        </select>
       </div>
-      {sure && <Sure text="They lose access at once." yes="Remove" busy={busy} onNo={() => setSure(false)} onYes={onRemove} />}
+      {sure && <Sure text={`They lose access at once.${role === "editor" ? " Books they added stay." : ""}`} yes="Remove" busy={busy} onNo={() => setSure(false)} onYes={onRemove} />}
     </li>
   );
 }

@@ -74,14 +74,19 @@ const library: Shelves = {
 // Two changes to look at and undo.
 const now = Date.now(), poems = library["study-2-3"];
 const changes: Change[] = [
-  { id: 2, at: new Date(now - 26 * 36e5).toISOString(), before: { ...poems, books: [...poems.books, book("Paradise Lost", "John Milton", "Poetry & drama")] }, after: poems },
+  { id: 2, at: new Date(now - 26 * 36e5).toISOString(), by: "Anna Novak", before: { ...poems, books: [...poems.books, book("Paradise Lost", "John Milton", "Poetry & drama")] }, after: poems },
   { id: 1, at: new Date(now - 75 * 36e5).toISOString(), after: null, before: { room: "Hallway", bookcase: 1, shelf: 1, photo: "", books: [
     book("The Old Ways", "Robert Macfarlane", "Travel"),
     book("In Patagonia", "Bruce Chatwin", "Travel"),
     book("The Living Mountain", "Nan Shepherd", "Gardening & nature"),
   ] } },
 ];
-function change(id: string, after: Shelf | null) {
+function change(id: string, after: Shelf | null, at?: string) {
+  if (at) { // someone else's library, so the history is theirs
+    const { shelves } = shared.find(l => l.id === at)!;
+    if (after) shelves[id] = after; else delete shelves[id];
+    return;
+  }
   const before = library[id] ?? null;
   if (after) library[id] = after; else delete library[id];
   if (JSON.stringify(before) !== JSON.stringify(after)) changes.unshift({ id: changes.length + 1, at: new Date().toISOString(), before, after });
@@ -92,9 +97,12 @@ const people: People = {
   waiting: [{ email: "carol@example.com", by: "Ben Carter", yours: false }],
   approved: [{ email: ME, manages: true }, { email: "anna.novak@example.com", manages: false }, { email: "ben.carter@example.com", manages: false }],
 };
-const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, people: [{ email: "ben.carter@example.com", opened: true, approved: true }] } };
+const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, people: [
+  { email: "anna.novak@example.com", role: "editor", opened: true, approved: true },
+  { email: "ben.carter@example.com", role: "viewer", opened: true, approved: true },
+] } };
 let shared: SharedLibrary[] = [
-  { id: "anna-1", owner: "Anna Novak", email: "anna.novak@example.com", photos: false, fresh: true, shelves: {
+  { id: "anna-1", owner: "Anna Novak", email: "anna.novak@example.com", photos: true, fresh: true, room: "Living room", role: "editor", folder: "", shelves: {
     "living_20room-1-1": { room: "Living room", bookcase: 1, shelf: 1, photo: "", books: [
       book("Austerlitz", "W. G. Sebald", "Fiction"),
       book("The Unbearable Lightness of Being", "Milan Kundera", "Fiction"),
@@ -108,7 +116,7 @@ let shared: SharedLibrary[] = [
       book("Cities for People", "Jan Gehl", "Urban planning"),
     ] },
   } },
-  { id: "ben-1", owner: "Ben Carter", email: "ben.carter@example.com", photos: true, fresh: false, shelves: {
+  { id: "ben-1", owner: "Ben Carter", email: "ben.carter@example.com", photos: true, fresh: false, room: "Kitchen", role: "viewer", folder: "", shelves: {
     "kitchen-1-1": { room: "Kitchen", bookcase: 1, shelf: 1, photo: "", books: [
       book("Salt, Fat, Acid, Heat", "Samin Nosrat", "Cooking"),
       book("An Everlasting Meal", "Tamar Adler", "Cooking"),
@@ -148,8 +156,12 @@ export const sample: Backend = {
   access: async () => ({ access: "approved", manages: true }),
 
   loadShelves: async () => structuredClone(library),
-  saveShelf: async (id, { room, bookcase, shelf, photo, books }) => change(id, { room, bookcase, shelf, photo, books }),
-  removeShelf: async id => change(id, null),
+  async saveShelf({ library: at, id = crypto.randomUUID() }, { room, bookcase, shelf, photo, books }) {
+    change(id, { room, bookcase, shelf, photo, books }, at);
+    return { id, version: "1" };
+  },
+  removeShelf: async ({ library: at, id }) => change(id!, null, at),
+  restoreShelf: async (id, shelf) => change(id, shelf),
   loadChanges: async (count, olderThan = Infinity) => changes.filter(c => c.id < olderThan).slice(0, count),
 
   async savePhoto(blob) {
@@ -159,18 +171,20 @@ export const sample: Backend = {
   },
   tidyPhotos: async () => {},
   photoUrl: async path => pictures.get(path) ?? "",
-  sharedPhotoUrl: async () => "",
+  sharedPhotoUrl: async path => pictures.has(path) ? URL.createObjectURL(await (await fetch(pictures.get(path)!)).blob()) : "",
 
   loadSharing: async () => sharing(),
   loadShared: async () => structuredClone(shared.filter(l => isApproved(l.email))),
-  async share(id, emails) {
+  async share(id, emails, role) {
     const { people: list } = viewers[id];
     for (const email of emails) {
       if (list.some(p => p.email === email)) continue;
-      list.push({ email, opened: false, approved: false });
+      list.push({ email, role, opened: false, approved: false });
       if (!isApproved(email) && !people.waiting.some(p => p.email === email)) people.waiting.push({ email, by: "", yours: true });
     }
   },
+  setRole: async (id, email, role) => { for (const p of viewers[id].people) if (p.email === email) p.role = role; },
+  endLibrary: async id => { delete viewers[id]; },
   async stopSharing(id, email) {
     const s = viewers[id];
     s.people = email ? s.people.filter(p => p.email !== email) : [];
