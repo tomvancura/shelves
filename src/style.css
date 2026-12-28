@@ -3,13 +3,12 @@
 
 @theme {
   --color-*: initial;
-  --color-stone: light-dark(#d3d0c8, #211d19);
-  --color-joint: light-dark(#b9b5ab, #15120f);
+  --color-stone: light-dark(#dbd8d0, #211d19);
   --color-hi: light-dark(#e4e2dc, #2c2721);
   --color-paper: light-dark(#f4f2ec, #342c24);
   --color-ink: light-dark(#261a12, #eee6d8);
   --color-mute: light-dark(#5c5045, #b9ab98);
-  --color-line: light-dark(#a69c8d, #5b4c3d);
+  --color-line: light-dark(#c3bbad, #51453a);
   --color-warn: light-dark(#7a1f25, #e79a94);
   --color-oak: #5f3b1f;
   --color-oak-dark: #43280f;
@@ -26,7 +25,8 @@
 
 :root {
   color-scheme: light dark;
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .35' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .03 0 0 0 0 0 0 0 0 -1.6 1.05'/%3E%3C/filter%3E%3Crect width='400' height='200' filter='url(%23f)'/%3E%3C/svg%3E");
+  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .2 0 0 0 .5 -.16'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)' opacity='.38'/%3E%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .35' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .03 0 0 0 0 0 0 0 0 -1.6 1.05'/%3E%3C/filter%3E%3Crect width='400' height='200' filter='url(%23f)'/%3E%3C/svg%3E");
 }
 
 @layer base {
@@ -34,8 +34,8 @@
   body {
     overflow-x: clip;
     color: var(--color-ink);
-    /* courses of stone */
-    background: linear-gradient(var(--color-joint) 2px, var(--color-hi) 2px 3px, #0000 3px) 0 0 / 100% 72px var(--color-stone);
+    /* dressed stone: a fine texture, with nothing running behind the lettering */
+    background: var(--texture), var(--color-stone);
   }
   h1, h2, h3 { font: 700 26px/1.15 var(--font-serif); text-wrap: balance; }
   h3 { font-size: 18px; }
@@ -52,13 +52,18 @@
 }
 
 @layer components {
+  /* Tabs: plain lettering, the open one ruled in brass */
+  .tab { min-height: 44px; padding: 8px 2px; border-bottom: 2px solid #0000; font-weight: 600; color: var(--color-mute); }
+  .tab[aria-pressed=true] { color: var(--color-ink); border-color: #b98f3d; }
+  select { appearance: none; padding-right: 34px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23948674' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+
   /* Wood */
   .beam {
-    background: var(--grain), linear-gradient(#70482a, #4c2e16);
+    background: var(--grain), linear-gradient(#62401f, #4c2e16);
     margin-top: calc(-1 * env(safe-area-inset-top, 0px));
-    padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
-    border-bottom: 6px solid var(--color-deep);
-    box-shadow: inset 0 -3px #8a5c37, 0 4px 10px #0005;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    border-bottom: 2px solid #b98f3d;
+    box-shadow: 0 1px 0 var(--color-deep), 0 3px 12px #0004;
   }
   .case {
     background: var(--grain), linear-gradient(90deg, var(--color-oak-dark), var(--color-oak) 14px calc(100% - 14px), var(--color-oak-dark));
@@ -66,16 +71,16 @@
     box-shadow: 0 10px 22px #0006;
   }
   .cornice {
-    background: var(--grain), linear-gradient(#8a5c37 0 6px, #5f3b1f 6px 16px, #7a4e2c 16px 20px, #3a220e);
+    background: var(--grain), linear-gradient(#8a5c37 0 2px, #6b4425 2px 32px, #7a4e2c 32px 34px, #3a220e);
     border: 1px solid var(--color-deep);
     box-shadow: 0 5px 8px #0007;
   }
   .recess {
-    background: linear-gradient(#0009, #0000 34px), var(--color-deep);
+    background: linear-gradient(#000a, #0000 46px), linear-gradient(#24150a, #35200f);
     box-shadow: inset 8px 0 10px -6px #000, inset -8px 0 10px -6px #000;
   }
   .board {
-    background: var(--grain), linear-gradient(#96663f, #5a361a);
+    background: var(--grain), linear-gradient(#9a6a42 0 2px, #7a4e2c 2px, #5a361a);
     border-block: 1px solid var(--color-deep);
     box-shadow: 0 5px 7px #0008;
   }
@@ -89,9 +94,9 @@
 
   /* Brass */
   .plate {
-    background: linear-gradient(#e6c77f, #b98f3d);
-    border: 1px solid #7d5c1f;
-    box-shadow: 0 2px 4px #0006;
+    background: linear-gradient(#e2c582, #c9a255);
+    border: 1px solid #8a6826;
+    box-shadow: inset 0 0 0 2px #e9d198, inset 0 0 0 3px #8a682655, 0 2px 5px #0005;
   }
   .knob {
     background: radial-gradient(circle at 35% 30%, #f7e2a8, #b98f3d);
@@ -103,14 +108,14 @@
     position: relative;
     overflow: hidden;
     border-radius: 2px 2px 0 0;
-    background-image: linear-gradient(90deg, #fff3, #fff1 18%, #0000 45%, #0007);
+    background-image: linear-gradient(90deg, #0005, #fff2 14%, #fff1 38%, #0000 62%, #0006);
     box-shadow: inset 0 0 0 1px #0004;
     transition: transform .25s;
     animation: shelve .45s both cubic-bezier(.2, .8, .3, 1.1);
 
-    &::before, &::after { content: ""; position: absolute; left: 0; right: 0; height: 7px; border-block: 1px solid #d3ad5acc; }
-    &::before { top: 7px; }
-    &::after { bottom: 7px; }
+    &::before, &::after { content: ""; position: absolute; left: 0; right: 0; height: 4px; border-block: 1px solid #d3ad5a99; }
+    &::before { top: 6px; }
+    &::after { bottom: 6px; }
     &:focus-visible { outline-offset: -3px; }
     &[aria-expanded=true] { transform: translateY(-14px); box-shadow: 0 0 0 2px var(--color-gold); z-index: 1; }
   }

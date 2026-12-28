@@ -136,9 +136,9 @@ export function App() {
   }
   return (
     <>
-      <header className="beam band pb-5">
+      <header className="beam band pb-3">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
-          <h1 className="text-[32px] text-[#f2d795] [text-shadow:0_2px_1px_#0008]">Shelves</h1>
+          <h1 className="text-[28px] text-[#ecd08c] [text-shadow:0_1px_1px_#0008]">Shelves</h1>
           {session.at === "open" && (
             <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold`}>
               Photograph a row

@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { arrange, countBooks, hash, leather, listed, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
 import type { Shelves } from "../types.ts";
-import { Field, Input, Segments, Select, TopRow } from "./ui.tsx";
+import { Input, Segments, Select, TopRow } from "./ui.tsx";
 
 export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement }
 
@@ -20,15 +20,15 @@ export function Home({ shelves, state, onState, onOpen, onPick }: Props) {
     <section>
       <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text}
         onChange={e => onState({ ...state, text: e.target.value })} />
-      <TopRow className="mt-3.5 mb-[18px]">
-        <h2>{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
+      <TopRow className="mt-2 mb-5 flex-row-reverse border-b border-line">
+        <h2 className="font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
         <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
           onPick={mode => onState({ ...state, mode, text: mode === "libraries" ? "" : text })} />
       </TopRow>
       {catalogue
         ? <Catalogue found={found} any={Object.values(shelves).some(s => s.books.length)} by={by} onBy={by => onState({ ...state, by })} onPick={onPick} />
         : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-[26px]">
+          <div className={`grid gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${rooms.length > 1 ? "grid-cols-2" : ""}`}>
             {rooms.map(room => {
               const rows = rowsIn(shelves, room);
               return (
@@ -48,9 +48,9 @@ export function Home({ shelves, state, onState, onOpen, onPick }: Props) {
 }
 
 const Plate = ({ name, children }: { name: string; children: ReactNode }) => (
-  <span className="plate relative -mt-5 inline-block max-w-[92%] rounded-xs px-[18px] py-[7px] text-sepia">
-    <b className="block font-serif text-[19px]/[1.15] text-balance">{name}</b>
-    <span className="text-sm/[inherit]">{children}</span>
+  <span className="plate relative -mt-3 inline-block max-w-full rounded-[3px] px-3.5 py-2 text-sepia">
+    <b className="block font-serif text-[17px]/[1.15] sm:text-[19px]/[1.15] text-balance">{name}</b>
+    <span className="block text-[13px]/[1.25] text-balance">{children}</span>
   </span>
 );
 
@@ -62,10 +62,10 @@ function Bay({ rows }: { rows: Row[] }) {
     <svg viewBox="0 0 340 346" aria-hidden="true" className="h-auto w-full">
       <defs>
         <clipPath id={id}><path d={ARCH} /></clipPath>
-        <linearGradient id={id + "s"} x2="1" y2="1"><stop stopColor="#efece4" /><stop offset="1" stopColor="#9c9588" /></linearGradient>
+        <linearGradient id={id + "s"} x2="1" y2="1"><stop stopColor="light-dark(#f1eee7,#7d766a)" /><stop offset="1" stopColor="light-dark(#a39c8f,#3f3a33)" /></linearGradient>
       </defs>
-      <path d="M2 340V146C2 78 74 44 170 8C266 44 338 78 338 146V340Z" fill={`url(#${id}s)`} stroke="#6f685c" />
-      <path d="M12 336V148C12 85 78 53 170 19C262 53 328 85 328 148V336" fill="none" stroke="#7d7568" strokeWidth="3" />
+      <path d="M2 340V146C2 78 74 44 170 8C266 44 338 78 338 146V340Z" fill={`url(#${id}s)`} stroke="light-dark(#8d8577,#2b2722)" />
+      <path d="M12 336V148C12 85 78 53 170 19C262 53 328 85 328 148V336" fill="none" stroke="light-dark(#a19a8c,#2f2b25)" strokeWidth="2" />
       <g clipPath={`url(#${id})`}>
         <rect width="340" height="346" fill="#2a190c" />
         {[118, 186, 254, 322].map((y, r) => (
@@ -87,7 +87,7 @@ function Bay({ rows }: { rows: Row[] }) {
         ))}
         <path d={ARCH} fill="none" stroke="#000" strokeOpacity=".5" strokeWidth="16" />
       </g>
-      <rect y="330" width="340" height="16" fill="#bdb6a8" stroke="#6f685c" />
+      <rect y="330" width="340" height="16" fill="light-dark(#cbc5b9,#5b554b)" stroke="light-dark(#8d8577,#2b2722)" />
     </svg>
   );
 }
@@ -106,31 +106,33 @@ function fit(books: Row["books"], x: number, end: number) {
 function Catalogue({ found, any, by, onBy, onPick }: { found: Entry[]; any: boolean; by: Arrangement; onBy: (by: Arrangement) => void; onPick: (entry: Entry) => void }) {
   return (
     <div>
-      <Field label="Arrange by">
-        <Select value={by} className="mt-0!" onChange={e => onBy(e.target.value as Arrangement)}>
+      <label className="flex items-center justify-between gap-3 text-[15px] text-mute sm:justify-start">Arrange by
+        <Select value={by} className="w-auto! text-ink" onChange={e => onBy(e.target.value as Arrangement)}>
           <option value="title">Title</option>
           <option value="author">Author</option>
           <option value="category">Category</option>
           <option value="year">Year first published</option>
           <option value="room">Library</option>
         </Select>
-      </Field>
-      {arrange(found, by).map(([heading, entries]) => (
-        <div key={heading} className="mt-5">
-          <h3 className="border-b-2 border-ink pb-1.5">{heading}</h3>
-          {entries.map(e => (
-            <button key={`${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
-              className="grid w-full grid-cols-[10px_1fr] gap-3 border-b border-line bg-paper px-3 py-2.5 text-left">
-              <span className="rounded-[1px]" style={{ background: leather(e.book) }} />
-              <span className="text-[15px]/[1.2] text-mute *:block">
-                <b className="font-serif text-[17px]/[1.15] text-balance text-ink">{e.book.title}</b>
-                <span>{listed(e.book.author || "Unknown author", e.book.year)}</span>
-                <span>{where(e.row)}, book {e.index + 1}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      ))}
+      </label>
+      <div className={found.length ? "mt-4 overflow-hidden rounded-[6px] border border-line bg-paper shadow-[0_1px_2px_#0002,0_6px_18px_#0002]" : ""}>
+        {arrange(found, by).map(([heading, entries]) => (
+          <div key={heading} className="border-b border-line last:border-0">
+            <h3 className="border-b border-line bg-hi px-4 py-1.5 text-[15px] text-mute">{heading}</h3>
+            {entries.map(e => (
+              <button key={`${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
+                className="grid w-full grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
+                <span className="rounded-[2px] shadow-[inset_0_0_0_1px_#ffffff30]" style={{ background: leather(e.book) }} />
+                <span className="text-[15px]/[1.4] text-mute *:block">
+                  <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>
+                  <span>{listed(e.book.author || "Unknown author", e.book.year)}</span>
+                  <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
       {!found.length && <p>{any ? "No book matches that search. Try part of the title or the author’s surname." : "The catalogue fills up as you save rows."}</p>}
     </div>
   );

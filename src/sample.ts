@@ -16,6 +16,12 @@ const library: Shelves = {
     book("A Pattern Language", "Christopher Alexander", "Architecture"),
     book("Ways of Seeing", "John Berger", "Art"),
   ] },
+  "living_20room-1-1": { room: "Living room", bookcase: 1, shelf: 1, photo: "", books: [
+    book("Jane Eyre", "Charlotte Brontë", "Fiction"),
+    book("The Master and Margarita", "Mikhail Bulgakov", "Fiction"),
+    book("Orlando", "Virginia Woolf", "Fiction"),
+    book("On Food and Cooking", "Harold McGee", "Cooking"),
+  ] },
 };
 
 // What "reading" any photo returns: easy books, then a misspelling, a missing author and a bare name.

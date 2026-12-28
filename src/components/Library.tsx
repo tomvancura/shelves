@@ -47,31 +47,34 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
   };
   return (
     <section>
-      <Button look="link" onClick={onHome}>All libraries</Button>
-      <TopRow>
-        <div><h2>{rows[0].room}</h2><p>{plural(countBooks(rows), "book")}</p></div>
+      <button type="button" onClick={onHome} className="-mt-2 min-h-11 text-[15px] font-semibold text-mute">‹&ensp;All libraries</button>
+      <h2>{rows[0].room}</h2>
+      <TopRow className="mt-1 mb-4 flex-row-reverse border-b border-line">
+        <p className="text-[15px] text-mute">{plural(countBooks(rows), "book")}</p>
         <Segments value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
       </TopRow>
-      <div className="flex gap-2 overflow-x-auto p-[3px]">
-        {cases.map(c => (
-          <Button key={c} aria-pressed={c === bookcase} onClick={() => onState({ ...state, bookcase: c, pick: null })}
-            className="flex-none aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
-        ))}
-      </div>
-      <div className="case mt-3.5 px-3.5 pb-4">
-        <div className="cornice -mx-[22px] h-[30px]" />
+      {cases.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto p-[3px]">
+          {cases.map(c => (
+            <Button key={c} aria-pressed={c === bookcase} onClick={() => onState({ ...state, bookcase: c, pick: null })}
+              className="flex-none aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
+          ))}
+        </div>
+      )}
+      <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
+        <div className="cornice -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]">Bookshelf {bookcase}</div>
         <div ref={list}>
           {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
             const chosen = pick?.row === row.id ? pick.index : -1;
             return (
               <div key={row.id}>
-                <div className="recess overflow-x-auto overscroll-x-contain px-3 pt-6">
+                <div className="recess overflow-x-auto overscroll-x-contain px-2.5 pt-4">
                   {photos
                     ? <PhotoRow row={row} chosen={chosen} onChoose={i => choose(row.id, i)} say={say} />
                     : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row.id, i)} />}
                 </div>
-                <div className="board -mx-1 flex items-center justify-between gap-2.5 px-3 py-[5px] text-[#fbf0da]">
-                  <span className="font-serif leading-[1.15] text-balance">Row {row.shelf}, {plural(row.books.length, "book")}</span>
+                <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
+                  <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
                   <RemoveRow onRemove={() => onRemove(row)} />
                 </div>
                 {row.books[chosen] && (
@@ -88,17 +91,19 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
   );
 }
 
-// Asks for a second tap within four seconds.
+// Opens from the dots, then asks for a second tap. It closes again after four seconds.
 function RemoveRow({ onRemove }: { onRemove: () => void }) {
-  const [sure, setSure] = useState(false);
+  const [step, setStep] = useState<"closed" | "open" | "sure">("closed");
   useEffect(() => {
-    if (!sure) return;
-    const timer = setTimeout(() => setSure(false), 4000);
+    if (step === "closed") return;
+    const timer = setTimeout(() => setStep("closed"), 4000);
     return () => clearTimeout(timer);
-  }, [sure]);
+  }, [step]);
   return (
-    <button type="button" className="min-h-11 p-1 text-[15px]/[1.2] font-semibold underline" onClick={() => sure ? onRemove() : setSure(true)}>
-      {sure ? "Tap again to remove" : "Remove row"}
+    <button type="button" aria-label={step === "closed" ? "Row options" : undefined}
+      className={`-my-2 min-h-11 min-w-11 ${step === "closed" ? "text-xl/none tracking-widest opacity-80" : "px-1 text-sm font-semibold underline"}`}
+      onClick={() => step === "sure" ? onRemove() : setStep(step === "open" ? "sure" : "open")}>
+      {{ closed: "⋯", open: "Remove row", sure: "Tap again to remove" }[step]}
     </button>
   );
 }
@@ -106,6 +111,14 @@ function RemoveRow({ onRemove }: { onRemove: () => void }) {
 interface RowProps { row: Row; chosen: number; onChoose: (index: number) => void }
 const spoken = (b: Book) => listed(b.title, b.author);
 const between = (low: number, v: number, high: number) => Math.min(high, Math.max(low, v));
+
+// A title too long for one line is set on two, broken at the space nearest its middle.
+function lettering(title: string) {
+  if (title.length < 16 || !title.includes(" ")) return [title];
+  const gaps = [...title.matchAll(/ /g)].map(m => m.index), mid = title.length / 2;
+  const at = gaps.reduce((a, b) => Math.abs(b - mid) < Math.abs(a - mid) ? b : a);
+  return [title.slice(0, at), title.slice(at + 1)];
+}
 
 /* The row as leather spines, with books that lie flat in stacks */
 function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }) {
@@ -116,23 +129,23 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
     else groups.push({ flat: isFlat(b), items: [[b, i]] });
   });
   const spine = ([b, i]: [Book, number], flat: boolean) => {
-    const h = hash(b.title);
+    const h = hash(b.title), lines = flat ? [b.title] : lettering(b.title), long = Math.max(...lines.map(l => l.length)) > 18;
     const size = flat ? { height: 22 + h % 8 } : {
-      width: Math.round(hasPlace(b) ? between(25, (b.x1! - b.x0!) * 1000, 62) : 27 + h % 18),
-      height: Math.round(hasHeight(b) ? between(108, (b.y1! - b.y0!) * 165, 158) : 118 + h % 38),
+      width: Math.max(lines.length > 1 ? 34 : 0, Math.round(hasPlace(b) ? between(25, (b.x1! - b.x0!) * 1000, 62) : 27 + h % 18)),
+      height: Math.round(hasHeight(b) ? between(126, (b.y1! - b.y0!) * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
     };
     return (
       <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
         className={`spine flex-none text-[#f3dfae] ${flat ? "flat w-full" : ""}`}
         style={{ ...size, backgroundColor: leather(b), animationDelay: `${Math.min(1400, delay + i * 35)}ms` }}>
-        <span className={`absolute flex items-center font-serif text-[13px]/none font-bold ${flat ? "inset-x-3.5 inset-y-0" : "top-4 right-0 bottom-4 left-0 [writing-mode:vertical-rl]"}`}>
-          <span className={`truncate ${flat ? "max-w-full" : "max-h-full"}`}>{b.title}</span>
+        <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? "text-[13px]/[1.25]" : long ? "text-[10.5px]/[1.25]" : "text-[11.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
+          {lines.map((l, k) => <span key={k} className={`truncate ${flat ? "max-w-full" : "shrink-0"}`} style={flat ? undefined : { maxHeight: size.height - 28 }}>{l}</span>)}
         </span>
       </button>
     );
   };
   return (
-    <div className="flex h-[178px] min-w-min items-end gap-px">
+    <div className="flex h-[186px] min-w-min items-end gap-px">
       {groups.map(g => g.flat
         ? <div key={g.items[0][1]} className="flex w-[150px] flex-none flex-col justify-end gap-px">{g.items.map(b => spine(b, true))}</div>
         : spine(g.items[0], false))}
@@ -170,17 +183,18 @@ function Card({ row, index, onClose, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return (
-    <div ref={box} className="mt-2.5 mb-1.5 bg-paper p-4 shadow-[0_3px_8px_#0007]">
+    <div ref={box} className="relative my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
       {editing
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
         : (
           <div className="text-mute">
             {book.cover && <Cover key={book.cover} id={book.cover} className="float-right mb-2.5 ml-3.5 h-auto w-[84px]" />}
-            <h3 className="text-ink">{book.title}</h3>
+            <button type="button" aria-label="Close" onClick={onClose} className="absolute top-1 right-1 grid size-11 place-items-center text-2xl/none text-mute">×</button>
+            <h3 className="mb-1 pr-10 text-ink">{book.title}</h3>
             <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
             <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
             {book.ol && <p><a href={recordUrl(book.ol)} target="_blank" rel="noopener" className="underline">Open Library record</a></p>}
-            <Buttons className="clear-both mt-3 text-ink"><Button onClick={() => setEditing(true)}>Edit</Button><Button onClick={onClose}>Close</Button></Buttons>
+            <button type="button" className="-mb-2 min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>
           </div>
         )}
     </div>
@@ -195,11 +209,11 @@ function EditBook({ book, onSave, onRemove }: { book: Book; onSave: (book: Book)
     else title.current?.focus();
   };
   return (
-    <>
+    <div className="grid gap-3">
       <Field label="Title"><Input ref={title} value={text.title} onChange={e => setText({ ...text, title: e.target.value })} /></Field>
       <Field label="Author"><Input value={text.author} onChange={e => setText({ ...text, author: e.target.value })} /></Field>
       <Field label="Category"><CategorySelect value={text.category} onChange={e => setText({ ...text, category: e.target.value })} /></Field>
       <Buttons><Button onClick={onRemove}>Remove book</Button><Button look="go" onClick={save}>Save changes</Button></Buttons>
-    </>
+    </div>
   );
 }
