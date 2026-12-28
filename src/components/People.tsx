@@ -33,7 +33,7 @@ export function People({ people: { waiting, approved }, onChanged }: { people: L
     <div className="mx-auto max-w-[620px]">
       <p className="text-[15px]/[1.4] text-mute">{plural(approved.length, "person", "people")} can keep libraries and read up to 100 photos a day each, on your Claude credit. Only you see this page.</p>
       <form className="mt-4 grid grid-cols-[1fr_auto] items-end gap-2.5" onSubmit={e => { e.preventDefault(); void add(); }}>
-        <Field label="Add someone by their Google address">
+        <Field label="Add someone by email">
           <Input type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="name@example.com" value={text}
             onChange={e => { setText(e.target.value); setNote(""); }} />
         </Field>

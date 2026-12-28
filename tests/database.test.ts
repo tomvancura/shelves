@@ -14,7 +14,7 @@ const SUPABASE = `
   create schema auth; create schema storage;
   grant usage on schema public, auth, storage to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
-  create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{"provider":"google"}');
+  create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{"provider":"google"}', email_confirmed_at timestamptz default now(), email_change_sent_at timestamptz);
   create table auth.identities (user_id uuid references auth.users on delete cascade, provider text default 'google', identity_data jsonb);
   create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
@@ -26,9 +26,9 @@ const SUPABASE = `
 `;
 interface Rows { [column: string]: unknown }
 // Runs SQL the way the app does for one person: their token, and no more rights than the app has.
-async function as(who: string, sql: string, params: unknown[] = [], provider = "google") {
+async function as(who: string, sql: string, params: unknown[] = [], method = "oauth") {
   return db.transaction(async tx => {
-    await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: who, email: `${who.at(-1)}@Example.com`, app_metadata: { provider } })]);
+    await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: who, email: `${who.at(-1)}@Example.com`, app_metadata: { provider: method === "oauth" ? "google" : "email" }, amr: [{ method }] })]);
     await tx.exec("set local role authenticated");
     return (await tx.query<Rows>(sql, params)).rows;
   });
@@ -82,7 +82,7 @@ test("people see only their own libraries, rows and changes", async () => {
     assert.ok((await as(BEN, `select 1 from public.${table}`)).length, table);
     assert.equal((await as(ANNA, `select 1 from public.${table} where ${owner} <> '${ANNA}'`)).length, 0, table);
     assert.equal((await as(STRANGER, `select 1 from public.${table}`)).length, 0, `${table}, not approved`);
-    assert.equal((await as(ANNA, `select 1 from public.${table}`, [], "email")).length, 0, `${table}, not signed in with Google`);
+    assert.equal((await as(ANNA, `select 1 from public.${table}`, [], "password")).length, 0, `${table}, signed in with a password`);
     await assert.rejects(db.transaction(async tx => { await tx.exec("set local role anon"); await tx.query(`select 1 from public.${table}`); }), /permission denied/);
   }
 });
@@ -470,6 +470,38 @@ test("a link ends with sharing, with its owner's approval and with the library",
   assert.ok(await visit(second));
   await as(ANNA, "delete from public.shelves where id = 'den-1-1'");
   assert.equal(await visit(second), null);
+});
+
+/* Emailed codes */
+test("a code sent to an approved address opens Shelves, and a password or a changed address doesn't", async () => {
+  const EVE = "00000000-0000-0000-0000-00000000000e", access = async (method: string) => (await as(EVE, "select public.my_access() as answer", [], method))[0].answer;
+  const [no, waiting, approved] = ["no", "waiting", "approved"].map(access => ({ access, manages: false }));
+  await db.exec(`
+    insert into auth.users values ('${EVE}', 'e@example.com', '{"provider":"email"}', null);
+    insert into auth.identities values ('${EVE}', 'email', '{"email":"e@example.com","full_name":"Reader a"}');
+    insert into private.approved_users (email) values ('e@example.com');`);
+  assert.deepEqual(await access("otp"), no, "not confirmed yet");
+  await db.exec(`update auth.users set email_confirmed_at = now() where id = '${EVE}'`);
+  assert.deepEqual([await access("otp"), await access("password"), await access("anonymous")], [approved, no, no]);
+  // A name they gave themselves isn't shown, and their address never is on a public link.
+  await as(EVE, "insert into public.shelves (id, room, bookcase, shelf) values ('loft-1-1', 'Loft', 1, 1)", [], "otp");
+  const [{ answer }] = await as(EVE, "select public.my_sharing() as answer", [], "otp"), [{ id, name }] = answer as { id: string; name: string }[];
+  assert.equal(name, "");
+  await as(EVE, "select public.publish_library($1, null), public.share_library($1, array['a@example.com'])", [id], "otp");
+  const [{ link }] = await all(`select link from private.library_links where library_id = '${id}'`);
+  assert.equal((await visit(link as string))!.owner, "Someone");
+  assert.equal((await shared(ANNA)).find(l => l.id === id)!.owner, "e@example.com");
+  // Someone who was invited waits, as with Google.
+  await db.exec("delete from private.approved_users where email = 'e@example.com'");
+  assert.deepEqual(await access("otp"), no);
+  await call(ANNA, "share_library", [await libraryOf(ANNA, "Study"), ["e@example.com"]]);
+  assert.deepEqual([await access("otp"), await access("password")], [waiting, no]);
+  // An account that has asked for another address no longer counts, whatever was confirmed.
+  await db.exec(`insert into private.approved_users (email) values ('e@example.com'); update auth.users set email_change_sent_at = now() where id = '${EVE}'`);
+  assert.deepEqual(await access("otp"), no);
+  // Unless Google confirms the address it has now.
+  await db.exec(`insert into auth.identities values ('${EVE}', 'google', '{"email":"E@example.com","name":"Eve"}')`);
+  assert.deepEqual([await access("otp"), await access("oauth")], [approved, approved]);
 });
 
 test("deleting an account removes its rows, libraries and history", async () => {

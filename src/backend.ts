@@ -38,6 +38,8 @@ export const backend: Backend = {
     provider: "google",
     options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } },
   })),
+  sendCode: async email => must(await sb.auth.signInWithOtp({ email })),
+  useCode: async (email, token) => must(await sb.auth.verifyOtp({ email, token, type: "email" })),
   signOut: () => sb.auth.signOut({ scope: "local" }),
   access: () => call<Access>("my_access"),
 

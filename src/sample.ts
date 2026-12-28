@@ -164,12 +164,19 @@ const SPINES: Reading[] = [
 // Reading is quick here. Add ?wait=25 to the address to wait as long as a real photo takes, in seconds.
 const WAIT = (Number(new URLSearchParams(location.search).get("wait")) || .8) * 1000;
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+// Add ?signin to the address to see the sign-in screen. Nothing is emailed: any code works, except all zeros.
+const SIGNED_OUT = new URLSearchParams(location.search).has("signin");
 const pictures = new Map<string, string>();
 
 export const sample: Backend = {
   configured: true,
-  currentUser: async () => ({ id: "sample", email: ME }),
-  signIn: async () => {},
+  currentUser: async () => SIGNED_OUT ? null : { id: "sample", email: ME },
+  signIn: async () => { throw new Error("a preview can’t reach Google"); },
+  sendCode: () => pause(600),
+  async useCode(_, code) {
+    await pause(600);
+    if (/^0+$/.test(code)) throw Object.assign(new Error("wrong code"), { code: "otp_expired" });
+  },
   signOut: async () => {},
   access: async () => ({ access: "approved", manages: true }),
 

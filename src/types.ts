@@ -58,7 +58,9 @@ export interface RowRef { library?: string; id?: string; version?: string }
 export interface Backend {
   configured: boolean;
   currentUser(): Promise<User | null>;
-  signIn(): Promise<unknown>;
+  signIn(): Promise<unknown>; // with Google, which leaves the page
+  sendCode(email: string): Promise<unknown>;
+  useCode(email: string, code: string): Promise<unknown>; // signs in, or fails if the code is wrong or old
   signOut(): Promise<unknown>;
   access(): Promise<Access>;
   loadShelves(): Promise<Shelves>;
