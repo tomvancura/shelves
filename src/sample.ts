@@ -34,6 +34,8 @@ const SPINES: Reading[] = [
   { ...book("Le Corbusier", "", "Architecture"), unsure: true },
 ];
 
+// Reading is quick here. Add ?wait=25 to the address to wait as long as a real photo takes, in seconds.
+const WAIT = (Number(new URLSearchParams(location.search).get("wait")) || .8) * 1000;
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 const pictures = new Map<string, string>();
 
@@ -60,7 +62,7 @@ export const sample: Backend = {
   photoUrl: async path => pictures.get(path) ?? "",
 
   async readRow(_, width, height) {
-    await pause(800);
+    await pause(WAIT);
     const w = width / SPINES.length;
     return SPINES.map((b, i) => ({ unsure: false, ...b, x0: i * w, x1: (i + 1) * w, y0: 0, y1: height }));
   },
