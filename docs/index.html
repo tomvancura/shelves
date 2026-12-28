@@ -19,7 +19,7 @@
 <section id="gate" hidden><div class="panel"><h2 id="g-title"></h2><p id="g-text"></p><button id="g-go" class="go"></button></div></section>
 <section id="home" hidden><div class="find"><input id="q" type="search" placeholder="Search every library" aria-label="Search every library"></div>
 <div class="top" style="margin-top:14px"><h2 id="count">Your libraries</h2><div class="seg"><button id="m-lib" aria-pressed="true">Libraries</button><button id="m-cat" aria-pressed="false">Catalogue</button></div></div>
-<div id="bays"></div><div id="cat" hidden><label for="sort">Arrange by</label><select id="sort"><option value="title">Title</option><option value="author">Author</option><option value="category">Category</option><option value="room">Library</option></select><div id="list"></div></div></section>
+<div id="bays"></div><div id="cat" hidden><label for="sort">Arrange by</label><select id="sort"><option value="title">Title</option><option value="author">Author</option><option value="category">Category</option><option value="year">Year first published</option><option value="room">Library</option></select><div id="list"></div></div></section>
 <section id="lib" hidden><button id="up" class="link">All libraries</button><div class="top"><div><h2 id="lname"></h2><p id="lsum"></p></div><div class="seg"><button id="v-draw" aria-pressed="true">Drawn</button><button id="v-pic" aria-pressed="false">Photos</button></div></div><div class="tabs" id="tabs"></div><div class="case"><div class="cornice"></div><div id="rows"></div></div></section>
 <section id="crop" hidden><div class="panel"><h2>Frame one row</h2><p>Drag the brass dots to the row’s top left and bottom right corners.</p>
 <div id="cropbox"><img id="src" alt="Your photo" draggable="false"><div id="sel"><i id="a"></i><i id="b"></i></div></div>
@@ -27,7 +27,7 @@
 <div class="row"><button class="cancel">Cancel</button><button id="read" class="go">Read this row</button></div></div></section>
 <section id="review" hidden><div class="panel"><div id="mini"></div><div class="top" style="margin:12px 0 0"><h2 id="step"></h2><button id="turn" class="fit">Turn picture</button></div>
 <div id="stage"><div id="hold"><canvas id="cv"></canvas><div id="cuts"></div></div></div>
-<div id="normal"><div id="fields"><p id="warn" class="warn" hidden>Hard to read, please check this one.</p><label>Title<input id="ft"></label><div class="row"><label>Author<input id="fa"></label><label>Category<input id="fc"></label></div></div>
+<div id="normal"><div id="fields"><p id="warn" class="warn" hidden>Hard to read, please check this one.</p><label>Title<input id="ft"></label><div class="row"><label>Author<input id="fa"></label><label>Category<select id="fc"></select></label></div></div>
 <div class="row"><button id="back">Back</button><button id="yes" class="go" style="flex-grow:2">Accept</button></div>
 <div class="row"><button id="split">Split into separate books</button><button id="miss">Add a missed book</button><button id="no">Not a book</button></div><button class="cancel link">Discard this scan</button></div>
 <div id="splitter" hidden><p style="margin-top:10px">Drag each line to the gap between two books. If the books aren’t lying flat, turn the picture first.</p><div class="row"><button id="more">Add a line</button><button id="less">Remove a line</button></div><div class="row"><button id="unsplit">Cancel</button><button id="dosplit" class="go">Split here</button></div></div></div></section>

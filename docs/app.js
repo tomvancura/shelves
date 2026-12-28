@@ -1,3 +1,5 @@
+import {lookUp,coverUrl,recordUrl,plain} from "./lookup.js";
+
 // Previews of pull requests, and local copies, use sample books and never touch a real library.
 const PREVIEW=location.pathname.includes("/preview/")||["localhost","127.0.0.1"].includes(location.hostname);
 const api=await import(PREVIEW?"./sample.js":"./backend.js");
@@ -5,6 +7,9 @@ const api=await import(PREVIEW?"./sample.js":"./backend.js");
 const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t;
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 let shelves={},loaded=false,draft=null,n=0,work,box,drag,cuts=null,mode="lib",pics=false,room=null,kase=null,pick=null;
+// The same list is in supabase/functions/read-spines/index.ts. Older books keep any other category they have.
+const CATEGORIES=["Architecture","Art","Biography & memoir","Business","Children’s","Comics","Cooking","Crime & mystery","Design","Essays","Fantasy","Fiction","Film & music","Gardening & nature","Health","History","Language & reference","Magazine","Philosophy","Photography","Poetry & drama","Politics & society","Psychology","Religion","Science","Science fiction","Technology","Travel","Urban planning","Other"];
+function categories(e,v){e.replaceChildren(...[...new Set(["",v,...CATEGORIES])].map(c=>{const o=el("option",c||"None");o.value=c;return o}));e.value=v}
 const HUES=["#5b1a20","#1e4334","#1f2f4c","#7b4a22","#3b2417","#4a4a2a","#6d2f1a","#2f3f45"];
 const hash=s=>{let h=7;for(const c of s||"")h=(h*31+c.charCodeAt(0))>>>0;return h};
 const hue=b=>HUES[hash((b.title||"")+(b.author||""))%HUES.length];
@@ -37,10 +42,10 @@ function render(){
   $("bays").replaceChildren(...rk.map(r=>{const rows=inRoom(r),b=el("button",null,"bay"),p=el("span",null,"plate");b.innerHTML=bay(rows);p.append(el("b",rows[0].room,"cas"),el("span",plural(new Set(rows.map(s=>s.bookcase)).size,"bookshelf").replace("shelfs","shelves")+", "+plural(rows.reduce((t,s)=>t+s.books.length,0),"book")));b.append(p);b.onclick=()=>open(r);return b}));
   if(!rk.length&&loaded){const d=el("div",null,"bay"),p=el("span",null,"plate");d.innerHTML=bay([]);p.append(el("b","Empty shelves","cas"),el("span","Photograph a row to fill them"));d.append(p);$("bays").append(d)}
   return}
- const label=b=>k==="title"?((b.title.replace(/^(the|an?)\s+/i,"")[0]||"#").toUpperCase()):(b[k]||(k==="author"?"Unknown author":"Uncategorized"));
+ const label=b=>k==="year"?String(b.year||"Year unknown"):k==="title"?((b.title.replace(/^(the|an?)\s+/i,"")[0]||"#").toUpperCase()):(b[k]||(k==="author"?"Unknown author":"Uncategorized"));
  const g={};for(const b of found)(g[label(b)]??=[]).push(b);
  $("list").replaceChildren(...Object.keys(g).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(h=>{const d=el("div",null,"group");d.append(el("h3",h));
-  g[h].sort((a,b)=>a.title.localeCompare(b.title)).forEach(b=>{const x=el("button",null,"hit"),i=el("i"),t=el("span");i.style.background=hue(b);t.append(el("b",b.title,"cas"),el("span",b.author||"Unknown author"),el("span",`${where(b.s)}, book ${b.i+1}`));x.append(i,t);x.onclick=()=>open(norm(b.room),b.s.bookcase,{id:b.id,i:b.i});d.append(x)});return d}));
+  g[h].sort((a,b)=>a.title.localeCompare(b.title)).forEach(b=>{const x=el("button",null,"hit"),i=el("i"),t=el("span");i.style.background=hue(b);t.append(el("b",b.title,"cas"),el("span",[b.author||"Unknown author",b.year].filter(Boolean).join(", ")),el("span",`${where(b.s)}, book ${b.i+1}`));x.append(i,t);x.onclick=()=>open(norm(b.room),b.s.bookcase,{id:b.id,i:b.i});d.append(x)});return d}));
  if(!found.length)$("list").append(el("p",books.length?"No book matches that search. Try part of the title or the author’s surname.":"The catalogue fills up as you save rows."));
 }
 $("m-lib").onclick=()=>{mode="lib";$("q").value="";render()};$("m-cat").onclick=()=>{mode="cat";render()};
@@ -79,11 +84,12 @@ function choose(s,i){
 }
 function card(s,i){
  const b=s.books[i],d=el("div",null,"card"),r=el("div",null,"row"),ed=el("button","Edit"),x=el("button","Close");
- d.append(el("h3",b.title),el("p",[b.author||"Unknown author",b.category].filter(Boolean).join(", ")),el("p",`Bookshelf ${s.bookcase}, row ${s.shelf}, book ${i+1} from the left`),r);r.append(ed,x);x.onclick=()=>choose(s,i);
+ if(b.cover)d.append(cover(b.cover));
+ d.append(el("h3",b.title),el("p",[b.author||"Unknown author",b.year,b.category].filter(Boolean).join(", ")),el("p",`Bookshelf ${s.bookcase}, row ${s.shelf}, book ${i+1} from the left`));if(b.ol)d.append(record(b.ol));d.append(r);r.append(ed,x);x.onclick=()=>choose(s,i);
  ed.onclick=()=>{const f={},save=el("button","Save changes","go"),del=el("button","Remove book"),r2=el("div",null,"row");d.replaceChildren();
-  for(const [k,p] of [["title","Title"],["author","Author"],["category","Category"]]){const l=el("label",p),t=el("input");t.id="e-"+k;t.value=b[k]||"";f[k]=t;l.append(t);d.append(l)}
+  for(const [k,p] of [["title","Title"],["author","Author"],["category","Category"]]){const l=el("label",p),t=el(k==="category"?"select":"input");t.id="e-"+k;if(k==="category")categories(t,b[k]||"");else t.value=b[k]||"";f[k]=t;l.append(t);d.append(l)}
   const put=async list=>{try{const next={...shelves[s.id],books:list};await api.saveShelf(s.id,next);shelves[s.id]=next;drawLib()}catch(e){say("Couldn’t save ("+(e.message||e.code)+"). Try again.")}};
-  save.onclick=()=>{if(!f.title.value.trim()){f.title.focus();return}put(s.books.map((o,j)=>j===i?{...o,title:f.title.value.trim(),author:f.author.value.trim(),category:f.category.value.trim()}:o))};
+  save.onclick=()=>{if(!f.title.value.trim()){f.title.focus();return}put(s.books.map((o,j)=>{if(j!==i)return o;const e={...o,title:f.title.value.trim(),author:f.author.value.trim(),category:f.category.value};if(asked(e)!==asked(o)){delete e.year;delete e.cover;delete e.ol}return e}))};
   del.onclick=()=>{pick=null;put(s.books.filter((_,j)=>j!==i))};r2.append(del,save);d.append(r2)};
  return d;
 }
@@ -126,12 +132,44 @@ $("read").onclick=async()=>{
   const blob=await jpg(c);
   const out=await api.readRow(blob,c.width,c.height);
   if(!Array.isArray(out)||!out.length)say("No spines found. Adjust the frame and try again.");
-  else{draft={s,blob,c,src:work,off:{x:box.l*work.width,y:box.t*work.height,w,h},books:out.map(o=>clean(o,w/h,c.width,c.height))};n=0;view("review");show()}
+  else{draft={s,blob,c,src:work,off:{x:box.l*work.width,y:box.t*work.height,w,h},books:out.map(o=>clean(o,w/h,c.width,c.height))};n=0;view("review");show();search()}
  }catch(e){say("Couldn’t read the photo ("+(e.message||e.code)+"). Try again.")}
  $("read").disabled=false;$("read").textContent="Read this row";
 };
 
 /* Review */
+/* Open Library: look books up while they are being reviewed */
+const asked=b=>plain(b.title)+"|"+plain(b.author);
+function cover(id){const i=el("img",null,"cover");i.alt="";i.onerror=()=>i.remove();i.src=coverUrl(id);return i}
+function record(key){const p=el("p"),a=el("a","Open Library record");a.href=recordUrl(key);a.target="_blank";a.rel="noopener";p.append(a);return p}
+// b.look is { asked, wait | failed | kept | match, options }. A result counts only while the title and author are still the ones asked about.
+function search(){
+ const me=draft,due=me.books.filter(b=>b.title&&b.look?.asked!==asked(b));if(!due.length)return;
+ const sent=new Map(due.map(b=>{b.look={asked:asked(b),wait:true};return[{title:b.title,author:b.author},b]}));
+ lookUp([...sent.keys()],(q,r)=>{const b=sent.get(q);if(b.look?.asked===asked(q)&&b.look.wait){b.look={asked:asked(q),...r};if(draft===me)looked()}},()=>draft===me);
+ looked();
+}
+function looked(){if(!$("review").hidden&&!cuts)matches();if(!$("done").hidden)tally()}
+function matches(){
+ const b=draft.books[n],l=b?.look;let m=$("match");if(!m){m=el("div");m.id="match";m.setAttribute("aria-live","polite");$("yes").parentNode.after(m)}
+ m.replaceChildren();if(!l)return;
+ const line=(o,tag,cls)=>{const e=el(tag,null,cls),t=el("span");t.append(el("b",o.title,"cas"),el("span",[o.author||"Unknown author",o.year].filter(Boolean).join(", ")));if(o.cover)e.append(cover(o.cover));else e.append(el("i",null,"cover"));e.append(t);return e};
+ const link=(text,act)=>{const e=el("button",text,"link");e.onclick=act;return e};
+ if(l.wait)m.append(el("p","Looking this up in Open Library…"));
+ else if(l.failed)m.append(el("p","Open Library couldn’t be reached."),link("Try again",()=>{b.look=null;search()}));
+ else if(l.match)m.append(el("p","Found in Open Library"),line(l.match,"div","found"),link("This isn’t the book",()=>{if(l.was)Object.assign(b,l.was,{category:$("fc").value});const options=l.options.filter(x=>x!==l.match);b.look={asked:asked(b),options,kept:!options.length};$("ft").value=b.title;$("fa").value=b.author;matches()}));
+ else if(l.kept)m.append(el("p","Keeping your title and author, without a cover or year."));
+ else if(l.options?.length){m.append(el("p","Is it one of these?"));
+  for(const o of l.options){const e=line(o,"button","found");e.onclick=()=>{keep();const was={title:b.title,author:b.author};b.title=$("ft").value=o.title;b.author=$("fa").value=o.author;b.look={asked:asked(b),match:o,options:l.options,was};matches()};m.append(e)}
+  m.append(link("None of these",()=>{l.kept=true;matches()}))}
+ else m.append(el("p","Not in Open Library. Check the spelling, or keep it as it is."));
+}
+function tally(){
+ const wait=draft.books.filter(b=>b.look?.wait).length,open=draft.books.filter(b=>{const l=b.look;return l&&!l.match&&!l.kept&&l.options?.length}).length;
+ let p=$("tally");if(!p){p=el("p");p.id="tally";$("sum").after(p)}
+ p.textContent=[wait&&`Still looking up ${plural(wait,"book")}. Saving now keeps them without a cover or year.`,open&&`${plural(open,"book")} ${open===1?"has":"have"} possible matches to choose from. Review again to see them.`].filter(Boolean).join(" ");
+}
+
 const TURN={across:0,up:1,over:2,down:3};
 function region(b,pad,cv){
  const o=draft.off,has=b.x1>b.x0;let x=0,y=0,w=o.w,h=o.h;if(has){x=b.x0*o.w;y=b.y0*o.h;w=(b.x1-b.x0)*o.w;h=(b.y1-b.y0)*o.h}
@@ -146,15 +184,16 @@ function mini(){
  draft.books.forEach((b,i)=>{if(!(b.x1>b.x0))return;const t=el("i",null,(b.ok?"ok":"")+(i===n?" now":""));t.title=b.title;Object.assign(t.style,{left:b.x0*100+"%",top:b.y0*100+"%",width:(b.x1-b.x0)*100+"%",height:(b.y1-b.y0)*100+"%"});t.onclick=()=>{if(cuts)return;keep();n=i;show()};m.append(t)});
 }
 function show(){
- if(n>=draft.books.length){const left=draft.books.findIndex(b=>!b.ok);if(left>=0)n=left;else{$("sum").textContent=`${plural(draft.books.length,"book")} ready for ${where(draft.s)}`;$("save").disabled=!draft.books.length;view("done");return}}
+ if(n>=draft.books.length){const left=draft.books.findIndex(b=>!b.ok);if(left>=0)n=left;else{$("sum").textContent=`${plural(draft.books.length,"book")} ready for ${where(draft.s)}`;$("save").disabled=!draft.books.length;view("done");tally();return}}
  const b=draft.books[n];$("review").classList.toggle("cut",!!cuts);$("normal").hidden=!!cuts;$("splitter").hidden=!cuts;$("cuts").replaceChildren();
  region(b,!cuts,$("cv"));mini();$("turn").disabled=!(b.x1>b.x0);
  $("step").textContent=cuts?`Split into ${cuts.length+1}`:`Book ${n+1} of ${draft.books.length}`;
  if(cuts){drawCuts();return}
- $("ft").value=b.title||"";$("fa").value=b.author||"";$("fc").value=b.category||"";
+ $("ft").value=b.title||"";$("fa").value=b.author||"";categories($("fc"),b.category||"");matches();
  $("fields").className=b.unsure?"unsure":"";$("warn").hidden=!b.unsure;$("back").disabled=!n;$("split").disabled=!(b.x1>b.x0);
 }
-const keep=()=>Object.assign(draft.books[n],{title:$("ft").value.trim(),author:$("fa").value.trim(),category:$("fc").value.trim()});
+const keep=()=>Object.assign(draft.books[n],{title:$("ft").value.trim(),author:$("fa").value.trim(),category:$("fc").value});
+$("ft").onchange=$("fa").onchange=()=>{if(draft&&!cuts){keep();search();matches()}};
 $("yes").onclick=()=>{keep();const b=draft.books[n];if(!b.title){$("ft").focus();return}b.unsure=false;b.ok=true;n++;show()};
 $("no").onclick=()=>{draft.books.splice(n,1);show()};
 $("back").onclick=()=>{keep();n--;show()};
@@ -182,12 +221,12 @@ $("dosplit").onclick=async()=>{
   if(Array.isArray(out)&&out.length===parts.length)parts=parts.map((p,i)=>{const r=clean(out[i],p.ar);return{...p,title:r.title,author:r.author,category:r.category,unsure:r.unsure,dir:r.dir}});else say("Split done, but the titles couldn’t be read. Type them in below.")
  }catch(x){say("Split done, but the titles couldn’t be read. Type them in below.")}
  $("dosplit").disabled=false;$("dosplit").textContent="Split here";if(draft!==me)return;
- cuts=null;me.books.splice(n,1,...parts);show();
+ cuts=null;me.books.splice(n,1,...parts);show();search();
 };
 for(const b of document.querySelectorAll(".cancel"))b.onclick=()=>{draft=null;cuts=null;say("");if(room){view("lib");drawLib()}else{view("home");render()}};
 $("save").onclick=async()=>{
  if(!loaded){say("Your library hasn’t loaded, so nothing can be saved yet.");return}
- const s=draft.s,list=draft.books.filter(b=>b.title).map(({unsure,ok,ar,...b})=>ar?{...b,ar:+ar.toFixed(2)}:b);
+ const s=draft.s,list=draft.books.filter(b=>b.title).map(({unsure,ok,ar,look,...b})=>{const m=look?.asked===asked(b)&&look.match;if(ar)b.ar=+ar.toFixed(2);if(m){b.ol=m.ol;if(m.year)b.year=m.year;if(m.cover)b.cover=m.cover}return b});
  $("save").disabled=true;say("Saving…");let photo="",note="";
  try{photo=await api.savePhoto(draft.blob)}catch(e){note=" The photo couldn’t be stored."}
  try{const doc={...s,photo:photo||shelves[key(s)]?.photo||"",books:list};const old=shelves[key(s)]?.photo;await api.saveShelf(key(s),doc);if(old&&photo)api.removePhoto(old);shelves[key(s)]=doc;draft=null;say(`Row ${s.shelf} saved.`+note);open(norm(s.room),s.bookcase)}

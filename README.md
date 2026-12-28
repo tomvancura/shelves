@@ -38,11 +38,17 @@ Everything here can be done in a browser.
 
 Open the address on your phone, sign in, then use **Add to Home Screen**.
 
+## Book lookup
+
+While you review a scan, `docs/lookup.js` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
+
+Year, cover and link are stored with each book in the existing `books` column, so the database needs no change. Check the matching rules with `node --test`.
+
 ## Previews
 
 Each open pull request from a branch of this repository gets its own copy of the app at `https://tomvancura.github.io/shelves/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes.
 
-A preview needs no sign-in. It uses the sample books in `docs/sample.js` instead of Supabase and Claude, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `docs/backend.js`, add a stand-in to `docs/sample.js`.
+A preview needs no sign-in. It uses the sample books in `docs/sample.js` instead of Supabase and Claude, still looks books up in the real Open Library, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `docs/backend.js`, add a stand-in to `docs/sample.js`.
 
 To run it on a computer: `python3 -m http.server -d docs`, then open `http://localhost:8000`.
 
