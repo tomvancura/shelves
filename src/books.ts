@@ -16,7 +16,7 @@ export const listed = (...parts: (string | number | null | undefined)[]) => part
 export const reason = (e: unknown) => { const { message, code } = (e ?? {}) as { message?: string; code?: string }; return message || code; };
 
 /* Each book's colour and size come from its title, so it always looks the same */
-const LEATHERS = ["#5b1a20", "#1e4334", "#1f2f4c", "#7b4a22", "#3b2417", "#4a4a2a", "#6d2f1a", "#2f3f45"];
+export const LEATHERS = ["#5b1a20", "#1e4334", "#1f2f4c", "#7b4a22", "#3b2417", "#4a4a2a", "#6d2f1a", "#2f3f45"];
 export function hash(s: string) {
   let h = 7;
   for (const c of s || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
