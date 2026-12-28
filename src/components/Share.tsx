@@ -114,7 +114,7 @@ const Ask = ({ title, children, no, yes, busy, onNo, onYes }: AskProps & { title
     <Buttons><Button onClick={onNo}>{no}</Button><Button look="go" disabled={busy} onClick={onYes}>{yes}</Button></Buttons>
   </Panel>
 );
-const Sure = ({ text, yes, busy, onNo, onYes }: Omit<AskProps, "no"> & { text: string }) => (
+export const Sure = ({ text, yes, busy, onNo, onYes }: Omit<AskProps, "no"> & { text: string }) => (
   <div className="pb-1.5">
     <p className="text-[15px]/[1.4] text-mute">{text}</p>
     <Buttons className="mt-2"><Button onClick={onNo}>Keep</Button><Button look="go" disabled={busy} onClick={onYes}>{yes}</Button></Buttons>

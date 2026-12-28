@@ -1,4 +1,4 @@
--- Sharing a library with people who can look at it. Who may use the app at all is still decided only by private.approved_users.
+-- Sharing a library with people who can look at it, and approving people inside the app.
 -- Safe to paste into the Supabase SQL editor and run once. It runs as one transaction: if anything fails, nothing changes.
 -- It deletes nothing, shares nothing, and leaves the rule on rows as it is: only their owner reads or writes them directly.
 -- Everyone else goes through the functions below, which check what they may do every time.
@@ -25,8 +25,11 @@ language sql stable security definer set search_path = '' as $$
   from auth.identities i where i.user_id = account and i.provider = 'google' limit 1;
 $$;
 
-/* Who is approved */
+/* Approving people */
 create unique index approved_users_plain on private.approved_users (private.plain_email(email));
+alter table private.approved_users add column manages boolean not null default false; -- may add and remove people. Set only in Supabase.
+update private.approved_users set manages = true where (select count(*) from private.approved_users) = 1;
+
 create function private.is_approved_account(account uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.approved_users a where private.plain_email(a.email) = private.address_of(account));
@@ -35,6 +38,11 @@ $$;
 create or replace function public.is_approved() returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce(auth.jwt() -> 'app_metadata' ->> 'provider' = 'google', false) and private.is_approved_account(auth.uid());
+$$;
+create function private.manages() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_approved() and exists (
+    select 1 from private.approved_users a where a.manages and private.plain_email(a.email) = private.address_of(auth.uid()));
 $$;
 
 /* Sharing */
@@ -58,15 +66,20 @@ begin
     raise exception 'This library isn’t yours to share.' using errcode = '42501';
   end if;
 end $$;
+create function private.must_manage() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.manages() then raise exception 'Only the person who runs Shelves can do this.' using errcode = '42501'; end if;
+end $$;
 
 -- What the caller may do: "approved", "waiting" if someone has invited them, or "no".
-create function public.my_access() returns text
+create function public.my_access() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select case
+  select jsonb_build_object('access', case
     when public.is_approved() then 'approved'
     when coalesce(auth.jwt() -> 'app_metadata' ->> 'provider' = 'google', false)
       and exists (select 1 from private.library_viewers v where private.plain_email(v.email) = private.address_of(auth.uid())) then 'waiting'
-    else 'no' end;
+    else 'no' end, 'manages', private.manages());
 $$;
 
 -- The caller's own libraries, and who may look at each.
@@ -156,12 +169,42 @@ create policy "People see photos of libraries shared with them" on storage.objec
   for select to authenticated
   using (bucket_id = 'shelves' and (storage.foldername(name))[1] <> (select auth.uid())::text and private.may_see_photo(name));
 
+/* The People page: private.approved_users, for whoever manages it, and who has been invited but isn't on it */
+create function public.people() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.must_manage();
+  return jsonb_build_object(
+    'waiting', (select coalesce(jsonb_agg(jsonb_build_object('email', w.email, 'by', w.by, 'yours', w.yours) order by w.email), '[]') from (
+      select min(v.email) as email, string_agg(distinct private.name_of(l.owner_id), ', ') as by, bool_and(l.owner_id = auth.uid()) as yours
+      from private.library_viewers v join public.libraries l on l.id = v.library_id
+      where private.is_approved_account(l.owner_id)
+        and not exists (select 1 from private.approved_users a where private.plain_email(a.email) = private.plain_email(v.email))
+      group by private.plain_email(v.email)) w),
+    'approved', (select jsonb_agg(jsonb_build_object('email', a.email, 'manages', a.manages) order by a.manages desc, a.email) from private.approved_users a));
+end $$;
+
+-- Adds someone to the approved list, or takes them off it. Nobody's books are deleted.
+create function public.approve_person(person text, approved boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.must_manage();
+  if approved then
+    if person !~ '^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$' then raise exception 'That isn’t a full email address.'; end if;
+    insert into private.approved_users (email) values (lower(btrim(person))) on conflict do nothing;
+  elsif exists (select 1 from private.approved_users a where a.manages and private.plain_email(a.email) = private.plain_email(person)) then
+    raise exception 'The person who runs Shelves can’t be removed.';
+  else
+    delete from private.approved_users a where private.plain_email(a.email) = private.plain_email(person);
+  end if;
+end $$;
+
 /* Who may call what: only people who are signed in, and only the functions the app uses. Each of them checks the caller itself. */
 revoke all on all functions in schema private from public, anon, authenticated;
 revoke all on function public.my_access(), public.my_sharing(), public.share_library(uuid, text[]), public.stop_sharing(uuid, text), public.show_photos(uuid, boolean),
-  public.shared_with_me(), public.opened_library(uuid), public.leave_library(uuid) from public, anon, authenticated;
+  public.shared_with_me(), public.opened_library(uuid), public.leave_library(uuid), public.people(), public.approve_person(text, boolean) from public, anon, authenticated;
 grant execute on function public.my_access(), public.my_sharing(), public.share_library(uuid, text[]), public.stop_sharing(uuid, text), public.show_photos(uuid, boolean),
-  public.shared_with_me(), public.opened_library(uuid), public.leave_library(uuid) to authenticated;
+  public.shared_with_me(), public.opened_library(uuid), public.leave_library(uuid), public.people(), public.approve_person(text, boolean) to authenticated;
 grant execute on function private.may_see_photo(text) to authenticated; -- for the photo rule. The app can't reach this schema.
 
 /* Check that everyone who could sign in still can. If not, everything above is undone. */
