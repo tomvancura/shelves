@@ -73,3 +73,4 @@ footer{margin-top:36px;color:var(--mute);font-size:14px}footer button{margin-lef
 .found{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;width:100%;text-align:left;font-weight:400;margin-top:8px;padding:8px;color:var(--ink);background:var(--hi);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:3px}.found span{overflow-wrap:anywhere}.found span span{display:block;color:var(--mute);font-size:15px}
 .cover{display:block;width:44px;height:64px;object-fit:cover;background:var(--oak);box-shadow:0 1px 3px #0006;grid-column:1}.found>span{grid-column:2;grid-row:1}
 .card>.cover{float:right;width:84px;height:auto;margin:0 0 10px 14px}.card a{color:inherit}.card .row{clear:both}
+button.found[aria-pressed=true]{background:var(--green);color:#f8eed8;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}button.found[aria-pressed=true] span span{color:#dcd0b4}.neither{display:block}

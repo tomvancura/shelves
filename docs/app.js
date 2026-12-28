@@ -142,14 +142,14 @@ $("read").onclick=async()=>{
 const asked=b=>plain(b.title)+"|"+plain(b.author);
 function cover(id){const i=el("img",null,"cover");i.alt="";i.onerror=()=>i.remove();i.src=coverUrl(id);return i}
 function record(key){const p=el("p"),a=el("a","Open Library record");a.href=recordUrl(key);a.target="_blank";a.rel="noopener";p.append(a);return p}
-// b.look is { asked, wait | failed | kept | match, options }. A result counts only while the title and author are still the ones asked about.
+// b.look is { asked, wait | failed | kept | match, options, was }. A result counts only while the title and author are still the ones asked about.
 function search(){
  const me=draft,due=me.books.filter(b=>b.title&&b.look?.asked!==asked(b));if(!due.length)return;
  const sent=new Map(due.map(b=>{b.look={asked:asked(b),wait:true};return[{title:b.title,author:b.author},b]}));
- lookUp([...sent.keys()],(q,r)=>{const b=sent.get(q);if(b.look?.asked===asked(q)&&b.look.wait){b.look={asked:asked(q),...r};if(draft===me)looked()}},()=>draft===me);
+ lookUp([...sent.keys()],(q,r)=>{const b=sent.get(q);if(b.look?.asked===asked(q)&&b.look.wait){b.look={asked:asked(q),...r};if(r.match&&!b.unsure&&!b.ok)b.ok=b.auto=true;if(draft===me)looked()}},()=>draft===me);
  looked();
 }
-function looked(){if(!$("review").hidden&&!cuts)matches();if(!$("done").hidden)tally()}
+function looked(){if(!$("review").hidden&&!cuts){matches();mini()}if(!$("done").hidden)tally()}
 function matches(){
  const b=draft.books[n],l=b?.look;let m=$("match");if(!m){m=el("div");m.id="match";m.setAttribute("aria-live","polite");$("yes").parentNode.after(m)}
  m.replaceChildren();if(!l)return;
@@ -157,17 +157,17 @@ function matches(){
  const link=(text,act)=>{const e=el("button",text,"link");e.onclick=act;return e};
  if(l.wait)m.append(el("p","Looking this up in Open Library…"));
  else if(l.failed)m.append(el("p","Open Library couldn’t be reached."),link("Try again",()=>{b.look=null;search()}));
- else if(l.match)m.append(el("p","Found in Open Library"),line(l.match,"div","found"),link("This isn’t the book",()=>{if(l.was)Object.assign(b,l.was,{category:$("fc").value});const options=l.options.filter(x=>x!==l.match);b.look={asked:asked(b),options,kept:!options.length};$("ft").value=b.title;$("fa").value=b.author;matches()}));
- else if(l.kept)m.append(el("p","Keeping your title and author, without a cover or year."));
- else if(l.options?.length){m.append(el("p","Is it one of these?"));
-  for(const o of l.options){const e=line(o,"button","found");e.onclick=()=>{keep();const was={title:b.title,author:b.author};b.title=$("ft").value=o.title;b.author=$("fa").value=o.author;b.look={asked:asked(b),match:o,options:l.options,was};matches()};m.append(e)}
-  m.append(link("None of these",()=>{l.kept=true;matches()}))}
+ else if(l.options?.length){
+  m.append(el("p",b.ok&&b.auto?"Accepted for you: the title and author match Open Library.":l.match?"Found in Open Library":l.kept?"Keeping your title and author, without a cover or year.":"Is it one of these?"));
+  const take=(o,text)=>{keep();if(o)l.was??={title:b.title,author:b.author};if(text)Object.assign(b,text);l.match=o;l.kept=!o;l.asked=asked(b);b.ok=b.auto=false;$("ft").value=b.title;$("fa").value=b.author;matches();mini()};
+  for(const o of l.options){const e=line(o,"button","found");e.setAttribute("aria-pressed",l.match===o);e.onclick=()=>{if(l.match!==o)take(o,{title:o.title,author:o.author})};m.append(e)}
+  const none=el("button","None of these","found neither");none.setAttribute("aria-pressed",!!l.kept);none.onclick=()=>{if(!l.kept)take(null,l.was)};m.append(none)}
  else m.append(el("p","Not in Open Library. Check the spelling, or keep it as it is."));
 }
 function tally(){
- const wait=draft.books.filter(b=>b.look?.wait).length,open=draft.books.filter(b=>{const l=b.look;return l&&!l.match&&!l.kept&&l.options?.length}).length;
+ const auto=draft.books.filter(b=>b.ok&&b.auto).length,wait=draft.books.filter(b=>b.look?.wait).length,open=draft.books.filter(b=>{const l=b.look;return l&&!l.match&&!l.kept&&l.options?.length}).length;
  let p=$("tally");if(!p){p=el("p");p.id="tally";$("sum").after(p)}
- p.textContent=[wait&&`Still looking up ${plural(wait,"book")}. Saving now keeps them without a cover or year.`,open&&`${plural(open,"book")} ${open===1?"has":"have"} possible matches to choose from. Review again to see them.`].filter(Boolean).join(" ");
+ p.textContent=[auto&&`${plural(auto,"book")} matched Open Library and ${auto===1?"was":"were"} accepted for you.`,wait&&`Still looking up ${plural(wait,"book")}. Saving now keeps them without a cover or year.`,open&&`${plural(open,"book")} ${open===1?"has":"have"} possible matches to choose from. Review again to see them.`].filter(Boolean).join(" ");
 }
 
 const TURN={across:0,up:1,over:2,down:3};
@@ -184,7 +184,7 @@ function mini(){
  draft.books.forEach((b,i)=>{if(!(b.x1>b.x0))return;const t=el("i",null,(b.ok?"ok":"")+(i===n?" now":""));t.title=b.title;Object.assign(t.style,{left:b.x0*100+"%",top:b.y0*100+"%",width:(b.x1-b.x0)*100+"%",height:(b.y1-b.y0)*100+"%"});t.onclick=()=>{if(cuts)return;keep();n=i;show()};m.append(t)});
 }
 function show(){
- if(n>=draft.books.length){const left=draft.books.findIndex(b=>!b.ok);if(left>=0)n=left;else{$("sum").textContent=`${plural(draft.books.length,"book")} ready for ${where(draft.s)}`;$("save").disabled=!draft.books.length;view("done");tally();return}}
+ if(n>=draft.books.length){const left=draft.books.findIndex(b=>!b.ok);if(left>=0)n=left;else{$("sum").textContent=`${plural(draft.books.length,"book")} ready for ${where(draft.s)}`;$("save").disabled=!draft.books.length;draft.all=false;view("done");tally();return}}
  const b=draft.books[n];$("review").classList.toggle("cut",!!cuts);$("normal").hidden=!!cuts;$("splitter").hidden=!cuts;$("cuts").replaceChildren();
  region(b,!cuts,$("cv"));mini();$("turn").disabled=!(b.x1>b.x0);
  $("step").textContent=cuts?`Split into ${cuts.length+1}`:`Book ${n+1} of ${draft.books.length}`;
@@ -193,13 +193,15 @@ function show(){
  $("fields").className=b.unsure?"unsure":"";$("warn").hidden=!b.unsure;$("back").disabled=!n;$("split").disabled=!(b.x1>b.x0);
 }
 const keep=()=>Object.assign(draft.books[n],{title:$("ft").value.trim(),author:$("fa").value.trim(),category:$("fc").value});
-$("ft").onchange=$("fa").onchange=()=>{if(draft&&!cuts){keep();search();matches()}};
-$("yes").onclick=()=>{keep();const b=draft.books[n];if(!b.title){$("ft").focus();return}b.unsure=false;b.ok=true;n++;show()};
-$("no").onclick=()=>{draft.books.splice(n,1);show()};
+$("ft").onchange=$("fa").onchange=()=>{if(draft&&!cuts){const b=draft.books[n],was=asked(b);keep();if(asked(b)!==was)b.ok=b.auto=false;search();matches();mini()}};
+// Goes to the next book still to be accepted, or simply the next one after "Review again".
+function next(){const i=draft.all?n+1:draft.books.findIndex((b,j)=>j>n&&!b.ok);n=i<0?draft.books.length:i;show()}
+$("yes").onclick=()=>{keep();const b=draft.books[n];if(!b.title){$("ft").focus();return}b.unsure=b.auto=false;b.ok=true;next()};
+$("no").onclick=()=>{draft.books.splice(n--,1);next()};
 $("back").onclick=()=>{keep();n--;show()};
 $("miss").onclick=()=>{keep();draft.books.splice(n,0,{title:"",dir:"across"});show();$("ft").focus()};
 $("turn").onclick=()=>{if(!cuts)keep();const b=draft.books[n];b.dir=["across","up","over","down"][(TURN[b.dir]+1)%4];show()};
-$("again").onclick=()=>{n=0;view("review");show()};
+$("again").onclick=()=>{n=0;draft.all=true;view("review");show()};
 
 /* Split: in the turned picture books lie flat, so every cut is a level line */
 function drawCuts(){$("cuts").replaceChildren(...cuts.map((v,i)=>{const u=el("u");u.style.top=v*100+"%";u.tabIndex=0;u.setAttribute("role","slider");u.setAttribute("aria-label","Dividing line "+(i+1));u.setAttribute("aria-valuenow",Math.round(v*100));u.onkeydown=e=>{const d={ArrowUp:-.01,ArrowDown:.01}[e.key];if(d){e.preventDefault();cuts[i]=Math.min(.97,Math.max(.03,cuts[i]+d));u.style.top=cuts[i]*100+"%"}};return u}));$("step").textContent=`Split into ${cuts.length+1}`;$("less").disabled=cuts.length<2;$("more").disabled=cuts.length>6}
