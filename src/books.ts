@@ -1,6 +1,6 @@
 // Naming, sorting and colouring books and rows.
 import { plain } from "./lookup.ts";
-import type { Book, Direction, Reading, Shelf, Shelves, Spot } from "./types.ts";
+import type { Book, Direction, Reading, SharedLibrary, Shelf, Shelves, Spot } from "./types.ts";
 
 // The same list is in supabase/functions/read-spines/index.ts. Older books keep any other category they have.
 export const CATEGORIES = [
@@ -51,23 +51,25 @@ export function nextFreeRow(shelves: Shelves, room: string, bookcase: number) {
 }
 
 /* Catalogue */
-export type Arrangement = "title" | "author" | "category" | "year" | "room";
-export interface Entry { book: Book; row: Row; index: number }
-export function search(shelves: Shelves, text: string): Entry[] {
+export type Arrangement = "title" | "author" | "category" | "year" | "room" | "owner";
+export interface Entry { book: Book; row: Row; index: number; library?: SharedLibrary } // with a library if it is someone else's
+export function search(shelves: Shelves, text: string, library?: SharedLibrary): Entry[] {
   const q = norm(text);
   return Object.entries(shelves)
-    .flatMap(([id, s]) => s.books.map((book, index) => ({ book, row: { ...s, id }, index })))
+    .flatMap(([id, s]) => s.books.map((book, index) => ({ book, row: { ...s, id }, index, library })))
     .filter(({ book: b }) => `${b.title} ${b.author ?? ""} ${b.category ?? ""}`.toLowerCase().includes(q));
 }
-function heading({ book: b, row }: Entry, by: Arrangement) {
+function heading({ book: b, row, library }: Entry, by: Arrangement) {
   switch (by) {
     case "title": return (b.title.replace(/^(the|an?)\s+/i, "")[0] || "#").toUpperCase();
     case "author": return b.author || "Unknown author";
     case "category": return b.category || "Uncategorized";
     case "year": return String(b.year || "Year unknown");
-    case "room": return row.room;
+    case "room": return library ? `${row.room}, ${library.owner}` : row.room;
+    case "owner": return library ? library.owner : YOURS;
   }
 }
+const YOURS = "Yours"; // comes before the other owners
 export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] {
   const groups = new Map<string, Entry[]>();
   for (const e of entries) {
@@ -75,7 +77,8 @@ export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] 
     if (groups.has(h)) groups.get(h)!.push(e); else groups.set(h, [e]);
   }
   for (const g of groups.values()) g.sort((a, b) => a.book.title.localeCompare(b.book.title));
-  return [...groups].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+  const first = (h: string) => by === "owner" && h === YOURS ? 0 : 1;
+  return [...groups].sort(([a], [b]) => first(a) - first(b) || a.localeCompare(b, undefined, { numeric: true }));
 }
 
 /* Changing a saved book */

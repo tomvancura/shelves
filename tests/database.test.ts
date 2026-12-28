@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 
-const ANNA = "00000000-0000-0000-0000-00000000000a", BEN = "00000000-0000-0000-0000-00000000000b", STRANGER = "00000000-0000-0000-0000-00000000000c";
+const ANNA = "00000000-0000-0000-0000-00000000000a", BEN = "00000000-0000-0000-0000-00000000000b", STRANGER = "00000000-0000-0000-0000-00000000000c", CARA = "00000000-0000-0000-0000-00000000000d";
 const db = new PGlite(), folder = "supabase/migrations/";
 const [first, ...rest] = readdirSync(folder).sort().map(f => readFileSync(folder + f, "utf8"));
 
@@ -14,7 +14,8 @@ const SUPABASE = `
   create schema auth; create schema storage;
   grant usage on schema public, auth, storage to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{"provider":"google"}');
+  create table auth.identities (user_id uuid references auth.users on delete cascade, provider text default 'google', identity_data jsonb);
   create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -43,7 +44,8 @@ before(async () => {
   await db.exec(SUPABASE);
   await db.exec(first);
   await db.exec(`
-    insert into auth.users values ('${ANNA}', 'a@example.com'), ('${BEN}', 'b@example.com'), ('${STRANGER}', 'c@example.com');
+    insert into auth.users values ('${ANNA}', 'a@example.com'), ('${BEN}', 'b@example.com'), ('${STRANGER}', 'c@example.com'), ('${CARA}', 'd@example.com');
+    insert into auth.identities (user_id, identity_data) select id, jsonb_build_object('email', initcap(email), 'full_name', 'Reader ' || left(email, 1)) from auth.users;
     insert into private.approved_users (email) values ('a@example.com'), ('b@example.com');`);
   // Rows saved before the later migrations.
   await save(ANNA, "study-1-1", "Study", 1, ["Dune", "Emma"], `${ANNA}/old.jpg`);
@@ -147,6 +149,144 @@ test("photos stay while a row or an undo needs them, and for 30 days", async () 
   assert.equal(await remove(ANNA, next), 0);
   await save(ANNA, "study-1-2", "Study", 2, []);
   assert.equal((await all(`select 1 from public.shelf_changes where owner_id = '${ANNA}'`)).length, 1, "older changes are cleared");
+});
+
+/* Sharing */
+interface Person { email: string; opened: boolean; approved: boolean }
+interface Shared { id: string; owner: string; email: string; photos: boolean; fresh: boolean; rows: { photo: string; books: unknown[] }[] }
+const call = async <T>(who: string, f: string, params: unknown[] = []) => (await as(who, `select public.${f}(${params.map((_, i) => `$${i + 1}`)}) as answer`, params))[0].answer as T;
+const libraryOf = async (who: string, name: string) => (await all(`select id from public.libraries where owner_id = '${who}' and name = '${name}'`))[0].id as string;
+const viewers = async (who: string, room: string) => (await call<{ room: string; people: Person[] }[]>(who, "my_sharing")).find(l => l.room === room)!.people;
+const shared = (who: string) => call<Shared[]>(who, "shared_with_me");
+const people = () => call<{ waiting: { email: string; by: string; yours: boolean }[]; approved: { email: string; manages: boolean }[] }>(ANNA, "people");
+const approve = (email: string, yes: boolean) => call(ANNA, "approve_person", [email, yes]);
+
+test("people see a library only while it is shared with them, and only that one", async () => {
+  await db.exec("update private.approved_users set manages = true where email = 'a@example.com'");
+  const study = await libraryOf(ANNA, "Study");
+  assert.deepEqual(await shared(BEN), []);
+  await call(ANNA, "share_library", [study, [" B@Example.com ", "b@example.com", "d@example.com"]]);
+  assert.deepEqual(await viewers(ANNA, "Study"), [{ email: "b@example.com", opened: false, approved: true }, { email: "d@example.com", opened: false, approved: false }]);
+  const [library, ...others] = await shared(BEN);
+  assert.deepEqual([library.id, library.owner, library.email, library.fresh, library.rows.length, others.length], [study, "Reader a", "a@example.com", true, 2, 0]);
+  assert.deepEqual(library.rows.map(r => r.photo), ["", ""], "photos are hidden at first");
+  assert.equal((await as(BEN, `select 1 from public.shelves where user_id = '${ANNA}'`)).length, 0, "rows are never read directly");
+  await as(BEN, "update public.shelves set room = 'Mine' where library_id = $1", [study]);
+  assert.equal((await as(ANNA, "select 1 from public.shelves where room = 'Mine'")).length, 0);
+  await call(BEN, "opened_library", [study]);
+  assert.equal((await shared(BEN))[0].fresh, false);
+  assert.equal((await viewers(ANNA, "Study"))[0].opened, true);
+  await call(ANNA, "stop_sharing", [study, "B@example.com"]);
+  assert.deepEqual(await shared(BEN), []);
+  assert.deepEqual((await viewers(ANNA, "Study")).map(p => p.email), ["d@example.com"]);
+  await call(ANNA, "share_library", [study, ["b@example.com"]]);
+  await call(BEN, "leave_library", [study]);
+  assert.deepEqual(await shared(BEN), []);
+});
+
+test("only the owner can share, and only sensibly", async () => {
+  const study = await libraryOf(ANNA, "Study");
+  await call(ANNA, "share_library", [study, ["b@example.com"]]);
+  for (const who of [BEN, STRANGER, CARA]) {
+    await assert.rejects(call(who, "share_library", [study, ["c@example.com"]]), /isn’t yours/);
+    await assert.rejects(call(who, "stop_sharing", [study, null]), /isn’t yours/);
+    await assert.rejects(call(who, "show_photos", [study, true]), /isn’t yours/);
+    await assert.rejects(call(who, "people"), /Only the person/);
+    await assert.rejects(call(who, "approve_person", ["c@example.com", true]), /Only the person/);
+  }
+  await assert.rejects(call(ANNA, "share_library", [study, ["A@example.com"]]), /your own/);
+  await assert.rejects(call(ANNA, "share_library", [study, ["nobody"]]), /check constraint/);
+  await assert.rejects(call(ANNA, "share_library", [study, Array.from({ length: 60 }, (_, i) => `p${i}@example.com`)]), /50 people/);
+  assert.equal((await viewers(ANNA, "Study")).length, 2);
+  await assert.rejects(as(BEN, "select 1 from private.library_viewers"), /permission denied/);
+  await assert.rejects(as(BEN, "update public.libraries set viewers_see_photos = true"), /permission denied/);
+  await assert.rejects(db.transaction(async tx => { await tx.exec("set local role anon"); await tx.query("select public.shared_with_me()"); }), /permission denied/);
+  assert.deepEqual(await call(STRANGER, "shared_with_me"), []);
+  assert.deepEqual(await call(STRANGER, "my_sharing"), []);
+});
+
+test("viewers see photos only where the owner shows them", async () => {
+  const study = await libraryOf(ANNA, "Study"), next = `${ANNA}/next.jpg`, sees = async (who: string, name = next) => (await as(who, "select 1 from storage.objects where name = $1", [name])).length;
+  assert.equal(await sees(ANNA), 1);
+  assert.equal(await sees(BEN), 0);
+  await call(ANNA, "show_photos", [study, true]);
+  assert.equal(await sees(BEN), 1);
+  assert.equal(await sees(CARA), 0, "invited, not approved");
+  assert.ok((await shared(BEN))[0].rows.some(r => r.photo === next));
+  await db.query("insert into storage.objects (bucket_id, name) values ('shelves', $1)", [`${ANNA}/unused.jpg`]);
+  assert.equal(await sees(BEN, `${ANNA}/unused.jpg`), 0, "not on a shared row");
+  assert.equal((await as(BEN, "delete from storage.objects where name = $1 returning 1", [next])).length, 0);
+  // Naming someone's photo on your own row doesn't show it to the people you share with, or to you.
+  await call(ANNA, "stop_sharing", [study, null]);
+  assert.equal(await sees(BEN), 0);
+  await save(BEN, "trap-1-1", "Trap", 1, [], next);
+  const trap = await libraryOf(BEN, "Trap");
+  await approve("d@example.com", true);
+  await call(BEN, "share_library", [trap, ["d@example.com"]]);
+  await call(BEN, "show_photos", [trap, true]);
+  assert.equal((await shared(CARA)).length, 1);
+  assert.equal(await sees(CARA), 0);
+  assert.equal(await sees(BEN), 0);
+  await as(BEN, "delete from public.shelves where id = 'trap-1-1'");
+  await call(ANNA, "share_library", [study, ["b@example.com"]]);
+  assert.equal((await shared(BEN))[0].photos, false, "sharing again starts afresh");
+});
+
+test("someone invited waits until they are approved", async () => {
+  const study = await libraryOf(ANNA, "Study"), attic = await libraryOf(BEN, "Attic"), access = (who: string) => call<{ access: string; manages: boolean }>(who, "my_access");
+  assert.deepEqual(await access(ANNA), { access: "approved", manages: true });
+  assert.deepEqual(await access(BEN), { access: "approved", manages: false });
+  assert.equal((await access(STRANGER)).access, "no");
+  await call(ANNA, "share_library", [study, ["c@example.com"]]);
+  assert.equal((await access(STRANGER)).access, "waiting");
+  assert.deepEqual(await shared(STRANGER), []);
+  assert.deepEqual((await people()).waiting, [{ email: "c@example.com", by: "Reader a", yours: true }]);
+  await call(BEN, "share_library", [attic, ["C@example.com"]]);
+  assert.deepEqual((await people()).waiting, [{ email: "c@example.com", by: "Reader a, Reader b", yours: false }]);
+  await approve("C@example.com", true);
+  assert.equal((await shared(STRANGER)).length, 2);
+  assert.deepEqual((await people()).waiting, []);
+  await approve("c@example.com", false);
+  assert.equal((await access(STRANGER)).access, "waiting");
+  assert.deepEqual(await shared(STRANGER), []);
+  const now = await people();
+  assert.deepEqual([now.waiting.map(p => p.email), now.approved.some(p => p.email === "c@example.com")], [["c@example.com"], false], "removed, but still invited");
+  await assert.rejects(approve("a@example.com", false), /can’t be removed/);
+  await assert.rejects(approve("nobody", true), /full email/);
+  await approve(" New.Person@Example.com ", true);
+  assert.ok((await people()).approved.some(p => p.email === "new.person@example.com" && !p.manages), "added without being invited");
+});
+
+test("what someone shared stops showing when they are removed, and comes back with them", async () => {
+  assert.equal((await shared(BEN)).length, 1);
+  await call(BEN, "share_library", [await libraryOf(BEN, "Attic"), ["a@example.com"]]);
+  assert.equal((await shared(ANNA)).length, 1);
+  await approve("b@example.com", false);
+  assert.deepEqual([await shared(ANNA), await shared(BEN), (await as(BEN, "select 1 from public.shelves")).length], [[], [], 0]);
+  await approve("b@example.com", true);
+  assert.equal((await shared(ANNA)).length, 1);
+});
+
+test("dots in a Gmail address don't matter, and the address must be the one Google confirmed", async () => {
+  const plain = async (e: string) => (await db.query<{ e: string }>("select private.plain_email($1) as e", [e])).rows[0].e;
+  assert.equal(await plain(" J.Ane.Doe@GoogleMail.com"), "janedoe@gmail.com");
+  assert.equal(await plain("J.Doe@example.com"), "j.doe@example.com");
+  const access = async () => (await call<{ access: string }>(CARA, "my_access")).access;
+  assert.equal(await access(), "approved");
+  // An account that changes its own address to an approved one gains nothing.
+  await db.exec(`update auth.users set email = 'x@example.com' where id = '${CARA}'`);
+  assert.equal(await access(), "no");
+  await db.exec(`update auth.users set email = 'd@example.com' where id = '${CARA}'`);
+});
+
+test("sharing ends with a library's last row, and undoing that doesn't share it again", async () => {
+  await save(ANNA, "porch-1-1", "Porch", 1, ["Emma"]);
+  await call(ANNA, "share_library", [await libraryOf(ANNA, "Porch"), ["b@example.com"]]);
+  assert.equal((await shared(BEN)).length, 2);
+  await as(ANNA, "delete from public.shelves where id = 'porch-1-1'");
+  assert.equal((await shared(BEN)).length, 1);
+  await save(ANNA, "porch-1-1", "Porch", 1, ["Emma"]);
+  assert.deepEqual(await viewers(ANNA, "Porch"), []);
 });
 
 test("deleting an account removes its rows, libraries and history", async () => {

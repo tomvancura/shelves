@@ -1,29 +1,34 @@
 import { useId, type ReactNode } from "react";
 import { arrange, countBooks, hash, leather, listed, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
-import type { Shelves } from "../types.ts";
-import { Bar, Input, Segments, toTop } from "./ui.tsx";
+import { sharingOf, status } from "../sharing.ts";
+import type { SharedLibrary, Sharing, Shelves } from "../types.ts";
+import { Bar, Input, Segments, Toggle, toTop } from "./ui.tsx";
 
-export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement }
+export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean } // all: the catalogue includes libraries shared by others
 
 interface Props {
   shelves: Shelves;
+  shared: SharedLibrary[];
+  sharing: Sharing[];
   state: HomeState;
   onState: (state: HomeState) => void;
-  onOpen: (room: string) => void;
+  onOpen: (room: string, library?: SharedLibrary) => void;
   onPick: (entry: Entry) => void;
 }
 
 const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!text.trim();
 
 /* Search, and what to look through. Two rows on a phone, one where there is room, with the tabs reaching the line below them. */
-export function HomeBar({ state, onState }: Pick<Props, "state" | "onState">) {
-  const { text, by } = state, catalogue = isCatalogue(state);
+export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">) {
+  const { text, by, all } = state, catalogue = isCatalogue(state), name = !shared.length || all ? "Search every library" : "Search your libraries";
   // What a change shows starts at the top, however far down the page it was made.
   const change = (to: Partial<HomeState>) => { onState({ ...state, ...to }); toTop(); };
   return (
     <Bar className="sm:flex sm:gap-7">
-      <Input type="search" placeholder="Search every library" aria-label="Search every library" value={text} className="h-[46px] sm:flex-1"
-        onChange={e => change({ text: e.target.value })} />
+      <div className="flex items-center gap-2.5 sm:flex-1">
+        <Input type="search" placeholder={name} aria-label={name} value={text} className="h-[46px] min-w-0 flex-1" onChange={e => change({ text: e.target.value })} />
+        {catalogue && shared.length > 0 && <Toggle value={all ? "all" : "yours"} options={{ yours: "Yours", all: "All" }} onPick={v => change({ all: v === "all" })} />}
+      </div>
       <div className="flex h-[45px] items-stretch justify-between gap-4 sm:-mt-2.5 sm:h-[66px] sm:gap-7">
         <Segments value={catalogue ? "catalogue" : "libraries"} options={{ libraries: "Libraries", catalogue: "Catalogue" }}
           onPick={mode => change({ mode, text: mode === "libraries" ? "" : text })} />
@@ -35,6 +40,7 @@ export function HomeBar({ state, onState }: Pick<Props, "state" | "onState">) {
             <option value="category">By category</option>
             <option value="year">By year</option>
             <option value="room">By library</option>
+            {shared.length > 0 && <option value="owner">By owner</option>}
           </select>
         )}
       </div>
@@ -42,29 +48,53 @@ export function HomeBar({ state, onState }: Pick<Props, "state" | "onState">) {
   );
 }
 
-export function Home({ shelves, state, onOpen, onPick }: Omit<Props, "onState">) {
-  const { text, by } = state, rooms = roomKeys(shelves), searching = !!text.trim(), found = search(shelves, text);
+export function Home({ shelves, shared, sharing, state, onOpen, onPick }: Omit<Props, "onState">) {
+  const { text, by, all } = state, rooms = roomKeys(shelves), searching = !!text.trim(), catalogue = isCatalogue(state);
+  const own = search(shelves, text), theirs = shared.flatMap(l => search(l.shelves, text, l)), found = all && catalogue ? [...own, ...theirs] : own;
+  const more = !all && searching ? theirs.length : 0;
+  const grid = (n: number) => `grid items-start gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${n > 1 ? "grid-cols-2" : ""}`;
+  // Both groups use the same columns, so that their bays are of one size.
+  const columns = grid(Math.max(rooms.length, shared.length));
   return (
     <section>
-      <h2 className="mb-3.5 font-sans text-[15px] font-normal text-mute">{searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length, "library", "libraries")}`}</h2>
-      {isCatalogue(state)
-        ? <Catalogue found={found} any={Object.values(shelves).some(s => s.books.length)} by={by} onPick={onPick} />
-        : (
-          <div className={`grid gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${rooms.length > 1 ? "grid-cols-2" : ""}`}>
+      <h2 className="mb-3.5 font-sans text-[15px] font-normal text-mute">
+        {searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + (all && catalogue ? shared.length : 0), "library", "libraries")}`}
+        {more > 0 && `. ${more} more shared with you`}
+      </h2>
+      {catalogue
+        ? <Catalogue found={found} any={[shelves, ...(all ? shared.map(l => l.shelves) : [])].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} onPick={onPick} />
+        : <>
+          {shared.length > 0 && <h2 className="mb-3 text-[19px]">Your libraries</h2>}
+          <div className={columns}>
             {rooms.map(room => {
-              const rows = rowsIn(shelves, room);
+              const rows = rowsIn(shelves, room), s = sharingOf(sharing, room);
               return (
                 <button key={room} type="button" onClick={() => onOpen(room)} className="block w-full text-center text-base/[1.2]">
                   <Bay rows={rows} />
                   <Plate name={rows[0].room}>
                     {plural(new Set(rows.map(s => s.bookcase)).size, "bookshelf", "bookshelves")}, {plural(countBooks(rows), "book")}
+                    {!!s?.people.length && <b className="mt-0.5 block font-semibold">{status(s)}</b>}
                   </Plate>
                 </button>
               );
             })}
             {!rooms.length && <div className="text-center"><Bay rows={[]} /><Plate name="Empty shelves">Photograph a row to fill them</Plate></div>}
           </div>
-        )}
+          {shared.length > 0 && <>
+            <h2 className="mt-9 mb-3 text-[19px]">Shared with you</h2>
+            <div className={columns}>
+              {shared.map(l => {
+                const room = roomKeys(l.shelves)[0], rows = rowsIn(l.shelves, room);
+                return (
+                  <button key={l.id} type="button" onClick={() => onOpen(room, l)} className="block w-full text-center text-base/[1.2]">
+                    <Bay rows={rows} />
+                    <Plate name={rows[0].room}><b className="block font-semibold wrap-anywhere">{l.owner}</b>{plural(countBooks(rows), "book")}{l.fresh && ", new"}</Plate>
+                  </button>
+                );
+              })}
+            </div>
+          </>}
+        </>}
     </section>
   );
 }
@@ -133,13 +163,14 @@ function Catalogue({ found, any, by, onPick }: { found: Entry[]; any: boolean; b
           <div key={heading} className="border-b border-line last:border-0">
             <h3 className="name border-b border-line bg-hi px-4 py-1.5 text-[15px] text-mute">{heading}</h3>
             {entries.map(e => (
-              <button key={`${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
+              <button key={`${e.library?.id} ${e.row.id} ${e.index}`} type="button" onClick={() => onPick(e)}
                 className="grid clear w-full grid-cols-[8px_1fr] gap-3.5 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-hi">
                 <span className="rounded-[2px] shadow-[inset_0_0_0_1px_#ffffff30]" style={{ background: leather(e.book) }} />
                 <span className="text-[15px]/[1.4] text-mute *:block">
                   <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>
                   <span>{listed(e.book.author || "Unknown author", e.book.year)}</span>
                   <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}</span>
+                  {e.library && <span className="plate mt-1.5 mb-0.5 w-fit max-w-full truncate rounded-[3px] px-2 py-0.5 text-[13px]/[1.3] font-semibold text-sepia">{e.library.owner}</span>}
                 </span>
               </button>
             ))}

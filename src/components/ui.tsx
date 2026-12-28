@@ -61,6 +61,16 @@ export const Bar = ({ className, children }: { className: string; children: Reac
   <div className="bar steady band"><div className={`mx-auto max-w-[1000px] ${className}`}>{children}</div></div>
 );
 
+// The same, for a page with only a way back and a name.
+export const BackBar = ({ to, title, onBack }: { to: string; title: string; onBack: () => void }) => (
+  <Bar className="pb-2.5">
+    <div className="relative max-w-max">
+      <button type="button" onClick={onBack} className="block text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ {to}</button>
+      <h2 className="text-[20px]/[25px]">{title}</h2>
+    </div>
+  </Bar>
+);
+
 // Side by side where there is room.
 export const Buttons = ({ className = "mt-3", children }: { className?: string; children: ReactNode }) => (
   <div className={`flex flex-wrap gap-2.5 *:flex-[1_1_130px] ${className}`}>{children}</div>
