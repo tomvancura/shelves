@@ -190,10 +190,9 @@
 
     .in-hand { animation: handle 4.6s both; }
     .in-hand .cover { animation: open 4.6s both; }
-    .in-hand .leaf { animation: 4.6s both; }
-    .in-hand .leaf-1 { animation-name: leaf-1; }
-    .in-hand .leaf-2 { animation-name: leaf-2; }
-    .in-hand .leaf-3 { animation-name: leaf-3; }
+    .in-hand .leaf-1 { animation: leaf-1 4.6s both; }
+    .in-hand .leaf-2 { animation: leaf-2 4.6s both; }
+    .in-hand .leaf-3 { animation: leaf-3 4.6s both; }
   }
 }
 @keyframes handle {
