@@ -5,6 +5,8 @@ import { asked, hasPlace, listed, plural } from "../books.ts";
 import type { Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
 import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { isShared } from "../sharing.ts";
+import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
 import { Button, CategorySelect, Cover, Field, Input, toTop } from "./ui.tsx";
 
@@ -260,7 +262,7 @@ const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () 
 );
 
 /* Every book is accepted */
-export function Done({ draft, saving, viewers, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; viewers: number; owner?: string; onSave: () => void }) {
+export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; sharing?: Sharing; owner?: string; onSave: () => void }) {
   const { auto, waiting, open } = progress(draft), none = !draft.books.length;
   return (
     <section className="mx-auto max-w-[620px]">
@@ -273,7 +275,7 @@ export function Done({ draft, saving, viewers, owner, onChange, onSave }: Omit<P
           open && `${plural(open, "book")} ${open === 1 ? "has" : "have"} possible matches you haven’t chosen from.`,
           !none && "Tap any book in the row to look again.",
           owner && `This row goes into ${owner}’s library.`,
-          viewers && `${plural(viewers, "other person", "other people")} can see this library.`,
+          sharing?.link ? "Anyone with its link can see this library." : isShared(sharing) && `${plural(sharing!.people.length, "other person", "other people")} can see this library.`,
         ].filter(Boolean).join(" ")}</p>
         {!none && <Button look="link" onClick={() => onChange(again)}>Go through them all again</Button>}
       </div>

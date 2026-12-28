@@ -1,7 +1,7 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Access, Backend, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
+import type { Access, Backend, People, Reading, SharedLibrary, Sharing, Shelf, Shelves, Visit } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -79,6 +79,15 @@ export const backend: Backend = {
   setRole: (library, person, role) => call("set_role", { library, person, role }),
   endLibrary: library => call("end_library", { library }),
   stopSharing: (library, person) => call("stop_sharing", { library, person }),
+  publish: (library, shown_as) => call("publish_library", { library, shown_as }),
+  endLink: (library, renew) => call("end_link", { library, renew }),
+  async visit(link) {
+    const seen = await call<(Omit<Visit, "shelves"> & { rows: Rows }) | null>("public_library", { link });
+    if (!seen) return null;
+    const { rows, ...visit } = seen;
+    return { ...visit, shelves: byId(rows) };
+  },
+  keepLibrary: link => call<string>("keep_library", { link }),
   showPhotos: (library, shown) => call("show_photos", { library, shown }),
   openedLibrary: library => call("opened_library", { library }),
   leaveLibrary: library => call("leave_library", { library }),

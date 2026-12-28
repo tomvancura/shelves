@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, PREVIEW } from "../api.ts";
 import { asked, idFor, isStale, norm, reason, rowsIn, type Row } from "../books.ts";
-import { canEdit, sharingOf } from "../sharing.ts";
+import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
 import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
 import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
-import { setDark, useDark } from "../theme.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changes } from "./Changes.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
@@ -14,9 +13,9 @@ import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { People } from "./People.tsx";
 import { Done, Review } from "./Review.tsx";
 import { Share } from "./Share.tsx";
-import { BackBar, Button, goLook, Panel, toTop } from "./ui.tsx";
+import { Gate, Shell, type GateProps } from "./Shell.tsx";
+import { BackBar, Button, goLook, toTop } from "./ui.tsx";
 
-interface GateProps { title: string; text: string; button?: string; act?: () => void }
 type Session = { at: "opening" } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
 
 const reload = () => location.reload();
@@ -33,8 +32,23 @@ const ALL = "shelves-all";
 const wantsAll = () => { try { return localStorage.getItem(ALL) === "yes"; } catch { return false; } };
 const keepAll = (all: boolean) => { try { localStorage.setItem(ALL, all ? "yes" : "no"); } catch { /* it lasts until the page reloads */ } };
 
+// Keeps the library of the public link that the user signed in from, if there is one. Gives its id, or what went wrong.
+async function keep(): Promise<{ kept?: string; note?: string }> {
+  const link = toKeep();
+  if (!link) return {};
+  try {
+    const kept = await api.keepLibrary(link);
+    keepLater(null);
+    return { kept };
+  } catch (e) {
+    keepLater(null);
+    return { note: `Couldn’t keep that library (${reason(e)}). To try again, open its link.` };
+  }
+}
+
 /* Sign-in, then the library */
-async function enter(say: (text: string) => void): Promise<{ gate: GateProps } | { user: User; manages: boolean; shelves: Shelves; others: Others }> {
+type Entered = { user: User; manages: boolean; shelves: Shelves; others: Others; kept?: string; note?: string };
+async function enter(say: (text: string) => void): Promise<{ gate: GateProps } | Entered> {
   if (!api.configured) return { gate: { title: "Almost ready", text: "Add your Supabase address and publishable key to src/config.ts." } };
   const failed = new URLSearchParams(location.search).has("error_description");
   try {
@@ -47,15 +61,19 @@ async function enter(say: (text: string) => void): Promise<{ gate: GateProps } |
         act: () => { api.signIn().catch(e => say(`Couldn’t start sign-in (${reason(e)}).`)); },
       } };
     }
-    const { access, manages } = await api.access();
+    const { access, manages } = await api.access(), link = toKeep();
+    if (link && access !== "approved") {
+      keepLater(null);
+      return { gate: { title: "You can look, but not keep it", text: `Only people approved for Shelves can keep a library, and ${user.email} isn’t yet. The link still works for looking.`, button: "Back to the library", act: () => { location.href = linkTo(link); } } };
+    }
     if (access === "waiting") {
       return { gate: { title: "Waiting for approval", text: `${user.email} has been invited to a library. The person who runs Shelves approves everyone who joins. Once that’s done, open Shelves again: the library will be there, and you can start your own.`, button: "Use another account", act: leave } };
     }
     if (access !== "approved") {
       return { gate: { title: "Not on the list yet", text: `${user.email} hasn’t been approved. Ask the owner to add it, or use another account.`, button: "Use another account", act: leave } };
     }
-    const [shelves, others] = await Promise.all([api.loadShelves(), loadOthers({ manages })]);
-    return { user, manages, shelves, others };
+    const kept = await keep(), [shelves, others] = await Promise.all([api.loadShelves(), loadOthers({ manages })]);
+    return { user, manages, shelves, others, ...kept };
   } catch {
     return { gate: { title: "Couldn’t open your library", text: "Check your connection and try again.", button: "Try again", act: reload } };
   }
@@ -83,14 +101,18 @@ export function App() {
     begun.current = true;
     if (PREVIEW) document.title = "Shelves preview";
     enter(say).then(r => {
+      let note = "";
       if ("gate" in r) setSession({ at: "gate", gate: r.gate });
       else {
+        const l = r.others.shared.find(x => x.id === r.kept);
+        if (l) setLibrary({ room: norm(l.room), bookcase: rowsIn(l.shelves, norm(l.room))[0]?.bookcase ?? 1, pick: null, from: l.id });
+        note = r.note ?? (l ? `${l.owner}’s library is now in your Shelves${canEdit(l) ? "" : ", under Shared with you"}.` : "");
         setShelves(r.shelves);
         setOthers(r.others);
         setSession({ at: "open", user: r.user, manages: r.manages });
         api.tidyPhotos().catch(() => {}); // it can wait for another day
       }
-      say("");
+      say(note);
     });
   }, []);
 
@@ -193,7 +215,7 @@ export function App() {
     setSaving(false);
   };
   const removeRow = async (row: Row) => {
-    const ends = !from && rowsIn(shelves, norm(row.room)).length === 1, unshared = ends && !!sharingOf(sharing, norm(row.room))?.people.length;
+    const ends = !from && rowsIn(shelves, norm(row.room)).length === 1, unshared = ends && isShared(sharingOf(sharing, norm(row.room)));
     try {
       await edit(() => api.removeShelf({ library: from?.id, id: row.id, version: row.version }));
       setRows(from?.id, ({ [row.id]: _, ...rest }) => rest);
@@ -246,7 +268,7 @@ export function App() {
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
-    else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} viewers={draft.library ? 0 : sharingOf(sharing, norm(draft.spot.room))?.people.length ?? 0} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
+    else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
     else if (page === "changes") {
       bar = <BackBar to="Back" title="Recent changes" onBack={closePage} />;
@@ -289,75 +311,33 @@ export function App() {
     discard();
     if (leaving === "home") goHome();
   };
+  const action = checking || (photo && leaving)
+    ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
+    : session.at === "open" && (
+      <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold min-h-[42px]! py-2! max-sm:px-3.5 max-[359px]:px-2.5 max-[359px]:text-sm`}>
+        Photograph a row
+        <input type="file" accept="image/*" className="absolute size-px opacity-0"
+          onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />
+      </label>
+    );
   return (
-    <div className="shell">
-      <header className="beam steady band pb-[7px]">
-        <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex items-center gap-1.5">
-            <h1 className="text-[27px] text-[#ecd08c] max-[359px]:text-[21px] [text-shadow:0_1px_1px_#0008]">
-              {session.at === "open"
-                ? <button type="button" title="Main screen" className="min-h-11" onClick={() => scanning ? leaveScan("home") : goHome()}>Shelves</button>
-                : "Shelves"}
-            </h1>
-            <ThemeSwitch />
-          </div>
-          {checking || (photo && leaving)
-            ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
-            : session.at === "open" && (
-              <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold min-h-[42px]! py-2! max-sm:px-3.5 max-[359px]:px-2.5 max-[359px]:text-sm`}>
-                Photograph a row
-                <input type="file" accept="image/*" className="absolute size-px opacity-0"
-                  onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) pickPhoto(file); }} />
-              </label>
-            )}
-        </div>
-      </header>
-      {bar}
-      {/* While a scan is checked, this ends above the buttons fixed to the bottom of the screen. */}
-      <main ref={pane} tabIndex={-1} className={`pane ${checking ? "mb-[calc(67px+env(safe-area-inset-bottom,0px))]" : ""}`}>
-        <div className={`band ${checking ? "pt-3.5 pb-6" : bar ? "pt-3.5 pb-14" : "pt-5 pb-14"}`}>
-          <div className="mx-auto max-w-[1000px]">
-            {PREVIEW && <p className="mb-3.5 rounded-[5px] bg-gold px-3.5 py-2 text-center text-[15px]/[1.35] font-semibold text-balance text-sepia">Preview with sample books. Photos aren’t really read, and nothing here touches your library.</p>}
-            <p role="status" className="mb-4 border-l-4 border-gold bg-paper px-3.5 py-2.5 empty:hidden">{message}</p>
-            {body}
-            {session.at === "open" && !checking && (
-              <footer className="mt-9 text-sm/[1.5] text-mute">
-                {!photo && !page && (
-                  <p className="flex gap-5">
-                    <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
-                    {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
-                  </p>
-                )}
-                Signed in as {session.user.email}
-                <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
-              </footer>
-            )}
-          </div>
-        </div>
-      </main>
-    </div>
+    <Shell pane={pane} bar={bar} action={action} checking={!!checking} message={message} onTitle={session.at === "open" ? () => scanning ? leaveScan("home") : goHome() : undefined}>
+      {body}
+      {session.at === "open" && !checking && (
+        <footer className="mt-9 text-sm/[1.5] text-mute">
+          {!photo && !page && (
+            <p className="flex gap-5">
+              <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
+              {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
+            </p>
+          )}
+          Signed in as {session.user.email}
+          <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
+        </footer>
+      )}
+    </Shell>
   );
 }
-
-// Shows what a tap changes to: the sun in the dark, the moon in the light.
-function ThemeSwitch() {
-  const dark = useDark(), name = `Switch to ${dark ? "light" : "dark"}`;
-  return (
-    <button type="button" aria-label={name} title={name} onClick={() => setDark(!dark)} className="grid size-11 place-items-center text-[#ecd08c]">
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[21px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
-        {dark
-          ? <><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>
-          : <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z" />}
-      </svg>
-    </button>
-  );
-}
-
-const Gate = ({ title, text, button, act }: GateProps) => (
-  <section className="text-center">
-    <Panel><h2>{title}</h2><p>{text}</p>{button && <Button look="go" className="mt-4" onClick={act}>{button}</Button>}</Panel>
-  </section>
-);
 
 // Looks books up in Open Library while they are being checked: new ones, and those whose title or author changed.
 function useLookup(draft: Draft | null, step: (next: (d: Draft) => Draft) => void) {
