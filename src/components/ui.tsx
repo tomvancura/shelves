@@ -3,6 +3,9 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { CATEGORIES } from "../books.ts";
 import { coverUrl } from "../lookup.ts";
 
+// Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
+export const toTop = () => { document.querySelector("main")?.scrollTo(0, 0); scrollTo(0, 0); };
+
 const control = "min-h-[46px] rounded-[5px] border border-line bg-paper px-3.5 py-2.5 text-base/[1.2]";
 const looks = {
   plain: `${control} font-semibold`,
@@ -15,10 +18,23 @@ export function Button({ look = "plain", className = "", ...rest }: ComponentPro
   return <button type="button" className={`${looks[look]} disabled:opacity-45 ${className}`} {...rest} />;
 }
 
-// One of a few choices, side by side.
-export function Segments<T extends string>({ value, options, onPick }: { value: T; options: Record<T, string>; onPick: (value: T) => void }) {
+interface ChoiceProps<T extends string> { value: T; options: Record<T, string>; onPick: (value: T) => void }
+// One of a few ways of looking at the same thing, joined in one small control.
+export function Toggle<T extends string>({ value, options, onPick }: ChoiceProps<T>) {
   return (
-    <div className="inline-flex gap-5">
+    <div className="ml-auto inline-flex h-[38px] flex-none rounded-[5px] border border-line bg-paper">
+      {(Object.entries(options) as [T, string][]).map(([key, name]) => (
+        <button key={key} type="button" aria-pressed={key === value} onClick={() => onPick(key)}
+          className="-m-px rounded-[5px] border border-transparent px-3 text-[15px] font-semibold text-mute aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">{name}</button>
+      ))}
+    </div>
+  );
+}
+
+// One of a few screens, side by side.
+export function Segments<T extends string>({ value, options, onPick }: ChoiceProps<T>) {
+  return (
+    <div className="inline-flex gap-6">
       {(Object.entries(options) as [T, string][]).map(([key, name]) => (
         <button key={key} type="button" aria-pressed={key === value} onClick={() => onPick(key)}
           className="tab text-base/[1.2]">{name}</button>
@@ -40,15 +56,17 @@ export const Field = ({ label, className = "", children }: { label: string; clas
   <label className={`block text-sm/[1.5] text-mute [&>*]:mt-1 [&>*]:text-ink ${className}`}>{label}{children}</label>
 );
 
+// A screen's own controls, between the header and the part that scrolls.
+export const Bar = ({ className, children }: { className: string; children: ReactNode }) => (
+  <div className="bar steady band"><div className={`mx-auto max-w-[1000px] ${className}`}>{children}</div></div>
+);
+
 // Side by side where there is room.
 export const Buttons = ({ className = "mt-3", children }: { className?: string; children: ReactNode }) => (
   <div className={`flex flex-wrap gap-2.5 *:flex-[1_1_130px] ${className}`}>{children}</div>
 );
 export const Panel = ({ className = "", children }: { className?: string; children: ReactNode }) => (
   <div className={`mx-auto max-w-[760px] border border-line bg-paper rounded-[6px] p-[clamp(14px,3vw,24px)] shadow-[0_1px_2px_#0002,0_6px_18px_#0002] ${className}`}>{children}</div>
-);
-export const TopRow = ({ className = "mb-[18px]", children }: { className?: string; children: ReactNode }) => (
-  <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>{children}</div>
 );
 
 // A cover from Open Library, or nothing if it doesn't load.

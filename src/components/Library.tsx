@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, reason, rowsIn, type Row } from "../books.ts";
 import { recordUrl } from "../lookup.ts";
 import type { Book, Shelf, Shelves } from "../types.ts";
-import { Button, Buttons, CategorySelect, Cover, Field, Input, Segments, TopRow } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Toggle, toTop } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null }
@@ -20,10 +20,39 @@ interface Props {
   say: (text: string) => void;
 }
 
+// The bookshelves of the open library, and the one being shown.
+function open({ room, bookcase }: LibraryState, shelves: Shelves) {
+  const rows = rowsIn(shelves, room), cases = [...new Set(rows.map(s => s.bookcase))];
+  return { rows, cases, bookcase: cases.includes(bookcase) ? bookcase : cases[0] };
+}
+
+/* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
+export function LibraryBar({ shelves, state, photos, onState, onPhotos, onHome }: Omit<Props, "onSave" | "onRemove" | "say">) {
+  const { rows, cases, bookcase } = open(state, shelves);
+  if (!rows.length) return null;
+  return (
+    <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
+      {/* The whole of this corner leads back, not only its small lettering. */}
+      <div className="relative max-sm:flex-1 sm:max-w-1/3 sm:flex-none">
+        <button type="button" onClick={onHome} className="block text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries</button>
+        <h2 className="truncate text-[20px]/[25px]">{rows[0].room}</h2>
+      </div>
+      {cases.length > 1 && (
+        <div className="-m-1 flex gap-2 overflow-x-auto p-1 max-sm:order-1 max-sm:basis-[calc(100%+8px)]">
+          {cases.map(c => (
+            <Button key={c} aria-pressed={c === bookcase} onClick={() => { onState({ ...state, bookcase: c, pick: null }); toTop(); }}
+              className="h-[38px] min-h-0! flex-none py-0! aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
+          ))}
+        </div>
+      )}
+      <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
+    </Bar>
+  );
+}
+
 /* Library > bookshelf > row */
-export function Library({ shelves, state, photos, onState, onPhotos, onHome, onSave, onRemove, say }: Props) {
-  const { room, pick } = state, rows = rowsIn(shelves, room), cases = [...new Set(rows.map(s => s.bookcase))];
-  const bookcase = cases.includes(state.bookcase) ? state.bookcase : cases[0];
+export function Library({ shelves, state, photos, onState, onSave, onRemove, say }: Omit<Props, "onPhotos" | "onHome">) {
+  const { pick } = state, { rows, cases, bookcase } = open(state, shelves);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
   // A book opened from the catalogue is brought into the middle of the screen.
   useEffect(() => {
@@ -32,6 +61,7 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
     return () => cancelAnimationFrame(frame);
   }, []);
   if (!rows.length) return null;
+  const several = cases.length > 1; // the pressed button then names the bookshelf, so its board can scroll away
 
   const choose = (row: string, index: number) => onState({ ...state, bookcase, pick: pick?.row === row && pick.index === index ? null : { row, index } });
   const put = async (row: Row, books: Book[], after = pick) => {
@@ -47,22 +77,9 @@ export function Library({ shelves, state, photos, onState, onPhotos, onHome, onS
   };
   return (
     <section>
-      <button type="button" onClick={onHome} className="-mt-2 min-h-11 text-[15px] font-semibold text-mute">‹&ensp;All libraries</button>
-      <h2>{rows[0].room}</h2>
-      <TopRow className="mt-1 mb-4 flex-row-reverse border-b border-line">
-        <p className="text-[15px] text-mute">{plural(countBooks(rows), "book")}</p>
-        <Segments value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />
-      </TopRow>
-      {cases.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto p-[3px]">
-          {cases.map(c => (
-            <Button key={c} aria-pressed={c === bookcase} onClick={() => onState({ ...state, bookcase: c, pick: null })}
-              className="flex-none aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
-          ))}
-        </div>
-      )}
+      <p className="text-[15px] text-mute">{plural(countBooks(rows), "book")}</p>
       <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
-        <div className="cornice -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]">Bookshelf {bookcase}</div>
+        <div className={`cornice ${several ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {bookcase}</div>
         <div ref={list}>
           {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
             const chosen = pick?.row === row.id ? pick.index : -1;
@@ -183,7 +200,7 @@ function Card({ row, index, onClose, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return (
-    <div ref={box} className="relative my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
+    <div ref={box} className="relative clear my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
       {editing
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
         : (

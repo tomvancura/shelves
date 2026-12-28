@@ -6,7 +6,7 @@ import type { Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
 import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { pointAt } from "./Crop.tsx";
-import { Button, CategorySelect, Cover, Field, Input } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, Input, toTop } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
@@ -21,7 +21,7 @@ export function Review({ draft, onChange, say }: Props) {
   const [typing, setTyping] = useState<Text & { id: number }>(), [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
   const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), title = useRef<HTMLInputElement>(null);
   const text: Text = typing?.id === book.id ? typing : book, lines = cutting?.id === book.id ? cutting.lines : null;
-  useLayoutEffect(() => { scrollTo(0, 0); }, [book.id]);
+  useLayoutEffect(() => { toTop(); }, [book.id]);
 
   const type = (change: Partial<Text>) => setTyping({ id: book.id, title: text.title, author: text.author, category: text.category, ...change });
   // Puts what was typed into the draft, then takes the next step.
@@ -153,7 +153,7 @@ const Question = ({ hint, children }: { hint: string; children: ReactNode }) => 
 // The way on, always in the same place.
 interface NextStepProps { back?: string; onBack?: () => void; disabled?: boolean; onNext: () => void; children: ReactNode }
 const NextStep = ({ back = "Back", onBack, disabled, onNext, children }: NextStepProps) => (
-  <div className="band fixed inset-x-0 bottom-0 z-2 border-t border-line bg-stone pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))]">
+  <div className="steady band fixed inset-x-0 bottom-0 z-2 border-t border-line bg-stone pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))]">
     <div className="mx-auto flex max-w-[620px] gap-2.5">
       <Button disabled={!onBack} onClick={onBack} className="w-[84px] flex-none">{back}</Button>
       <Button look="go" disabled={disabled} onClick={onNext} className="flex-1">{children}</Button>

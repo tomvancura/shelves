@@ -5,7 +5,7 @@ import { cropRow, toJpeg, type Frame } from "../photo.ts";
 import { newId, withIds, type Draft } from "../review.ts";
 import type { Shelves, Spot } from "../types.ts";
 import { Shelving } from "./Shelving.tsx";
-import { Button, Buttons, Field, Input, Panel } from "./ui.tsx";
+import { Button, Buttons, Field, Input, Panel, toTop } from "./ui.tsx";
 
 export interface Photo { id: number; url: string; image: ImageBitmap }
 
@@ -26,7 +26,7 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   // The button pressed is far down the page, and what replaces it starts at the top.
   useLayoutEffect(() => {
-    scrollTo(0, 0);
+    toTop();
     if (reading) heading.current?.focus({ preventScroll: true });
   }, [reading]);
 
