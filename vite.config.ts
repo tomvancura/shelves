@@ -30,6 +30,6 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  base: "./", // the app is served from /shelves/ and, for previews, /shelves/preview/pr-<number>/
+  base: "./", // the app is served from / and, for previews, /preview/pr-<number>/
   plugins: [react(), tailwindcss(), serviceWorker()],
 });
