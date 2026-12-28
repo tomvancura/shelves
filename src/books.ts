@@ -29,6 +29,11 @@ export const hasPlace = <T extends Partial<{ x0: number; x1: number }>>(b: T) =>
 export const hasHeight = (b: Book) => b.y1! > b.y0!;
 export const where = (s: Spot) => `${s.room}, bookshelf ${s.bookcase}, row ${s.shelf}`;
 export const rowId = (s: Spot) => `${encodeURIComponent(s.room.toLowerCase()).replace(/[^a-z0-9]/g, "_")}-${s.bookcase}-${s.shelf}`;
+// The id for a row at this place: its own if it is there, and never one that another row has, since accented names can share one.
+export function idFor(shelves: Shelves, s: Spot) {
+  const row = rowsIn(shelves, norm(s.room)).find(r => r.bookcase === s.bookcase && r.shelf === s.shelf), id = rowId(s);
+  return row?.id ?? (id in shelves ? crypto.randomUUID() : id);
+}
 // Whether a book lies flat on the shelf: its lettering runs across, and it is wider than it is tall.
 export const isFlat = (b: Book) => b.dir === "across" && hasPlace(b) && hasHeight(b)
   && (b.x1! - b.x0!) * (b.ar || 6) > (b.y1! - b.y0!) * 1.3;

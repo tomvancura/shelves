@@ -1,7 +1,7 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Backend, Reading, Shelf, Shelves } from "./types.ts";
+import type { Backend, Change, Reading, Shelf, Shelves } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -46,12 +46,20 @@ export const backend: Backend = {
   })),
   removeShelf: async id => must(await sb.from("shelves").delete().eq("id", id)),
 
+  async loadChanges(count, olderThan) {
+    const newest = sb.from("shelf_changes").select("id, at:changed_at, before, after").order("id", { ascending: false }).limit(count);
+    return must(await (olderThan ? newest.lt("id", olderThan) : newest)) as Change[];
+  },
+
   async savePhoto(blob) {
     const path = `${(await currentUser())!.id}/${crypto.randomUUID()}.jpg`;
     must(await photos().upload(path, blob, { contentType: "image/jpeg" }));
     return path;
   },
-  removePhoto: path => photos().remove([path]),
+  async tidyPhotos() {
+    const unused = must(await sb.rpc("unused_photos")) as string[];
+    if (unused.length) must(await photos().remove(unused.slice(0, 1000)));
+  },
   async photoUrl(path) {
     const hit = urls.get(path);
     if (hit && hit.until > Date.now()) return hit.url;

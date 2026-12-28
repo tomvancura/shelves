@@ -1,6 +1,6 @@
 // Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
-import type { Backend, Book, Reading, Shelves } from "./types.ts";
+import type { Backend, Book, Change, Reading, Shelf, Shelves } from "./types.ts";
 
 const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
 const library: Shelves = {
@@ -69,6 +69,22 @@ const library: Shelves = {
   ] },
 };
 
+// Two changes to look at and undo.
+const now = Date.now(), poems = library["study-2-3"];
+const changes: Change[] = [
+  { id: 2, at: new Date(now - 26 * 36e5).toISOString(), before: { ...poems, books: [...poems.books, book("Paradise Lost", "John Milton", "Poetry & drama")] }, after: poems },
+  { id: 1, at: new Date(now - 75 * 36e5).toISOString(), after: null, before: { room: "Hallway", bookcase: 1, shelf: 1, photo: "", books: [
+    book("The Old Ways", "Robert Macfarlane", "Travel"),
+    book("In Patagonia", "Bruce Chatwin", "Travel"),
+    book("The Living Mountain", "Nan Shepherd", "Gardening & nature"),
+  ] } },
+];
+function change(id: string, after: Shelf | null) {
+  const before = library[id] ?? null;
+  if (after) library[id] = after; else delete library[id];
+  if (JSON.stringify(before) !== JSON.stringify(after)) changes.unshift({ id: changes.length + 1, at: new Date().toISOString(), before, after });
+}
+
 // What "reading" any photo returns: easy books, then a misspelling, a missing author and a bare name.
 const SPINES: Reading[] = [
   book("Dune", "Frank Herbert", "Science fiction"),
@@ -92,18 +108,16 @@ export const sample: Backend = {
   isApproved: async () => true,
 
   loadShelves: async () => structuredClone(library),
-  saveShelf: async () => {},
-  removeShelf: async () => {},
+  saveShelf: async (id, { room, bookcase, shelf, photo, books }) => change(id, { room, bookcase, shelf, photo, books }),
+  removeShelf: async id => change(id, null),
+  loadChanges: async (count, olderThan = Infinity) => changes.filter(c => c.id < olderThan).slice(0, count),
 
   async savePhoto(blob) {
     const path = crypto.randomUUID();
     pictures.set(path, URL.createObjectURL(blob));
     return path;
   },
-  async removePhoto(path) {
-    URL.revokeObjectURL(pictures.get(path) ?? "");
-    pictures.delete(path);
-  },
+  tidyPhotos: async () => {},
   photoUrl: async path => pictures.get(path) ?? "",
 
   async readRow(_, width, height) {

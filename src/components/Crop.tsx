@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { api } from "../api.ts";
-import { clean, countBooks, nextFreeRow, plural, reason, roomKeys, rowId, rowsIn } from "../books.ts";
+import { clean, countBooks, nextFreeRow, plural, reason, roomKeys, idFor, rowsIn } from "../books.ts";
 import { cropRow, toJpeg, type Frame } from "../photo.ts";
 import { newId, withIds, type Draft } from "../review.ts";
 import type { Shelves, Spot } from "../types.ts";
@@ -32,7 +32,7 @@ export function Crop({ photo, shelves, start, onStart, onRead, onCancel, say }: 
 
   const move = (to: Props["start"]) => { onStart(to); setShelf(String(nextFreeRow(shelves, to.room, +to.bookcase))); };
   const spot: Spot = { room: start.room.trim() || "Home", bookcase: Math.max(1, +start.bookcase || 1), shelf: Math.max(1, +shelf || 1) };
-  const taken = shelves[rowId(spot)];
+  const taken = shelves[idFor(shelves, spot)];
 
   const read = async () => {
     setReading(true);
