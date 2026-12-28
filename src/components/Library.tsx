@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, rowsIn, type Row } from "../books.ts";
 import { recordUrl } from "../lookup.ts";
@@ -13,12 +13,13 @@ interface Props {
   shelves: Shelves; // the user's own rows, or those of the shared library
   name: string;
   shared?: SharedLibrary; // set when it is someone else's
+  keep?: ReactNode; // for a visitor with a public link: what they can do with the library
   sharing?: Sharing;
   state: LibraryState;
   photos: boolean;
   onState: (state: LibraryState) => void;
   onPhotos: (photos: boolean) => void;
-  onHome: () => void;
+  onHome?: () => void; // a visitor has nowhere to go back to
   onSave: (id: string, shelf: Shelf) => Promise<boolean>; // false if it couldn't, having said why
   onRemove: (row: Row) => void;
   onShare: () => void;
@@ -34,13 +35,15 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
 }
 
 /* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
-export function LibraryBar({ shelves, name, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
+export function LibraryBar({ shelves, name, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "keep" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
   const { rows, cases, bookcase } = open(state, shelves);
   return (
     <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
       {/* The whole of this corner leads back, not only its small lettering. */}
       <div className="relative max-sm:flex-1 sm:max-w-1/3 sm:flex-none">
-        <button type="button" onClick={onHome} className="block max-w-full truncate text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries{shared && ` · ${shared.owner}`}</button>
+        {onHome
+          ? <button type="button" onClick={onHome} className="block max-w-full truncate text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries{shared && ` · ${shared.owner}`}</button>
+          : <p className="truncate text-[13px]/[17px] font-semibold text-mute">A library shared by {shared?.owner}</p>}
         <h2 className="truncate text-[20px]/[25px]">{name}</h2>
       </div>
       {cases.length > 1 && (
@@ -57,7 +60,7 @@ export function LibraryBar({ shelves, name, shared, state, photos, onState, onPh
 }
 
 /* Library > bookshelf > row */
-export function Library({ shelves, shared, sharing, state, photos, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "onPhotos" | "onHome">) {
+export function Library({ shelves, shared, sharing, keep, state, photos, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "onPhotos" | "onHome">) {
   const { pick } = state, { rows, cases, bookcase } = open(state, shelves);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
   // A book opened from the catalogue is brought into the middle of the screen.
@@ -80,7 +83,7 @@ export function Library({ shelves, shared, sharing, state, photos, onState, onSa
     <section>
       <div className="flex items-center justify-between gap-3 text-[15px]/[1.4] text-mute">
         <p>{plural(countBooks(rows), "book")}. {shared ? fixed ? "You can look, not change." : "You can edit." : `${status(sharing)}.`}</p>
-        {shared ? <Leave onLeave={onLeave} /> : sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>}
+        {keep ?? (shared ? <Leave onLeave={onLeave} /> : sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>)}
       </div>
       {!rows.length ? (
         <Panel className="mt-3.5 text-center">

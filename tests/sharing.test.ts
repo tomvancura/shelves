@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { arrange, search } from "../src/books.ts";
-import { addresses, sharingOf, status } from "../src/sharing.ts";
+import { addresses, linkIn, sharingOf, status } from "../src/sharing.ts";
 import type { SharedLibrary, Shelves } from "../src/types.ts";
 
 test("addresses are read from whatever is typed or pasted", () => {
@@ -12,9 +12,15 @@ test("addresses are read from whatever is typed or pasted", () => {
 });
 
 test("a library is private until someone is added", () => {
-  const people = [{ email: "ann@example.com", role: "viewer" as const, opened: false, approved: true }], all = [{ id: "1", room: "Study ", photos: false, people }];
+  const people = [{ email: "ann@example.com", role: "viewer" as const, opened: false, approved: true, kept: false }], all = [{ id: "1", room: "Study ", photos: false, link: null, name: "Ann", people }];
   assert.equal(status(sharingOf(all, "study")), "Shared with 1");
   assert.equal(status(sharingOf(all, "hall")), "Private");
+  assert.equal(status({ ...all[0], people: [], link: "abc" }), "Public link");
+});
+
+test("only a public link's address opens the visitor's page", () => {
+  assert.equal(linkIn("#s/0123abcd"), "0123abcd");
+  for (const hash of ["", "#", "#s/", "#error=access_denied", "#s/a/b", "#s/a?b"]) assert.equal(linkIn(hash), undefined);
 });
 
 test("other people's books keep their owner, and libraries of the same name stay apart", () => {

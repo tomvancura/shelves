@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { arrange, countBooks, hash, leather, listed, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
-import { canEdit, sharingOf, status } from "../sharing.ts";
+import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { SharedLibrary, Sharing, Shelves } from "../types.ts";
 import { Bar, Input, Segments, Toggle, toTop } from "./ui.tsx";
 
@@ -87,7 +87,7 @@ export function Home({ shelves, shared, sharing, state, onOpen, onPick }: Omit<P
                   <Bay rows={rows} />
                   <Plate name={rows[0]?.room ?? s!.room}>
                     {rows.length ? `${plural(new Set(rows.map(s => s.bookcase)).size, "bookshelf", "bookshelves")}, ${plural(countBooks(rows), "book")}` : "Empty"}
-                    {!!s?.people.length && <b className="mt-0.5 block font-semibold">{status(s)}</b>}
+                    {isShared(s) && <b className="mt-0.5 block font-semibold">{status(s)}</b>}
                   </Plate>
                 </button>
               );

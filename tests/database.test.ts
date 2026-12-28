@@ -152,7 +152,7 @@ test("photos stay while a row or an undo needs them, and for 30 days", async () 
 });
 
 /* Sharing */
-interface Person { email: string; role: string; opened: boolean; approved: boolean }
+interface Person { email: string; role: string; opened: boolean; approved: boolean; kept: boolean }
 interface SharedRow { id: string; room: string; bookcase: number; shelf: number; photo: string; books: { title: string }[]; version: string }
 interface Shared { id: string; owner: string; email: string; role: string; photos: boolean; fresh: boolean; rows: SharedRow[] }
 const call = async <T>(who: string, f: string, params: unknown[] = []) => (await as(who, `select public.${f}(${params.map((_, i) => `$${i + 1}`)}) as answer`, params))[0].answer as T;
@@ -167,7 +167,7 @@ test("people see a library only while it is shared with them, and only that one"
   const study = await libraryOf(ANNA, "Study");
   assert.deepEqual(await shared(BEN), []);
   await call(ANNA, "share_library", [study, [" B@Example.com ", "b@example.com", "d@example.com"]]);
-  assert.deepEqual(await viewers(ANNA, "Study"), [{ email: "b@example.com", role: "viewer", opened: false, approved: true }, { email: "d@example.com", role: "viewer", opened: false, approved: false }]);
+  assert.deepEqual(await viewers(ANNA, "Study"), [{ email: "b@example.com", role: "viewer", opened: false, approved: true, kept: false }, { email: "d@example.com", role: "viewer", opened: false, approved: false, kept: false }]);
   const [library, ...others] = await shared(BEN);
   assert.deepEqual([library.id, library.owner, library.email, library.fresh, library.rows.length, others.length], [study, "Reader a", "a@example.com", true, 2, 0]);
   assert.deepEqual(library.rows.map(r => r.photo), ["", ""], "photos are hidden at first");
@@ -382,6 +382,94 @@ test("a library an editor empties stays until its owner ends it", async () => {
   await drop(BEN, shed, (await bens())!.rows[0]);
   await call(ANNA, "end_library", [shed]);
   assert.equal(await bens(), undefined);
+});
+
+/* Public links */
+interface Visit { room: string; owner: string; mine: boolean; rows: SharedRow[] }
+// What someone sees who hasn't signed in.
+const visit = (link: string) => db.transaction(async tx => {
+  await tx.exec("set local role anon");
+  return (await tx.query<{ answer: Visit | null }>("select public.public_library($1) as answer", [link])).rows[0].answer;
+});
+const linkTo = async (room: string) => (await call<{ room: string; link: string | null; name: string }[]>(ANNA, "my_sharing")).find(l => l.room === room)!;
+
+test("a public link shows one library's books to anyone, and nothing else", async () => {
+  await save(ANNA, "den-1-1", "Den", 1, ["Emma"], `${ANNA}/den.jpg`);
+  await db.query("insert into storage.objects (bucket_id, name) values ('shelves', $1)", [`${ANNA}/den.jpg`]);
+  const den = await libraryOf(ANNA, "Den");
+  assert.equal((await linkTo("Den")).link, null, "private at first");
+  for (const who of [BEN, STRANGER]) {
+    await assert.rejects(call(who, "publish_library", [den, "Mine"]), /isn’t yours/);
+    await assert.rejects(call(who, "end_link", [den, false]), /isn’t yours/);
+  }
+  await call(ANNA, "show_photos", [den, true]);
+  await call(ANNA, "publish_library", [den, " Anna "]);
+  const { link, name } = await linkTo("Den");
+  assert.match(link!, /^[0-9a-f]{32}$/);
+  assert.equal(name, "Anna");
+  const seen = (await visit(link!))!;
+  assert.deepEqual([seen.room, seen.owner, seen.mine, seen.rows.length, seen.rows[0].books[0].title], ["Den", "Anna", false, 1, "Emma"]);
+  assert.ok(!JSON.stringify(seen).includes(ANNA) && !JSON.stringify(seen).includes("example.com"), "no account, address or photo");
+  for (const wrong of ["", "nothing", link!.slice(1), den]) assert.equal(await visit(wrong), null);
+  assert.equal(await visit(null as unknown as string), null);
+  await call(ANNA, "publish_library", [den, " "]);
+  assert.deepEqual([(await linkTo("Den")).link, (await visit(link!))!.owner], [link, "Reader a"], "the name can change, and the link stays");
+  // Without signing in, that is all there is.
+  for (const sql of ["select public.my_sharing()", "select public.shared_with_me()", `select public.keep_library('${link}')`, "select 1 from private.library_links", "select 1 from public.shelves"]) {
+    await assert.rejects(db.transaction(async tx => { await tx.exec("set local role anon"); await tx.query(sql); }), /permission denied/, sql);
+  }
+  await assert.rejects(as(BEN, "select 1 from private.library_links"), /permission denied/);
+});
+
+test("approved people can keep a library from its link, without its photos, until the link ends", async () => {
+  const den = await libraryOf(ANNA, "Den"), { link } = await linkTo("Den"), bens = async () => (await shared(BEN)).find(l => l.id === den);
+  const sees = async () => (await as(BEN, "select 1 from storage.objects where name = $1", [`${ANNA}/den.jpg`])).length;
+  await assert.rejects(call(STRANGER, "keep_library", [link]), /Only people approved/);
+  assert.equal(await call(ANNA, "keep_library", [link]), den);
+  assert.deepEqual(await viewers(ANNA, "Den"), [], "the owner doesn't join their own library");
+  assert.equal(await call(BEN, "keep_library", [link]), den);
+  await call(BEN, "keep_library", [link]);
+  assert.deepEqual(await viewers(ANNA, "Den"), [{ email: "b@example.com", role: "viewer", opened: true, approved: true, kept: true }]);
+  assert.equal((await call<Visit>(BEN, "public_library", [link])).mine, true);
+  assert.deepEqual([(await bens())!.photos, (await bens())!.rows[0].photo, await sees()], [false, "", 0], "the owner shows photos only to people they added");
+  await assert.rejects(put(BEN, den, { bookcase: 1, shelf: 2 }, ["Dune"]), /no longer change/);
+  // A new link ends the old one, and what was kept from it.
+  await call(ANNA, "end_link", [den, true]);
+  const next = (await linkTo("Den")).link!;
+  assert.notEqual(next, link);
+  assert.deepEqual([await visit(link!), (await visit(next))!.room, await bens()], [null, "Den", undefined]);
+  await assert.rejects(call(BEN, "keep_library", [link]), /stopped working/);
+  // Adding someone by email outlasts the link.
+  await call(BEN, "keep_library", [next]);
+  await call(ANNA, "share_library", [den, ["B@example.com", "d@example.com"]]);
+  assert.deepEqual([(await bens())!.photos, await sees()], [true, 1]);
+  await call(ANNA, "end_link", [den]);
+  assert.equal(await visit(next), null);
+  assert.equal((await viewers(ANNA, "Den")).length, 2);
+  // So does changing what they can do.
+  await call(ANNA, "stop_sharing", [den, "b@example.com"]);
+  await call(ANNA, "publish_library", [den, null]);
+  await call(BEN, "keep_library", [(await linkTo("Den")).link]);
+  await call(ANNA, "set_role", [den, "b@example.com", "editor"]);
+  await call(ANNA, "end_link", [den]);
+  assert.equal((await bens())!.role, "editor");
+});
+
+test("a link ends with sharing, with its owner's approval and with the library", async () => {
+  const den = await libraryOf(ANNA, "Den"), publish = async () => { await call(ANNA, "publish_library", [den, null]); return (await linkTo("Den")).link!; };
+  const first = await publish();
+  await call(ANNA, "stop_sharing", [den, "b@example.com"]);
+  assert.ok(await visit(first), "taking one person off leaves the link");
+  await call(ANNA, "stop_sharing", [den, null]);
+  assert.deepEqual([await visit(first), (await linkTo("Den")).link, await viewers(ANNA, "Den")], [null, null, []]);
+  const second = await publish();
+  await db.exec("update private.approved_users set email = 'away@example.com' where email = 'a@example.com'");
+  assert.equal(await visit(second), null);
+  await assert.rejects(call(BEN, "keep_library", [second]), /stopped working/);
+  await db.exec("update private.approved_users set email = 'a@example.com' where email = 'away@example.com'");
+  assert.ok(await visit(second));
+  await as(ANNA, "delete from public.shelves where id = 'den-1-1'");
+  assert.equal(await visit(second), null);
 });
 
 test("deleting an account removes its rows, libraries and history", async () => {

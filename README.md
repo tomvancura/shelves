@@ -66,7 +66,7 @@ npm run build    # checks the types and builds into dist/
 - `src/components/` holds the screens, starting from `App.tsx`.
 - `src/review.ts` holds the steps of checking a scan, `src/books.ts` names and sorts books, and `src/photo.ts` cuts up the photo.
 - `src/changes.ts` describes and undoes changes. The database records them itself, in `shelf_changes`.
-- `src/components/Share.tsx` and `People.tsx` are the screens for sharing and approving.
+- `src/components/Share.tsx` and `People.tsx` are the screens for sharing and approving. `Visitor.tsx` is what someone with a public link sees.
 - `src/style.css` holds the colours and the stone, wood, leather and brass. Layout is in Tailwind classes in the components.
 - `src/sw.js` keeps the app's files on the phone, so it opens without a connection.
 
@@ -74,6 +74,7 @@ npm run build    # checks the types and builds into dist/
 
 - **People:** add or remove approved people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it, and they can't be removed there. Someone removed loses access at once, what they shared stops showing, and their books stay. Being invited to a library doesn't approve anyone.
 - **Sharing:** the owner of a library adds people by email under **Share**. Once they are approved, viewers can look at it, and see its photos only if the owner switches that on. Editors can also change it, always see the photos, and store new ones in the owner's folder. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()` and `save_shelf()`, which check who is asking every time. `save_shelf()` also refuses to overwrite a change the caller hasn't seen.
+- **Public links:** a library with a link can be looked at by anyone who has it, without signing in. The link is the page's address with `#s/` and a random code. `public_library()` is the only function open to people who haven't signed in, and it gives the books and the owner's chosen name, never photos or addresses. An approved person can keep the library as a viewer until the link is replaced or ended.
 - **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.

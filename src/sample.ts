@@ -3,7 +3,7 @@
 import { norm } from "./books.ts";
 import type { Backend, Book, Change, People, Reading, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
-const ME = "reader@example.com";
+const ME = "reader@example.com", NAME = "Sam Reader";
 const book = (title: string, author: string, category: string): Book => ({ title, author, category, dir: "down" });
 const library: Shelves = {
   "study-1-1": { room: "Study", bookcase: 1, shelf: 1, photo: "", books: [
@@ -95,11 +95,11 @@ function change(id: string, after: Shelf | null, at?: string) {
 // Made-up people. Anna and Ben share a library each, and Ben has invited someone who isn't approved yet.
 const people: People = {
   waiting: [{ email: "carol@example.com", by: "Ben Carter", yours: false }],
-  approved: [{ email: ME, manages: true }, { email: "anna.novak@example.com", manages: false }, { email: "ben.carter@example.com", manages: false }],
+  approved: [{ email: ME, manages: true }, { email: "anna.novak@example.com", manages: false }, { email: "ben.carter@example.com", manages: false }, { email: "dana@example.com", manages: false }],
 };
-const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, people: [
-  { email: "anna.novak@example.com", role: "editor", opened: true, approved: true },
-  { email: "ben.carter@example.com", role: "viewer", opened: true, approved: true },
+const viewers: Record<string, Sharing> = { study: { id: "study", room: "Study", photos: false, link: null, name: NAME, people: [
+  { email: "anna.novak@example.com", role: "editor", opened: true, approved: true, kept: false },
+  { email: "ben.carter@example.com", role: "viewer", opened: true, approved: true, kept: false },
 ] } };
 let shared: SharedLibrary[] = [
   { id: "anna-1", owner: "Anna Novak", email: "anna.novak@example.com", photos: true, fresh: true, room: "Living room", role: "editor", folder: "", shelves: {
@@ -124,12 +124,30 @@ let shared: SharedLibrary[] = [
     ] },
   } },
 ];
+// A public library: open the preview with #s/dana at the end of its address to visit it.
+const DANA: { link: string; library: SharedLibrary } = { link: "dana", library: {
+  id: "dana-1", owner: "Dana", email: "dana@example.com", photos: false, fresh: false, room: "Garden room", role: "viewer", folder: "", shelves: {
+    "garden_20room-1-1": { room: "Garden room", bookcase: 1, shelf: 1, photo: "", books: [
+      book("The Well-Tempered Garden", "Christopher Lloyd", "Gardening & nature"),
+      book("Braiding Sweetgrass", "Robin Wall Kimmerer", "Gardening & nature"),
+      book("The Secret Garden", "Frances Hodgson Burnett", "Children’s"),
+    ] },
+    "garden_20room-1-2": { room: "Garden room", bookcase: 1, shelf: 2, photo: "", books: [
+      book("Entangled Life", "Merlin Sheldrake", "Science"),
+      book("The Overstory", "Richard Powers", "Fiction"),
+    ] },
+    "garden_20room-2-1": { room: "Garden room", bookcase: 2, shelf: 1, photo: "", books: [
+      book("Second Nature", "Michael Pollan", "Gardening & nature"),
+      book("The Orchid Thief", "Susan Orlean", "Biography & memoir"),
+    ] },
+  },
+} };
 const isApproved = (email: string) => people.approved.some(p => p.email === email);
 // Every library has a record, which goes with its last row.
 function sharing(): Sharing[] {
   const rooms = new Map(Object.values(library).map(s => [norm(s.room), s.room]));
   for (const key of Object.keys(viewers)) if (!rooms.has(key)) delete viewers[key];
-  for (const [key, room] of rooms) viewers[key] ??= { id: key, room, photos: false, people: [] };
+  for (const [key, room] of rooms) viewers[key] ??= { id: key, room, photos: false, link: null, name: NAME, people: [] };
   return structuredClone(Object.values(viewers)).map(s => ({ ...s, people: s.people.map(p => ({ ...p, approved: isApproved(p.email) })) }));
 }
 
@@ -179,17 +197,33 @@ export const sample: Backend = {
     const { people: list } = viewers[id];
     for (const email of emails) {
       if (list.some(p => p.email === email)) continue;
-      list.push({ email, role, opened: false, approved: false });
+      list.push({ email, role, opened: false, approved: false, kept: false });
       if (!isApproved(email) && !people.waiting.some(p => p.email === email)) people.waiting.push({ email, by: "", yours: true });
     }
   },
-  setRole: async (id, email, role) => { for (const p of viewers[id].people) if (p.email === email) p.role = role; },
+  setRole: async (id, email, role) => { for (const p of viewers[id].people) if (p.email === email) Object.assign(p, { role, kept: false }); },
   endLibrary: async id => { delete viewers[id]; },
   async stopSharing(id, email) {
     const s = viewers[id];
     s.people = email ? s.people.filter(p => p.email !== email) : [];
-    if (!email) s.photos = false;
+    if (!email) Object.assign(s, { photos: false, link: null });
     people.waiting = people.waiting.filter(p => !p.yours || Object.values(viewers).some(v => v.people.some(q => q.email === p.email)));
+  },
+  publish: async (id, name) => { viewers[id].link ??= `sample-${id.replaceAll(" ", "_")}-1`; viewers[id].name = name.trim() || NAME; },
+  async endLink(id, renew) {
+    const s = viewers[id];
+    s.link = renew ? s.link!.replace(/\d+$/, n => String(+n + 1)) : null;
+    s.people = s.people.filter(p => !p.kept);
+  },
+  // Opening a link starts the page afresh, so the user's own one shows the library as it was at the start.
+  async visit(link) {
+    if (link === DANA.link) return { ...structuredClone(DANA.library), mine: false };
+    const room = /^sample-(.+)-\d+$/.exec(link)?.[1].replaceAll("_", " "), rows = Object.entries(library).filter(([, s]) => norm(s.room) === room);
+    return rows.length ? { room: rows[0][1].room, owner: NAME, mine: true, shelves: structuredClone(Object.fromEntries(rows)) } : null;
+  },
+  async keepLibrary() {
+    if (!shared.includes(DANA.library)) shared.push(DANA.library);
+    return DANA.library.id;
   },
   showPhotos: async (id, shown) => { viewers[id].photos = shown; },
   openedLibrary: async id => { shared = shared.map(l => l.id === id ? { ...l, fresh: false } : l); },

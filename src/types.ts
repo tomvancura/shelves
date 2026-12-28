@@ -36,13 +36,16 @@ export interface User { id: string; email?: string }
 
 // Whether someone may use the app: approved, invited to a library but not approved yet, or neither. "manages" may add and remove approved people.
 export interface Access { access: "approved" | "waiting" | "no"; manages: boolean }
-// One of the user's own libraries, and who else may look at it.
+// One of the user's own libraries, and who else may look at it. It is public while it has a link, which shows visitors "name" as its owner.
+// "kept": they found it by the link, and lose it when the link ends.
 export type Role = "viewer" | "editor";
-export interface Person { email: string; role: Role; opened: boolean; approved: boolean }
-export interface Sharing { id: string; room: string; photos: boolean; people: Person[] }
+export interface Person { email: string; role: Role; opened: boolean; approved: boolean; kept: boolean }
+export interface Sharing { id: string; room: string; photos: boolean; link: string | null; name: string; people: Person[] }
 // Someone else's library that the user may look at, or change as an editor. "fresh" until they first open it.
 // "folder" is where its photos are stored.
 export interface SharedLibrary { id: string; room: string; role: Role; folder: string; owner: string; email: string; photos: boolean; fresh: boolean; shelves: Shelves }
+// The library behind a public link, and whether whoever is signed in already has it in their Shelves.
+export interface Visit { room: string; owner: string; mine: boolean; shelves: Shelves }
 export interface People {
   waiting: { email: string; by: string; yours: boolean }[];
   approved: { email: string; manages: boolean }[];
@@ -73,7 +76,11 @@ export interface Backend {
   share(library: string, emails: string[], role: Role): Promise<unknown>;
   setRole(library: string, email: string, role: Role): Promise<unknown>;
   endLibrary(library: string): Promise<unknown>; // one that an editor left empty
-  stopSharing(library: string, email?: string): Promise<unknown>; // with everyone, unless one is named
+  stopSharing(library: string, email?: string): Promise<unknown>; // with everyone and by link, unless one person is named
+  publish(library: string, name: string): Promise<unknown>; // makes a public link, or changes the name it shows
+  endLink(library: string, renew: boolean): Promise<unknown>; // with a new one in its place, if asked
+  visit(link: string): Promise<Visit | null>; // nothing if the link has ended. Works without signing in
+  keepLibrary(link: string): Promise<string>; // gives the library's id
   showPhotos(library: string, shown: boolean): Promise<unknown>;
   openedLibrary(library: string): Promise<unknown>;
   leaveLibrary(library: string): Promise<unknown>;
