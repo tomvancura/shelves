@@ -45,11 +45,9 @@ Everything here can be done in a browser.
 2. In the repository, open **Settings > Environments** and create one named exactly `database`.
    - Leave **Required reviewers** off: merging a pull request is the approval. Tick it if you'd rather approve each database change a second time.
    - Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`.
-3. Under **Environment secrets**, add:
-   - `DATABASE_URL`: the address from step 1.
-   - `BACKUP_PASSPHRASE`: a random passphrase of at least 20 characters. Keep it in a password manager too, because the copies can't be opened without it.
+3. Under **Environment secrets**, add `DATABASE_URL`: the address from step 1.
 
-Add them as environment secrets, not repository secrets, so only `main` can use them. The publishing workflow stops if the environment accepts any branch.
+Add it as an environment secret, not a repository secret, so only `main` can use it. The publishing workflow stops if the environment accepts any branch.
 
 ### 6. Emailed codes, for people without a Google account
 1. In [Resend](https://resend.com/domains), add a domain of your own, such as `mail.tomvancura.com`, put the records it lists at your domain provider and wait until it says **Verified**.
@@ -108,9 +106,10 @@ npm run build    # checks the types and builds into dist/
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
 - **Undo:** every change to a row is kept for 30 days under **Recent changes**, at the bottom of the app. Photos are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
 - **Database changes:** each is a new file in `supabase/migrations/`, and `tests/database.test.ts` runs them all.
-  - **Merging is the approval.** After a merge to `main`, the publishing workflow saves an encrypted copy of the data, runs any new file and publishes the app, without asking again.
+  - **Merging is the approval.** After a merge to `main`, the publishing workflow runs any new file and publishes the app, without asking again or saving a copy of the data first.
   - So look before merging: the pull request's description says what each new file does and names anything that could delete data. The summary page of its **Check** run shows the whole file, with every line that mentions drop, delete or truncate.
   - If a file fails, the app isn't published, and the next run tries again.
   - Each file runs once, as one transaction, so one that fails changes nothing. Correct it in place and merge again. A file that is live can't be edited: add a new one. Don't write `begin;` or `commit;` in a file.
   - Don't change the live tables or functions in Supabase's own editor, or the files stop matching.
-- **Backups:** undo is not a backup, because it is in the same database. The Free plan has none. Each database change first saves a copy, kept for 90 days, under **Artifacts** on the run's page. It holds the app's tables, but not photos or sign-in accounts. Unzip it and open it with `gpg --decrypt --output shelves.sql shelves.sql.gpg`. Between changes, export the `shelves` table now and then.
+- **Backups:** there are none yet. Undo is not a backup, because it is in the same database, and Supabase's Free plan has none. Until there is one, export the `shelves` table now and then, and before a change that could delete data.
+  - **TODO:** back up the database on a schedule, separately from publishing. This repository is public, so the copies must be encrypted or kept somewhere private.
