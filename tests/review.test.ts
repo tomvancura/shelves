@@ -248,6 +248,45 @@ test("a sure match in Google Books makes up for Open Library failing", () => {
   assert.deepEqual([d.books[0].auto, d.books[0].look!.failed], [true, undefined]);
 });
 
+test("with no author read, the only suggestion from both catalogues together is accepted", () => {
+  const ol: Match = { ...dune, byAuthor: false }, google: Match = { title: "Dune", author: "Frank Herbert", year: 1984, gb: "abc", byAuthor: false };
+  const blank = (author = "", unsure = false) => { const d = draft("Dune", "B"); return { ...d, books: d.books.with(0, { ...d.books[0], author, unsure }) }; };
+  const first = (options: Match[], more = false, start = blank(), partial = false) => review.lookFinished(review.lookStarted(start, [query(start)]), query(start), { match: null, options, more, partial });
+  const then = (d: review.Draft, options: Match[], partial = false) => review.googleFinished(d, query(d), { match: null, options, partial });
+  const taken = (d: review.Draft) => d.books[0].auto ? d.books[0].look!.match : undefined;
+
+  assert.equal(taken(first([ol])), ol, "Google wasn’t asked");
+  assert.equal(taken(then(first([ol], true), [])), ol, "only Open Library has one");
+  assert.equal(taken(then(first([], true), [google])), google, "only Google has one");
+
+  assert.equal(taken(first([ol], true)), undefined, "Google hasn’t answered yet");
+  assert.equal(taken(then(first([ol], true), [google])), undefined, "one from each");
+  assert.equal(taken(first([ol, { ...ol, ol: "/works/2" }])), undefined, "two in Open Library");
+  assert.equal(taken(then(first([], true), [google, { ...google, gb: "def" }])), undefined, "two in Google");
+  assert.equal(taken(first([])), undefined, "none at all");
+
+  assert.equal(taken(then(first([ol], true), [], true)), undefined, "Google didn’t answer");
+  assert.equal(taken(first([ol], false, blank(), true)), undefined, "Open Library answered in part");
+  assert.equal(taken(then(first([ol], true, blank(), true), [])), undefined, "in part, then nothing from Google");
+  const start = blank(), failed = review.lookFinished(review.lookStarted(start, [query(start)]), query(start), { failed: true, more: true });
+  assert.equal(taken(then(failed, [google])), undefined, "Open Library failed");
+
+  assert.equal(taken(first([ol], false, blank("Joe Ray"))), undefined, "another author was read");
+  assert.equal(taken(first([ol], false, blank("", true))), undefined, "the spine was hard to read");
+  assert.equal(taken(then({ ...first([ol], true), begun: true }, [])), undefined, "it is on screen with something to choose from");
+});
+
+test("a book accepted by its title alone gets its author, and can be given back", () => {
+  const d = draft("Dnue"), start = { ...d, books: d.books.with(0, { ...d.books[0], author: "" }) }, q = query(start);
+  const got = review.lookFinished(review.lookStarted(start, [q]), q, { match: null, options: [{ ...dune, byAuthor: false }] });
+  const [saved] = review.toSave(got);
+  assert.deepEqual([saved.title, saved.author, saved.ol, saved.year], ["Dune", "Frank Herbert", "/works/1", 1965]);
+  assert.deepEqual([review.alone(got.books), review.alone(found(draft("Dune")).books)], [true, false]);
+  assert.equal(review.toLookUp(got).length, 0, "it isn’t searched for again");
+  const undone = review.choose(got, null);
+  assert.deepEqual([undone.books[0].title, undone.books[0].author, review.standing(undone.books[0]), review.toSave(undone)[0].ol], ["Dnue", "", "open", undefined]);
+});
+
 test("the summary counts what was identified, what needs the person and what is still being looked up", () => {
   const start = draft("Dune", "Emma", "", "Salt");
   start.books[3].unsure = true;

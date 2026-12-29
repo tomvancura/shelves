@@ -11,7 +11,8 @@ export interface Query { title: string; author: string }
 // Where a book was found: a record in Open Library, which may have a cover, or a volume in Google Books.
 export interface Source { ol?: string; cover?: number | null; gb?: string; gcover?: boolean }
 export interface Match extends Source { title: string; author: string; year: number | null; byAuthor: boolean }
-export interface Result { match: Match | null; options: Match[]; more?: boolean }
+// "partial" means that the catalogue didn't answer, or not every search, so it may have other books than these.
+export interface Result { match: Match | null; options: Match[]; more?: boolean; partial?: boolean }
 export interface Failed { failed: true; more?: boolean }
 // The parts of an Open Library record that are used here.
 export interface Doc {
@@ -212,14 +213,15 @@ export function covered(book: Query, options: Match[]) {
 
 export type Search = (q: string) => Promise<Volume[]>; // in Google Books
 const PATIENCE = 6000;
-const answers = new Map<string, Promise<Volume[]>>(); // so the same book is searched for once, until the page reloads
+const answers = new Map<string, Promise<Volume[] | undefined>>(); // so the same book is searched for once, until the page reloads
 async function askGoogle(search: Search, book: Query): Promise<Result> {
   const q = `${plain(book.title)} ${surname(book.author)}`.trim();
-  if (!answers.has(q)) answers.set(q, search(q).catch(() => { answers.delete(q); return []; }));
+  if (!answers.has(q)) answers.set(q, search(q).catch(() => { answers.delete(q); return undefined; }));
   let timer;
-  const late = new Promise<Volume[]>(give => { timer = setTimeout(give, PATIENCE, []); });
+  const late = new Promise<undefined>(give => { timer = setTimeout(give, PATIENCE, undefined); });
   const found = await Promise.race([answers.get(q)!, late]);
   clearTimeout(timer);
+  if (!found) return { match: null, options: [], partial: true };
   return fromGoogle(book, found.map(v => ({ ...v, title: readable(v.title), subtitle: readable(v.subtitle), authors: v.authors.map(readable) })));
 }
 
@@ -257,6 +259,6 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
         r = judge(b, pool);
       }
       tell(b, r);
-    } catch { tell(b, r.options.length ? r : { failed: true }); }
+    } catch { tell(b, r.options.length ? { ...r, partial: true } : { failed: true }); }
   }
 }

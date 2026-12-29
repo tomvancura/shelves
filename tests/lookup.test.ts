@@ -146,7 +146,7 @@ test("asks Google only about books that Open Library doesn't have, after giving 
   assert.deepEqual([got.Dune.length, got.Emma.length], [1, 1]);
   assert.equal((got["Collected Works"][0] as Result).more, true);
   assert.equal((got["Collected Works"][1] as Result).options[0].gb, "c");
-  assert.deepEqual(got.Lost[1], { match: null, options: [] });
+  assert.deepEqual(got.Lost[1], { match: null, options: [], partial: true }, "no answer isn’t the same as no books");
 });
 
 test("a suggestion counts as found when title, years and author agree", () => {
