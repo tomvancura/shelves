@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Covers on the right in the catalogue", notes: [
+    "When you open a book in the catalogue, its cover is now to the right of the links, as it is in the bookshelf.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Fewer wrong book suggestions", notes: [
     "Shelves no longer suggests books that only share a few common words with the one on your shelf.",
     "It searches longer for the right title, and keeps volumes and years apart.",
