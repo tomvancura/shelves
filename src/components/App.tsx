@@ -3,6 +3,7 @@ import { api, PREVIEW } from "../api.ts";
 import { asked, idFor, isStale, norm, reason, rowsIn, type Row } from "../books.ts";
 import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
 import { rowOf } from "../changes.ts";
+import { fileName, saveFile, toCsv } from "../csv.ts";
 import { forgetReview, keepReview, keptReview } from "../kept.ts";
 import { lookUp } from "../lookup.ts";
 import { reopen } from "../photo.ts";
@@ -341,6 +342,9 @@ export function App() {
       </>;
     }
   }
+  // The user's own books: those of the open library, or all of them.
+  const exported = library ? from ? [] : rowsIn(shelves, library.room) : Object.values(shelves);
+  const exportBooks = () => saveFile(fileName(library ? name : "Shelves"), toCsv(shelves, library?.room));
   const checking = !photo && draft, scanning = photo || draft;
   if (checking) bar = <PicturesBar />;
   const goHome = () => {
@@ -383,6 +387,7 @@ export function App() {
             <p className="flex flex-wrap gap-x-5">
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changelog")}>Changelog</Button>
+              {exported.some(s => s.books.length) && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={exportBooks}>{library ? "Export this library" : "Export all books"}</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("costs")}>Costs</Button>}
             </p>

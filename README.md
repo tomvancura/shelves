@@ -107,6 +107,12 @@ Yes, for 30 days. Open **Recent changes** at the bottom of the page.
 </details>
 
 <details>
+<summary><b>Can I get my books out as a file?</b></summary>
+
+Yes. Tap **Export all books** at the bottom of the main screen, or **Export this library** at the bottom of one of your libraries. You get a CSV file, which Excel, Numbers and Google Sheets open as a table, with one line for each book and where it stands. On a phone, choose where to save or send it. Photos and libraries shared with you by others aren't included.
+</details>
+
+<details>
 <summary><b>Where do my photos and titles go?</b></summary>
 
 The part of the photo that you frame is sent to Claude, the AI that reads the spines, and stored privately with your library. Titles and authors are sent to Open Library, and sometimes to Google Books, to find the right book. They aren't told whose library it is.
@@ -244,6 +250,7 @@ src/
 ├── lookup.ts       finds books in Open Library and Google Books
 ├── books.ts        names and sorts books
 ├── photo.ts        cuts up the photo
+├── csv.ts          the file that Export gives
 ├── changelog.ts    versions, in plain words
 ├── style.css       the stone, wood, leather and brass
 └── sw.js           keeps the app's files on the phone, to open offline
