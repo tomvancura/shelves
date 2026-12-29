@@ -60,9 +60,12 @@ const leave = (d: Draft): Draft => d.done ? d : { ...d, trail: [...d.trail, d.bo
 
 export const keep = (d: Draft, text: Text): Draft => current(d, b => {
   const c = { ...b, title: text.title.trim(), author: text.author.trim(), category: text.category };
-  return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false };
+  return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false, unclear: false };
 });
-export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok ? b : { ...b, unsure: false, auto: false, ok: true })));
+export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok && !b.unclear ? b : { ...b, unsure: false, auto: false, ok: true, unclear: false, later: false })));
+// Keeps a book that can't be made out, with whatever title it has, and moves on. Nothing more is asked about it in this scan.
+export const markUnclear = (d: Draft): Draft => next(leave(current(d, b => ({ ...b, auto: false, ok: true, unclear: true, later: false }))));
+export const markReadable = (d: Draft): Draft => current(d, b => ({ ...b, ok: false, unclear: false }));
 export const drop = (d: Draft): Draft => next({ ...d, books: d.books.filter((_, i) => i !== d.n), n: d.n - 1 });
 export const goTo = (d: Draft, n: number): Draft => show(leave(d), n);
 // Goes back to the book shown before, passing over any that were dropped or split since.
@@ -117,7 +120,7 @@ export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: und
 // Takes one of the suggestions, or with null goes back to what was read.
 export const choose = (d: Draft, match: Match | null): Draft => current(d, b => {
   const look = b.look!, was = look.was ?? (match ? { title: b.title, author: b.author } : undefined);
-  const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false };
+  const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false, unclear: false };
   return { ...c, look: { ...look, was, match, kept: !match, ...(!match && { more: undefined }), // nothing may move while they type
      asked: asked(c) } };
 });
@@ -125,8 +128,9 @@ export function progress(d: Draft) {
   const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
   return {
     auto: count(b => b.ok && b.auto),
-    waiting: count(b => b.look?.wait),
-    open: count(({ look: l }) => l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
+    unclear: count(b => b.unclear),
+    waiting: count(b => b.look?.wait && !b.unclear),
+    open: count(({ look: l, unclear }) => !unclear && l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
   };
 }
 
@@ -143,12 +147,13 @@ export function summary(d: Draft) {
   return { found: d.books.length, identified, looking, check };
 }
 
-// The books as they are stored.
-export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title).map(({ id: _, unsure, ok, auto, look, ar, ...b }) => {
-  const m = look?.asked === asked(b) ? look.match : null;
+// The books as they are stored. What a catalogue says about an unclear one is left out, as it may be another book.
+export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title || b.unclear).map(({ id: _, unsure, ok, auto, later, unclear, look, ar, ...b }) => {
+  const m = !unclear && look?.asked === asked(b) ? look.match : null;
   return {
     ...b,
     ...(ar && { ar: +ar.toFixed(2) }),
+    ...(unclear && { unclear }),
     ...(m && { ...(m.ol && { ol: m.ol }), ...(m.gb && { gb: m.gb }), ...(m.year && { year: m.year }), ...(m.cover && { cover: m.cover }), ...(m.gcover && { gcover: true }) }),
   };
 });

@@ -31,7 +31,7 @@ export function Summary({ draft, onChange }: Omit<Props, "say">) {
       }</p>
       <dl className="mt-4 rounded-[6px] border border-line bg-paper">
         <Count n={identified} name="Identified" what="The title and author agree with Open Library" />
-        <Count n={check} name={check === 1 ? "Needs you" : "Need you"} what="Choose the right book or correct the title" />
+        {!all && <Count n={check} name={check === 1 ? "Needs you" : "Need you"} what="Choose the right book or correct the title" />}
         {looking > 0 && <Count n={looking} name="Still being looked up" what="They move up as answers arrive" />}
       </dl>
       <NextStep onNext={() => onChange(d => begin(d))}>{all ? "Continue" : looking ? "Start checking" : `Check ${plural(check, "book")}`}</NextStep>
