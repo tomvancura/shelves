@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { api } from "../api.ts";
+import { byline } from "../authors.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
 import { googleUrl, recordUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, back, begin, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, agreed, back, begin, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
+import { Authors } from "./Authors.tsx";
 import { pointAt } from "./Crop.tsx";
 import { EDGES, Edges, foot, outlined, tapped } from "./Outline.tsx";
 import { Button, CategorySelect, Cover, Field, Input, OpenLibraryLogo, PoweredByGoogle, toTop } from "./ui.tsx";
@@ -27,19 +29,19 @@ function Pictures({ children }: { children: ReactNode }) {
 
 /* Before the first book: how many were found, and how many need the person. The numbers settle while it is open. */
 export function Summary({ draft, onChange }: Omit<Props, "say">) {
-  const { found, identified, looking, check } = summary(draft), all = identified === found;
+  const { found, identified, looking, check } = summary(draft), all = identified === found, by = agreed(draft.books);
   return (
     <section className="mx-auto max-w-[620px]">
       <Pictures><Strip draft={{ ...draft, n: -1 }} onPick={i => onChange(d => begin(d, i))} /></Pictures>
       <h2 className="mt-2.5 text-[23px]/[1.2]">{all ? `${plural(found, "book")} ready` : `${plural(found, "book")} found`}</h2>
       <p role="status" className="mt-0.5 text-mute">{
         looking ? "These numbers settle within about half a minute. You can start now."
-          : all ? "The title and author of every book agree with Open Library."
+          : all ? `The title and author of every book agree with ${by}.`
           : draft.books.some(b => b.look?.failed) ? "Open Library couldn’t be reached for some books, so compare those with their spines."
           : "Every book has been looked up."
       }</p>
       <dl className="mt-4 rounded-[6px] border border-line bg-paper">
-        <Count n={identified} name="Identified" what="The title and author agree with Open Library" />
+        <Count n={identified} name="Identified" what={`The title and author agree with ${by}`} />
         {!all && <Count n={check} name={check === 1 ? "Needs you" : "Need you"} what="Choose the right book or correct the title" />}
         {looking > 0 && <Count n={looking} name="Still being looked up" what="They move up as answers arrive" />}
       </dl>
@@ -144,7 +146,7 @@ export function Review({ draft, onChange, say }: Props) {
                 if (searchable) go(lookAgain);
               }}>
                 <Field label="Title"><Input autoCapitalize="words" enterKeyHint="search" ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
-                <Field label="Author"><Input autoCapitalize="words" enterKeyHint="search" value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
+                <Authors key={book.id} value={text.author} onChange={author => type({ author })} enterKeyHint="search" />
                 {searchable && <Button onClick={() => go(lookAgain)}>{book.look?.asked ? "Search again" : "Search for this book"}</Button>}
               </div>
             )}
@@ -184,7 +186,7 @@ function ask(book: DraftBook): { question: string; hint: string; options?: Match
   if (look.more && !look.options?.length) return { question: "Looking for this book…", hint: "It isn’t in Open Library, so Google Books is being checked.", waiting: true };
   if (look.options?.length || look.google?.length) {
     const { options = [], google = [], match, kept } = look;
-    if (match && book.auto) return { question: "Matched", hint: "The title and author agree with Open Library.", options, chosen: match };
+    if (match && book.auto) return { question: "Matched", hint: `The title and author agree with ${agreed([book])}.`, options, google, chosen: match };
     return {
       question: "Which book is this?", options, google, more: !!look.more, chosen: match, fields: kept,
       hint: kept ? "Correct the title and author if they’re wrong." : book.unsure ? "This one was hard to read, so compare it with the spine." : "Tap the one that matches the spine.",
@@ -343,7 +345,7 @@ const Linked = ({ book, chosen, onChoose, href, site }: LinkedProps) => (
       <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]"><Cover of={book} className="absolute inset-0 size-full rounded-[2px]" /></span>
       <span className="flex-1 pb-7 wrap-anywhere">
         <b className="block font-serif leading-[1.2] text-balance">{book.title}</b>
-        <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(book.author || "Unknown author", book.year)}</span>
+        <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed((chosen ? book.author : byline(book)) || "Unknown author", book.year)}</span>
       </span>
     </Choice>
     <a href={href} target="_blank" rel="noopener" aria-label={`${book.title} on ${site}`}
@@ -370,7 +372,7 @@ export function Later({ draft, onChange }: Omit<Props, "say">) {
           <li key={b.id} className="border-b border-line p-3 last:border-0">
             {hasPlace(b) && <Lettering draft={draft} book={b} />}
             <b className="block font-serif text-[17px]/[1.2] wrap-anywhere">{b.title || "No title yet"}</b>
-            <span className="block text-[15px]/[1.4] text-mute">{listed(b.author, `book ${draft.books.indexOf(b) + 1} from the left`)}</span>
+            <span className="block text-[15px]/[1.4] text-mute">{listed(byline(b), `book ${draft.books.indexOf(b) + 1} from the left`)}</span>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 *:px-2">
               <Button onClick={() => review(b)}>Review now</Button>
               <Button onClick={() => onChange(d => giveUp(d, [b]))}>Mark unclear</Button>

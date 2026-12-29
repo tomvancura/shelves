@@ -15,6 +15,21 @@ interface Item {
 }
 const FIELDS = "items(id,volumeInfo(title,subtitle,authors,publishedDate,imageLinks/thumbnail))";
 
+// Counts a search for the Costs page. If that fails, the search goes on all the same.
+async function count() {
+  try {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/record_search`, {
+      method: "POST",
+      signal: AbortSignal.timeout(2000),
+      headers: { apikey: JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  } catch (e) {
+    console.error("Search not counted", e);
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Use POST." }, 405);
@@ -41,7 +56,15 @@ Deno.serve(async (req: Request) => {
   // Google can't tell which country a server is in and refuses without one. It only affects what is for sale.
   const search = new URLSearchParams({ q, country: "US", printType: "books", maxResults: "20", fields: FIELDS });
   try {
-    const ask = () => fetch(`https://books.googleapis.com/books/v1/volumes?${search}`, { headers: { "X-Goog-Api-Key": key }, signal: AbortSignal.timeout(5000) });
+    // Counted while Google answers, so it adds no wait.
+    const ask = async () => {
+      const counted = count();
+      try {
+        return await fetch(`https://books.googleapis.com/books/v1/volumes?${search}`, { headers: { "X-Goog-Api-Key": key }, signal: AbortSignal.timeout(5000) });
+      } finally {
+        await counted;
+      }
+    };
     let res = await ask();
     if (res.status >= 500) res = await ask();
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);

@@ -139,7 +139,7 @@ test("a title used as typed is accepted, and no search changes it afterwards", (
   for (const before of [early, late, start]) {
     let d = review.accept(review.keep(before, text("My own title")));
     assert.deepEqual([d.n, review.standing(d.books[0]), review.toLookUp(d).some(b => b.id === q.id)], [1, "accepted", false]);
-    d = review.googleFinished(review.lookFinished(d, q, { match: dune, options: [dune], more: true }), q, [dune]);
+    d = review.googleFinished(review.lookFinished(d, q, { match: dune, options: [dune], more: true }), q, { match: dune, options: [dune] });
     const [saved] = review.toSave(d);
     assert.deepEqual([saved.title, saved.ol, saved.year, saved.cover], ["My own title", undefined, undefined, undefined]);
   }
@@ -206,15 +206,46 @@ test("readings with bad corners or directions are still usable", () => {
 test("a book chosen from Google Books is saved with its link and cover, and loses them if it becomes another book", () => {
   const google: Match = { title: "Dune", author: "Frank Herbert", year: 1984, gb: "abc", gcover: true, byAuthor: true };
   const start = draft("Dune"), q = query(start), early = review.lookFinished(review.lookStarted(start, [q]), q, { match: null, options: [dune], more: true });
-  const d = review.googleFinished(early, q, [google]);
-  assert.equal(review.googleFinished(review.choose(early, dune), q, [google]).books[0].look!.google!.length, 1, "it still shows if another was chosen");
-  assert.equal(review.googleFinished(review.choose(early, null), q, [google]).books[0].look!.google, undefined, "nothing moves while they type");
-  assert.equal(d.books[0].ok, undefined, "it is never accepted without asking");
+  const more = { match: null, options: [google] }, d = review.googleFinished(early, q, more);
+  assert.equal(review.googleFinished(review.choose(early, dune), q, more).books[0].look!.google!.length, 1, "it still shows if another was chosen");
+  assert.equal(review.googleFinished(review.choose(early, null), q, more).books[0].look!.google, undefined, "nothing moves while they type");
+  assert.equal(d.books[0].ok, undefined, "it is only a suggestion");
   assert.equal(review.progress(d).open, 1);
   const [saved] = review.toSave(review.choose(d, google));
   assert.deepEqual([saved.gb, saved.gcover, saved.year, saved.ol, saved.cover], ["abc", true, 1984, undefined, undefined]);
   const { gb, gcover } = editBook(saved, { title: "Emma", author: "Jane Austen", category: "" });
   assert.deepEqual([gb, gcover], [undefined, undefined]);
+});
+
+test("a sure match in Google Books is accepted like one in Open Library, but never over the person", () => {
+  const google: Match = { title: "Dune", author: "Frank Herbert", year: 1965, gb: "abc", gcover: true, byAuthor: true }, sure = { match: google, options: [google] };
+  const start = draft("Dune", "Emma"), q = query(start);
+  const early = (options: Match[], d = start) => review.lookFinished(review.lookStarted(d, [q]), q, { match: null, options, more: true });
+  const accepted = (d: review.Draft) => { const [b] = review.googleFinished(d, q, sure).books; return !!b.auto && b.look!.match === google; };
+  const late = early([dune]), begun = { ...late, begun: true };
+  assert.ok(accepted(late), "before the first book is shown");
+  assert.equal(review.summary(late).looking, 2, "it may yet be identified");
+  assert.ok(accepted({ ...early([]), begun: true }), "nothing was there to choose from yet");
+  assert.ok(accepted(review.goTo({ ...begun, n: 1 }, 1)), "another book is on screen");
+  assert.ok(!accepted(begun), "it is on screen with something to choose from");
+  assert.ok(!accepted(review.goTo(begun, 1)), "it was shown and passed over");
+  assert.ok(!accepted(review.choose(begun, dune)));
+  assert.equal(review.googleFinished(review.choose(begun, dune), q, sure).books[0].look!.match, dune);
+  assert.ok(!accepted(review.choose(begun, null)));
+  assert.ok(!accepted(review.accept(late)));
+  assert.ok(!accepted(review.markUnclear(late)));
+  assert.ok(!accepted(early([], { ...start, books: start.books.with(0, { ...start.books[0], unsure: true }) })), "the spine was hard to read");
+  const d = review.googleFinished(late, q, sure);
+  assert.deepEqual([d.books[0].title, review.toSave(d)[0].gb, review.toSave(d)[0].ol, review.summary(d).identified], ["Dune", "abc", undefined, 1]);
+  assert.equal(review.agreed(d.books), "Google Books");
+  assert.equal(review.agreed(found(d, dune, 1).books), "Open Library or Google Books");
+});
+
+test("a sure match in Google Books makes up for Open Library failing", () => {
+  const google: Match = { title: "Dune", author: "Frank Herbert", year: 1965, gb: "abc", byAuthor: true };
+  const start = draft("Dune"), q = query(start);
+  const d = review.googleFinished(review.lookFinished(review.lookStarted(start, [q]), q, { failed: true, more: true }), q, { match: google, options: [google] });
+  assert.deepEqual([d.books[0].auto, d.books[0].look!.failed], [true, undefined]);
 });
 
 test("the summary counts what was identified, what needs the person and what is still being looked up", () => {

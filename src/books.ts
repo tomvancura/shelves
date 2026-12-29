@@ -1,4 +1,5 @@
 // Naming, sorting and colouring books and rows.
+import { authorsOf } from "./authors.ts";
 import { plain } from "./lookup.ts";
 import { bounds, rectangle, tidyCorners } from "./shape.ts";
 import type { Book, Direction, Reading, SharedLibrary, Shelf, Shelves, Spot } from "./types.ts";
@@ -65,19 +66,29 @@ export function nextFreeRow(shelves: Shelves, room: string, bookcase: number) {
 
 /* Catalogue */
 export type Arrangement = "title" | "author" | "category" | "year" | "room" | "owner";
-export interface Entry { book: Book; row: Row; index: number; library?: SharedLibrary } // with a library if it is someone else's
+export interface Entry { book: Book; row: Row; index: number; library?: SharedLibrary; under?: string } // with a library if it is someone else's, and under one author of several
 // Names one book in the catalogue. The title is part of it, so that a change to the row can't put another book in its place.
-export const entryKey = ({ book, row, index, library }: Entry) => JSON.stringify([library?.id, row.id, index, book.title]);
+export const entryKey = ({ book, row, index, library, under }: Entry) => JSON.stringify([library?.id, row.id, index, book.title, under]);
 export function search(shelves: Shelves, text: string, library?: SharedLibrary): Entry[] {
   const q = norm(text);
   return Object.entries(shelves)
     .flatMap(([id, s]) => s.books.map((book, index) => ({ book, row: { ...s, id }, index, library })))
     .filter(({ book: b }) => `${nameOf(b)} ${b.author ?? ""} ${b.category ?? ""} ${b.unclear ? "unclear" : ""}`.toLowerCase().includes(q));
 }
-function heading({ book: b, row, library }: Entry, by: Arrangement) {
+// One entry for each author, so that opening a book in one place doesn't open it in the others.
+const underEach = (e: Entry): Entry[] => {
+  const names = authorsOf(e.book);
+  return names.length > 1 ? names.map(under => ({ ...e, under })) : [{ ...e, under: undefined }];
+};
+// Where an open book is after it was edited: under the same author, or the first if that one is gone.
+export function movedTo(e: Entry, book: Book): Entry {
+  const places = underEach({ ...e, book });
+  return e.under ? places.find(p => p.under === e.under) ?? places[0] : { ...e, book };
+}
+function heading({ book: b, row, library, under }: Entry, by: Arrangement) {
   switch (by) {
     case "title": return !b.title ? "Title unknown" : (b.title.replace(/^(the|an?)\s+/i, "")[0] || "#").toUpperCase();
-    case "author": return b.author || "Unknown author";
+    case "author": return under ?? authorsOf(b)[0] ?? "Unknown author";
     case "category": return b.category || "Uncategorized";
     case "year": return String(b.year || "Year unknown");
     case "room": return library ? `${row.room}, ${library.owner}` : row.room;
@@ -87,7 +98,7 @@ function heading({ book: b, row, library }: Entry, by: Arrangement) {
 const YOURS = "Yours"; // comes before the other owners
 export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] {
   const groups = new Map<string, Entry[]>();
-  for (const e of entries) {
+  for (const e of by === "author" ? entries.flatMap(underEach) : entries) {
     const h = heading(e, by);
     if (groups.has(h)) groups.get(h)!.push(e); else groups.set(h, [e]);
   }
@@ -98,10 +109,14 @@ export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] 
 
 /* Changing a saved book */
 export const asked = (b: { title: string; author?: string }) => `${plain(b.title)}|${plain(b.author)}`;
-// Another title or author is another book, so what the catalogues said no longer applies.
+// Another title or author is another book, so what the catalogues said no longer applies. Adding or removing one of several authors keeps it.
+const sameBook = (a: Book, b: Book) => {
+  const names = authorsOf(a).map(plain);
+  return plain(a.title) === plain(b.title) && (plain(a.author) === plain(b.author) || authorsOf(b).some(n => names.includes(plain(n))));
+};
 export function editBook(book: Book, text: Required<Pick<Book, "title" | "author" | "category">> & Pick<Book, "unclear">): Book {
   const next = { ...book, ...text };
-  if (asked(next) !== asked(book)) { delete next.year; delete next.cover; delete next.ol; delete next.gb; delete next.gcover; }
+  if (!sameBook(next, book)) { delete next.year; delete next.cover; delete next.ol; delete next.gb; delete next.gcover; }
   if (!next.unclear) delete next.unclear;
   return next;
 }
