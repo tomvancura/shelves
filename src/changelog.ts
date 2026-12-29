@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Fewer wrong book suggestions", notes: [
+    "Shelves no longer suggests books that only share a few common words with the one on your shelf.",
+    "It searches longer for the right title, and keeps volumes and years apart.",
+  ] },
   { size: "small", date: "2026-12-29", title: "You decide when to search again", notes: [
     "While you check a scan, changing a title or author no longer starts a search by itself. Tap Search again to look for the new title, or Use as typed to keep your own words and move on.",
     "A book you add by hand works the same way.",
