@@ -4,15 +4,15 @@ import { part, rectangle } from "./shape.ts";
 import type { Failed, Match, Result } from "./lookup.ts";
 import type { Book, Direction, Place, Reading, Spot } from "./types.ts";
 
-// What the catalogues said. It counts only while the title and author are still the ones asked about.
+// What the catalogues said about the title and author asked about. If those were changed by hand since, it is only a list to choose from.
 export interface Look extends Partial<Omit<Result, "more">> {
-  asked: string;
+  asked: string; // empty if what was typed has never been searched for
   more?: string; // what Google Books is still being asked about
   google?: Match[];
   wait?: boolean;
   failed?: boolean;
-  kept?: boolean; // "None of these" was chosen
-  was?: { title: string; author: string }; // as read, before a suggestion was chosen
+  kept?: boolean; // "None of these" was chosen, or something else was typed
+  was?: { title: string; author: string }; // as read or typed, before a suggestion was chosen
 }
 export interface DraftBook extends Read {
   id: number;
@@ -60,9 +60,12 @@ function next(d: Draft): Draft {
 }
 const leave = (d: Draft): Draft => d.done ? d : { ...d, trail: [...d.trail, d.books[d.n].id] };
 
+// Puts in what was typed. Another title or author is another book, which is only searched for if the person asks.
 export const keep = (d: Draft, text: Text): Draft => current(d, b => {
   const c = { ...b, title: text.title.trim(), author: text.author.trim(), category: text.category };
-  return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false, unclear: false };
+  if (asked(c) === asked(b)) return c;
+  const look: Look = b.look && !b.look.wait ? { ...b.look, match: null, kept: true, more: undefined } : { asked: "" };
+  return { ...c, look, ok: false, auto: false, unclear: false };
 });
 export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok && !b.unclear ? b : { ...b, unsure: false, auto: false, ok: true, unclear: false, later: false })));
 const unclear = (b: DraftBook): DraftBook => ({ ...b, auto: false, ok: true, unclear: true, later: false });
@@ -113,7 +116,7 @@ export function split(d: Draft, id: number, pieces: Read[]): Draft {
 }
 
 /* Looking books up */
-export const toLookUp = (d: Draft) => d.books.filter(b => b.title && b.look?.asked !== asked(b));
+export const toLookUp = (d: Draft) => d.books.filter(b => b.title && !b.look);
 export const lookStarted = (d: Draft, queries: { id: number; title: string; author: string }[]) => queries.reduce(
   (e, q) => change(e, q.id, b => asked(b) === asked(q) ? { ...b, look: { asked: asked(q), wait: true } } : b), d);
 export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | Failed): Draft => change(d, q.id, b => {
@@ -124,13 +127,13 @@ export const lookFinished = (d: Draft, q: { id: number; title: string; author: s
 // Adds what Google found, which comes later. It counts even if one of Open Library's suggestions was chosen meanwhile.
 export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, google: Match[]): Draft => change(d, q.id, b =>
   b.look?.more === asked(q) ? { ...b, look: { ...b.look, more: undefined, google } } : b);
-export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined }));
-// Takes one of the suggestions, or with null goes back to what was read.
+// Searches for the book as it is now. That opens it again, as there may be something to choose.
+export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined, ok: false, auto: false }));
+// Takes one of the suggestions, or with null goes back to what was there before.
 export const choose = (d: Draft, match: Match | null): Draft => current(d, b => {
-  const look = b.look!, was = look.was ?? (match ? { title: b.title, author: b.author } : undefined);
+  const look = b.look!, was = match && !(look.match && look.was) ? { title: b.title, author: b.author } : look.was;
   const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false, unclear: false };
-  return { ...c, look: { ...look, was, match, kept: !match, ...(!match && { more: undefined }), // nothing may move while they type
-     asked: asked(c) } };
+  return { ...c, look: { ...look, was, match, kept: !match, ...(!match && { more: undefined }) } }; // nothing may move while they type
 });
 export function progress(d: Draft) {
   const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
@@ -151,7 +154,7 @@ export function summary(d: Draft) {
   for (const b of d.books) {
     const at = standing(b);
     if (at === "accepted") identified++;
-    else if (at === "open" && b.title && !b.unsure && (b.look?.asked !== asked(b) || b.look.wait)) looking++;
+    else if (at === "open" && b.title && !b.unsure && (!b.look || b.look.wait)) looking++;
     else if (at !== "unclear") check++;
   }
   return { found: d.books.length, identified, looking, check };
@@ -159,7 +162,7 @@ export function summary(d: Draft) {
 
 // The books as they are stored. What a catalogue says about an unclear one is left out, as it may be another book.
 export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title || b.unclear).map(({ id: _, unsure, ok, auto, later, unclear, look, ar, ...b }) => {
-  const m = !unclear && look?.asked === asked(b) ? look.match : null;
+  const m = unclear ? null : look?.match;
   return {
     ...b,
     ...(ar && { ar: +ar.toFixed(2) }),

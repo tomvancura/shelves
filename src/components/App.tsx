@@ -351,7 +351,7 @@ export function App() {
   );
 }
 
-// Looks books up while they are being checked: new ones, and those whose title or author changed.
+// Looks books up while they are being checked: new ones, and those the person asks to search for again.
 function useLookup(draft: Draft | null, step: (next: (d: Draft) => Draft) => void) {
   const scan = useRef<number>(null), sent = useRef(new Set<string>());
   useEffect(() => {
