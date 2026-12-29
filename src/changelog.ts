@@ -9,9 +9,8 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
-  { size: "small", date: "2026-12-29", title: "Capitals as you type", notes: [
-    "When you type a title or an author, each word gets its capital by itself. Small words such as “of” and “van” stay as you type them.",
-    "Books you already have aren’t changed, and if you take a capital out, it stays out.",
+  { size: "small", date: "2026-12-29", title: "Capitals from your phone’s keyboard", notes: [
+    "When you type a title or an author on a phone, the keyboard starts each word with a capital. Tap shift for a small letter.",
   ] },
   { size: "small", date: "2026-12-29", title: "A magnifier for framing a row", notes: [
     "While you drag a brass dot, a round lens shows the corner under your thumb, enlarged.",
