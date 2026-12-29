@@ -97,6 +97,11 @@ export const backend: Backend = {
   approve: (person, approved) => call("approve_person", { person, approved }),
   loadCosts: (count, older_than) => call<Costs>("scan_costs", { count, older_than }),
 
+  async findBooks(q) {
+    const { data, error } = await sb.functions.invoke("find-books", { body: { q } });
+    if (error) throw error;
+    return data.volumes;
+  },
   readRow: async (blob, width, height) => read({ kind: "row", width, height, images: [await base64(blob)] }),
   readSpines: async blobs => read({ kind: "split", images: await Promise.all(blobs.map(base64)) }),
 };

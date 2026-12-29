@@ -2,10 +2,11 @@
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
 import { norm } from "./books.ts";
 import { seenKey } from "./tour.ts";
+import type { Volume } from "./lookup.ts";
 import type { Backend, Book, Change, People, Reading, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com", NAME = "Sam Reader";
-// A few have what Open Library adds.
+// A few have what a catalogue adds.
 const book = (title: string, author: string, category: string, found?: Pick<Book, "year" | "cover" | "ol">): Book => ({ title, author, category, dir: "down", ...found });
 const library: Shelves = {
   "study-1-1": { room: "Study", bookcase: 1, shelf: 1, photo: "", books: [
@@ -159,15 +160,25 @@ function sharing(): Sharing[] {
   return structuredClone(Object.values(viewers)).map(s => ({ ...s, people: s.people.map(p => ({ ...p, approved: isApproved(p.email) })) }));
 }
 
-// What "reading" any photo returns: easy books, then a misspelling, a missing author and a bare name.
+// What "reading" any photo returns: easy books, then a misspelling, a missing author and one that Open Library lacks.
 const SPINES: Reading[] = [
   book("Dune", "Frank Herbert", "Science fiction"),
   book("Salt", "Mark Kurlansky", "History"),
   book("The Left Hand of Darkness", "Ursula K. Le Guin", "Science fiction"),
   book("Norwegain Wood", "Haruki Murakami", "Fiction"),
   book("The Timeless Way of Building", "", "Architecture"),
-  { ...book("Le Corbusier", "", "Architecture"), unsure: true },
+  { ...book("Herzog & de Meuron 2005–2010", "", "Architecture"), unsure: true },
 ];
+
+// Some of what Google Books says about the last of them. The real one needs a key.
+const volume = (id: string, title: string, author: string, date: string, cover = false): Volume => ({ id, title, subtitle: "", authors: author ? [author] : [], date, cover });
+const GOOGLE: Record<string, Volume[]> = {
+  "herzog and de meuron 2005 2010": [
+    volume("9IlUtAEACAAJ", "Herzog & de Meuron 2005-2010", "", "2010"),
+    volume("UnwAjwEACAAJ", "Herzog & de Meuron : programa, monumento, paisaje (2005-2010)", "Jean-François Chevrier", "2004"),
+    volume("L3LRzQEACAAJ", "Herzog & de Meuron", "Jacques Herzog", "2018", true),
+  ],
+};
 
 // Reading is quick here. Add ?wait=25 to the address to wait as long as a real photo takes, in seconds.
 const WAIT = (Number(new URLSearchParams(location.search).get("wait")) || .8) * 1000;
@@ -266,6 +277,10 @@ export const sample: Backend = {
     }),
   }),
 
+  async findBooks(q) {
+    await pause(500);
+    return GOOGLE[q] ?? [];
+  },
   async readRow(_, width, height) {
     await pause(WAIT);
     const w = width / SPINES.length;

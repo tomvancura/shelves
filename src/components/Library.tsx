@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, rowsIn, type Row } from "../books.ts";
-import { recordUrl } from "../lookup.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
-import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, Toggle, toTop } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string } // from: the id of a library someone shared
@@ -233,12 +232,12 @@ function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
         : (
           <div className="text-mute">
-            {book.cover && <Cover key={book.cover} id={book.cover} className="float-right mb-2.5 ml-3.5 h-auto w-[84px]" />}
+            <Cover of={book} className="float-right mb-2.5 ml-3.5 h-auto w-[84px]" />
             <button type="button" aria-label="Close" onClick={onClose} className="absolute top-1 right-1 grid size-11 place-items-center text-2xl/none text-mute">×</button>
             <h3 className="mb-1 pr-10 text-ink">{book.title}</h3>
             <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
             <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
-            {book.ol && <p><a href={recordUrl(book.ol)} target="_blank" rel="noopener" className="underline">Open Library record</a></p>}
+            <RecordLink of={book} className="underline" />
             {!fixed && <button type="button" className="-mb-2 min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
           </div>
         )}

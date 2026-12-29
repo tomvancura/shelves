@@ -1,10 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { arrange, countBooks, entryKey, hash, leather, listed, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
-import { recordUrl } from "../lookup.ts";
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { EditBook } from "./Library.tsx";
-import { Bar, Cover, Input, Segments, Toggle, toTop } from "./ui.tsx";
+import { Bar, Cover, Input, RecordLink, Segments, Toggle, toTop } from "./ui.tsx";
 
 export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; book: string | null } // all: the catalogue includes libraries shared by others. book: the open one, by its entryKey
 
@@ -224,10 +223,10 @@ function Details({ entry, onBook, onShelf, onSave }: Pick<Props, "onBook" | "onS
         ? <EditBook book={book} onRemove={() => put(row.books.toSpliced(index, 1), null)} onSave={b => put(row.books.with(index, b), entryKey({ ...entry, book: b }))} />
         : (
           <div className="flex items-start gap-4">
-            {book.cover && <Cover key={book.cover} id={book.cover} className="mt-1 h-auto w-[84px] flex-none" />}
+            <Cover of={book} className="mt-1 h-auto w-[84px] flex-none" />
             <div className="-my-1.5 flex flex-col items-start">
               <button type="button" className={link} onClick={() => onShelf(entry)}>View in bookshelf</button>
-              {book.ol && <a href={recordUrl(book.ol)} target="_blank" rel="noopener" className={`${link} content-center`}>Open Library record</a>}
+              <RecordLink of={book} className={`${link} content-center`} />
               {(!library || canEdit(library)) && <button type="button" className={link} onClick={() => setEditing(true)}>Edit details</button>}
             </div>
           </div>

@@ -1,7 +1,7 @@
 // The controls every screen shares.
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { CATEGORIES } from "../books.ts";
-import { coverUrl } from "../lookup.ts";
+import { coverUrl, googleUrl, recordUrl, type Source } from "../lookup.ts";
 
 // Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
 export const toTop = () => { document.querySelector("main")?.scrollTo(0, 0); scrollTo(0, 0); };
@@ -88,8 +88,16 @@ export const Panel = ({ className = "", children }: { className?: string; childr
   <div className={`mx-auto max-w-[760px] border border-line bg-paper rounded-[6px] p-[clamp(14px,3vw,24px)] shadow-[0_1px_2px_#0002,0_6px_18px_#0002] ${className}`}>{children}</div>
 );
 
-// A cover from Open Library, or nothing if it doesn't load.
-export function Cover({ id, className }: { id: number; className: string }) {
-  const [broken, setBroken] = useState(false);
-  return broken ? null : <img src={coverUrl(id)} alt="" onError={() => setBroken(true)} className={`bg-oak object-cover shadow-[0_1px_3px_#0006] ${className}`} />;
+// The cover of a book that was found, or nothing if it has none or it doesn't load.
+export function Cover({ of, className }: { of: Source; className: string }) {
+  const [broken, setBroken] = useState<string>(), url = coverUrl(of);
+  return !url || broken === url ? null : <img key={url} src={url} alt="" onError={() => setBroken(url)} className={`bg-oak object-cover shadow-[0_1px_3px_#0006] ${className}`} />;
+}
+
+// Google's own picture, which it wants beside anything that comes from Google Books, unchanged. The light patch keeps it readable in the dark.
+export const PoweredByGoogle = () => <img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google" className="box-content h-[30px] w-[62px] max-w-none flex-none rounded-[4px] bg-[#f6f3ea] px-1.5 py-1 text-xs" />;
+// A link to where a saved book was found, if it was.
+export function RecordLink({ of: { ol, gb }, className }: { of: Source; className: string }) {
+  if (ol) return <a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a>;
+  return gb ? <span className="flex flex-wrap items-center gap-x-3"><a href={googleUrl(gb)} target="_blank" rel="noopener" className={className}>View on Google Books</a><PoweredByGoogle /></span> : null;
 }

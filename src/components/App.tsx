@@ -5,7 +5,7 @@ import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../shar
 import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
 import { isNew, tourSeen } from "../tour.ts";
-import { lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
+import { googleFinished, lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
@@ -347,7 +347,7 @@ export function App() {
   );
 }
 
-// Looks books up in Open Library while they are being checked: new ones, and those whose title or author changed.
+// Looks books up while they are being checked: new ones, and those whose title or author changed.
 function useLookup(draft: Draft | null, step: (next: (d: Draft) => Draft) => void) {
   const scan = useRef<number>(null), sent = useRef(new Set<string>());
   useEffect(() => {
@@ -359,6 +359,9 @@ function useLookup(draft: Draft | null, step: (next: (d: Draft) => Draft) => voi
     for (const q of due) sent.current.add(tag(q));
     const update = (next: (d: Draft) => Draft) => step(d => d.id === id ? next(d) : d);
     update(d => lookStarted(d, due));
-    void lookUp(due, (q, r) => { sent.current.delete(tag(q)); update(d => lookFinished(d, q, r)); }, () => scan.current === id);
+    void lookUp(due, {
+      done: (q, r) => { sent.current.delete(tag(q)); update(d => lookFinished(d, q, r)); },
+      more: (q, found) => update(d => googleFinished(d, q, found)),
+    }, () => scan.current === id, api.findBooks);
   }, [draft, step]);
 }

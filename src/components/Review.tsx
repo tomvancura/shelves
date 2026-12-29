@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { api } from "../api.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
-import type { Match } from "../lookup.ts";
+import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
 import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
-import { Button, CategorySelect, Cover, Field, Input, toTop } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
@@ -54,7 +54,7 @@ export function Review({ draft, onChange, say }: Props) {
     onChange(d => d.id === draft.id ? split(d, book.id, pieces) : d);
   };
 
-  const { question, hint, options, fields, waiting, chosen } = ask(book);
+  const { question, hint, options, google, more, fields, waiting, chosen } = ask(book);
   const left = draft.books.filter(b => !b.ok).length;
   // Choosing "None of these" opens the title and author, which may be off the screen.
   const pick = (match: Match | null) => {
@@ -89,7 +89,7 @@ export function Review({ draft, onChange, say }: Props) {
               <Question hint={hint}>{question}</Question>
               {book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
               {waiting && <p className="mt-3 rounded-[6px] border border-line bg-paper px-3.5 py-3 text-mute"><b className="block font-serif text-lg/[1.2] text-ink">{book.title}</b>{book.author || "Unknown author"}</p>}
-              {options && <Options options={options} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
+              {options && <Options options={options} google={google} more={more} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
             </div>
             {fields && (
               // Typing counts once both fields are left, or on Enter, so each letter isn't looked up.
@@ -120,20 +120,22 @@ export function Review({ draft, onChange, say }: Props) {
 const even = (n: number) => Array.from({ length: n }, (_, i) => (i + 1) / (n + 1));
 const pct = (v: number) => `${v * 100}%`;
 
-// What to ask about a book, from what was read and what Open Library said.
-function ask(book: DraftBook): { question: string; hint: string; options?: Match[]; chosen?: Match | null; fields?: boolean; waiting?: boolean } {
+// What to ask about a book, from what was read and what the catalogues said.
+function ask(book: DraftBook): { question: string; hint: string; options?: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; fields?: boolean; waiting?: boolean } {
   const look = book.look?.asked === asked(book) ? book.look : undefined;
   if (!book.title) {
     return hasPlace(book)
       ? { question: "What does the spine say?", hint: "Type what you can see. The title is enough.", fields: true }
       : { question: "Which book was missed?", hint: "Type its title. The author helps too.", fields: true };
   }
-  if (!look || look.wait) return { question: "Looking for this book…", hint: "Open Library is checking the title.", waiting: true };
-  if (look.options?.length) {
-    const { options, match, kept } = look;
+  if (!look || look.wait) return { question: "Looking for this book…", hint: "Checking the title in book catalogues.", waiting: true };
+  // The button at the bottom still works meanwhile, so nobody has to wait for this.
+  if (look.more && !look.options?.length) return { question: "Looking for this book…", hint: "It isn’t in Open Library, so Google Books is being checked.", waiting: true };
+  if (look.options?.length || look.google?.length) {
+    const { options = [], google = [], match, kept } = look;
     if (match && book.auto) return { question: "Matched", hint: "The title and author agree with Open Library.", options, chosen: match };
     return {
-      question: "Which book is this?", options, chosen: match, fields: kept,
+      question: "Which book is this?", options, google, more: !!look.more, chosen: match, fields: kept,
       hint: kept ? "Correct the title and author if they’re wrong." : book.unsure ? "This one was hard to read, so compare it with the spine." : "Tap the one that matches the spine.",
     };
   }
@@ -141,7 +143,7 @@ function ask(book: DraftBook): { question: string; hint: string; options?: Match
     question: "Is this right?", fields: true,
     hint: look.failed ? "Open Library couldn’t be reached, so check it against the spine."
       : book.unsure ? "This one was hard to read. Correct what you can."
-      : "It isn’t in Open Library, so check the spelling.",
+      : "It wasn’t found, so check the spelling.",
   };
 }
 
@@ -237,21 +239,34 @@ function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
   );
 }
 
-/* What Open Library found. Every suggestion stays on screen, with the chosen one marked. */
-interface OptionsProps { options: Match[]; chosen?: Match | null; none: boolean; onChoose: (match: Match | null) => void }
-const Options = ({ options, chosen, none, onChoose }: OptionsProps) => (
+/* What was found. Every suggestion stays on screen, with the chosen one marked. Google wants its own kept apart, under its name, each with a link. */
+interface OptionsProps { options: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; none: boolean; onChoose: (match: Match | null) => void }
+const Options = ({ options, google = [], more, chosen, none, onChoose }: OptionsProps) => (
   <div className="mt-2.5 grid gap-[7px]">
-    {options.map(o => (
-      <Choice key={o.ol} chosen={chosen?.ol === o.ol} onChoose={() => onChoose(o)}>
-        <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]">{o.cover && <Cover key={o.cover} id={o.cover} className="absolute inset-0 size-full rounded-[2px]" />}</span>
-        <span className="flex-1 wrap-anywhere">
-          <b className="block font-serif leading-[1.2] text-balance">{o.title}</b>
-          <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(o.author || "Unknown author", o.year)}</span>
-        </span>
-      </Choice>
-    ))}
+    {options.map(o => <Found key={o.ol} book={o} chosen={sourceId(chosen) === o.ol} onChoose={() => onChoose(o)} />)}
+    {more && <p className="mt-2 text-[15px] text-mute">Looking in Google Books too…</p>}
+    {google.length > 0 && (
+      <div role="group" aria-label="Google Books search results" className="grid gap-[7px]">
+        <p className={`flex items-center justify-between gap-3 text-[15px] text-mute ${options.length ? "mt-2" : ""}`}>Google Books search results<PoweredByGoogle /></p>
+        {google.map(o => (
+          <div key={o.gb} className="flex items-stretch gap-2">
+            <Found book={o} chosen={sourceId(chosen) === o.gb} onChoose={() => onChoose(o)} />
+            <a href={googleUrl(o.gb!)} target="_blank" rel="noopener" aria-label={`${o.title} on Google Books`} className="grid w-[58px] flex-none place-items-center text-center text-sm/[1.25] font-semibold underline underline-offset-3">Google Books</a>
+          </div>
+        ))}
+      </div>
+    )}
     <Choice chosen={none} onChoose={() => onChoose(null)}><span className="flex-1 pl-1">None of these</span></Choice>
   </div>
+);
+const Found = ({ book, chosen, onChoose }: { book: Match; chosen: boolean; onChoose: () => void }) => (
+  <Choice chosen={chosen} onChoose={onChoose}>
+    <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]"><Cover of={book} className="absolute inset-0 size-full rounded-[2px]" /></span>
+    <span className="flex-1 wrap-anywhere">
+      <b className="block font-serif leading-[1.2] text-balance">{book.title}</b>
+      <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(book.author || "Unknown author", book.year)}</span>
+    </span>
+  </Choice>
 );
 const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () => void; children: ReactNode }) => (
   <button type="button" aria-pressed={chosen} onClick={() => { if (!chosen) onChoose(); }}
