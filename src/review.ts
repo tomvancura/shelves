@@ -116,22 +116,34 @@ export function split(d: Draft, id: number, pieces: Read[]): Draft {
 }
 
 /* Looking books up */
+// With no author on the spine, nothing can confirm a title. The book is taken all the same if it is the only one that the catalogues suggest together.
+// Not if one of them couldn't be asked, as it may know of another.
+function only(b: DraftBook, { options = [], google = [], failed, partial }: Look) {
+  const all = [...options, ...google];
+  return !b.author && !failed && !partial && all.length === 1 ? all[0] : null;
+}
+// Accepts a book without asking. One found by its title alone gets its author from the catalogue too.
+const settle = (b: DraftBook, look: Look, match: Match): DraftBook => ({
+  ...b, look: { ...look, match, failed: undefined }, ok: true, auto: true, later: false,
+  ...(!b.author && { title: match.title, author: match.author, look: { ...look, match, was: { title: b.title, author: b.author } } }),
+});
 export const toLookUp = (d: Draft) => d.books.filter(b => b.title && !b.look);
 export const lookStarted = (d: Draft, queries: { id: number; title: string; author: string }[]) => queries.reduce(
   (e, q) => change(e, q.id, b => asked(b) === asked(q) ? { ...b, look: { asked: asked(q), wait: true } } : b), d);
 export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | Failed): Draft => change(d, q.id, b => {
   if (asked(b) !== asked(q) || b.look?.asked !== asked(q) || !b.look.wait) return b;
-  const sure = "match" in r && !!r.match && !b.unsure && !b.ok;
-  return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true, later: false }) };
+  const look: Look = { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, match = look.match || (look.more ? null : only(b, look));
+  return match && !b.unsure && !b.ok ? settle(b, look, match) : { ...b, look };
 });
 // Adds what Google found, which comes later. It counts even if one of Open Library's suggestions was chosen meanwhile.
 // A sure match is accepted like Open Library's, unless the person has already been asked to choose.
-export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, { match, options: google }: Result): Draft => change(d, q.id, b => {
+export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, { match: sure, options: google, partial }: Result): Draft => change(d, q.id, b => {
   if (b.look?.more !== asked(q)) return b;
-  const look: Look = { ...b.look, more: undefined, google }, shown = d.begun && !d.done && d.books[d.n]?.id === b.id;
+  const look: Look = { ...b.look, more: undefined, google, partial: b.look.partial || partial }, shown = d.begun && !d.done && d.books[d.n]?.id === b.id;
+  const match = sure || only(b, look);
   const choosing = !!look.options?.length && (shown || d.trail.includes(b.id));
   if (!match || look.match || choosing || b.unsure || b.ok) return { ...b, look };
-  return { ...b, look: { ...look, match, failed: undefined }, ok: true, auto: true, later: false };
+  return settle(b, look, match);
 });
 // Searches for the book as it is now. That opens it again, as there may be something to choose.
 export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined, ok: false, auto: false }));
@@ -152,6 +164,9 @@ export function progress(d: Draft) {
     open: count(({ look: l, unclear }) => !unclear && l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
   };
 }
+
+// Whether any book was accepted by its title alone, as the only suggestion.
+export const alone = (books: DraftBook[]) => books.some(b => b.ok && b.auto && b.look?.match && !b.look.match.byAuthor);
 
 // The catalogues that the books accepted by themselves agree with.
 export function agreed(books: DraftBook[]) {

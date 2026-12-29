@@ -177,13 +177,14 @@ sequenceDiagram
     App->>DB: Photo and books
 ```
 
-A book is accepted by itself only when **the whole title and the author agree** with a catalogue. Otherwise you choose. The rules are in [`src/lookup.ts`](src/lookup.ts), and `npm test` checks them.
+A book is accepted by itself only when **the whole title and the author agree** with a catalogue, or when no author was read and the two catalogues suggest **only one book** between them. Otherwise you choose. The rules are in [`src/lookup.ts`](src/lookup.ts) and [`src/review.ts`](src/review.ts), and `npm test` checks them.
 
 <details>
 <summary><b>More about the book lookup</b></summary>
 
 - **Open Library** gets one request a second at most, as it asks. A match adds the year, a cover and a link. If you change a title or author, or add a book by hand, it is searched for only when you ask. Books already saved are never looked up.
 - **Google Books** is asked in the background, so Open Library's suggestions never wait for it. If the title, any years in it and the author agree, the book is accepted by itself, unless you were already asked to choose.
+- **No author on the spine:** the only suggestion is accepted, and its author filled in. If a catalogue that was asked doesn't answer, you choose.
 - **Google's daily limit** is 1,000 searches, shared by everyone. It isn't asked when Open Library already suggests the same title, years and author (see `covered()`), and the same book is searched for once. Putting several titles in one search was tested on 34 books and took more searches in all. If the day's searches run out, only Open Library's suggestions show.
 - **Google's rules:** its [branding rules](https://developers.google.com/books/branding) want its results kept apart and in its order, with its "Powered by Google" picture and a link for each book. Its [terms](https://developers.google.com/books/terms) don't allow charging people for the app.
 - **Where it is stored:** year, cover and link are kept with each book in the `books` column. Only the cover's number is stored, never the picture.

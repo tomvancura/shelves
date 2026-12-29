@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Less to check when a spine has no author", notes: [
+    "When a spine doesn’t name an author and only one book is found for its title, Shelves now accepts that book by itself and fills in the author.",
+    "If it’s the wrong book, tap it in the row and choose “None of these”. Spines that were hard to read are still always checked with you.",
+  ] },
   { size: "small", date: "2026-12-29", title: "No more stray code in suggestions", notes: [
     "Some suggested titles and authors showed bits of code, such as “Homer&nbsp;”. They now read as they should.",
   ] },
