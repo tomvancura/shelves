@@ -1,11 +1,13 @@
 // The steps of checking a scan. Each takes the draft and returns the next one, so they can be tested without a screen.
 import { asked, clean, type Read } from "./books.ts";
-import type { Match, Result } from "./lookup.ts";
+import type { Failed, Match, Result } from "./lookup.ts";
 import type { Book, Direction, Reading, Spot } from "./types.ts";
 
-// What Open Library said. It counts only while the title and author are still the ones asked about.
-export interface Look extends Partial<Result> {
+// What the catalogues said. It counts only while the title and author are still the ones asked about.
+export interface Look extends Partial<Omit<Result, "more">> {
   asked: string;
+  more?: string; // what Google Books is still being asked about
+  google?: Match[];
   wait?: boolean;
   failed?: boolean;
   kept?: boolean; // "None of these" was chosen
@@ -92,28 +94,32 @@ export function split(d: Draft, id: number, pieces: Read[]): Draft {
   return i < 0 ? d : { ...d, books: d.books.toSpliced(i, 1, ...withIds(pieces)) };
 }
 
-/* Open Library */
+/* Looking books up */
 export const toLookUp = (d: Draft) => d.books.filter(b => b.title && b.look?.asked !== asked(b));
 export const lookStarted = (d: Draft, queries: { id: number; title: string; author: string }[]) => queries.reduce(
   (e, q) => change(e, q.id, b => asked(b) === asked(q) ? { ...b, look: { asked: asked(q), wait: true } } : b), d);
-export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | { failed: true }): Draft => change(d, q.id, b => {
+export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | Failed): Draft => change(d, q.id, b => {
   if (asked(b) !== asked(q) || b.look?.asked !== asked(q) || !b.look.wait) return b;
   const sure = "match" in r && !!r.match && !b.unsure && !b.ok;
-  return { ...b, look: { asked: asked(q), ...r }, ...(sure && { ok: true, auto: true }) };
+  return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true }) };
 });
+// Adds what Google found, which comes later. It counts even if one of Open Library's suggestions was chosen meanwhile.
+export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, google: Match[]): Draft => change(d, q.id, b =>
+  b.look?.more === asked(q) ? { ...b, look: { ...b.look, more: undefined, google } } : b);
 export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined }));
 // Takes one of the suggestions, or with null goes back to what was read.
 export const choose = (d: Draft, match: Match | null): Draft => current(d, b => {
   const look = b.look!, was = look.was ?? (match ? { title: b.title, author: b.author } : undefined);
   const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false };
-  return { ...c, look: { ...look, was, match, kept: !match, asked: asked(c) } };
+  return { ...c, look: { ...look, was, match, kept: !match, ...(!match && { more: undefined }), // nothing may move while they type
+     asked: asked(c) } };
 });
 export function progress(d: Draft) {
   const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
   return {
     auto: count(b => b.ok && b.auto),
     waiting: count(b => b.look?.wait),
-    open: count(({ look: l }) => l && !l.match && !l.kept && l.options?.length),
+    open: count(({ look: l }) => l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
   };
 }
 
@@ -123,6 +129,6 @@ export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title).map(({ 
   return {
     ...b,
     ...(ar && { ar: +ar.toFixed(2) }),
-    ...(m && { ol: m.ol, ...(m.year && { year: m.year }), ...(m.cover && { cover: m.cover }) }),
+    ...(m && { ...(m.ol && { ol: m.ol }), ...(m.gb && { gb: m.gb }), ...(m.year && { year: m.year }), ...(m.cover && { cover: m.cover }), ...(m.gcover && { gcover: true }) }),
   };
 });

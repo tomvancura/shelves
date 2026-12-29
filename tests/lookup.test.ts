@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { judge, surname, type Doc } from "../src/lookup.ts";
+import { covered, fromGoogle, judge, lookUp, surname, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
 
 const doc = (title: string, author: string, more: Partial<Doc> = {}): Doc => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
 
@@ -50,4 +50,48 @@ test("asks when two similar records disagree on the year", () => {
   const r = judge({ title: "Hans Hollein", author: "Hollein" }, [doc("Hans Hollein", "Hans Hollein", { first_publish_year: 1985 }), doc("Hans Hollein", "Hans Hollein", { first_publish_year: 1991 })]);
   assert.equal(r.match, null);
   assert.equal(r.options.length, 2);
+});
+
+const volume = (id: string, title: string, subtitle = "", more: Partial<Volume> = {}): Volume => ({ id, title, subtitle, authors: ["Ann Lee"], date: "1992-05", cover: true, ...more });
+
+test("keeps Google's order, and leaves out other books and repeats", () => {
+  const got = fromGoogle({ title: "Collected Works", author: "Ann Lee" }, [
+    volume("a", "Orchid Biology"), volume("b", "The Collected Works", "", { date: "", authors: [] }), volume("c", "Collected Works"), volume("d", "Collected works"), volume("e", "Collected Works", "", { date: "1999" }),
+  ]);
+  assert.deepEqual(got.map(m => [m.gb, m.author, m.year]), [["b", "", null], ["c", "Ann Lee", 1992], ["e", "Ann Lee", 1999]]);
+});
+
+test("reads a volume's years from Google's subtitle, and shows them", () => {
+  const got = fromGoogle({ title: "Ann Lee 1987–1992", author: "Lee" }, [volume("a", "Ann Lee", "Buildings 1981-1986"), volume("b", "Ann Lee", "Buildings 1987-1992")]);
+  assert.deepEqual(got.map(m => m.title), ["Ann Lee: Buildings 1987-1992"]);
+});
+
+test("asks Google only about books that Open Library doesn't have, after giving what it has", async () => {
+  const real = globalThis.fetch, asked: string[] = [], got: Record<string, (Result | Failed | Match[])[]> = {};
+  const note = (b: { title: string }, r: Result | Failed | Match[]) => { (got[b.title] ??= []).push(r); };
+  globalThis.fetch = async () => Response.json({ docs: [doc("Dune", "Frank Herbert"), doc("Emma", "Jane Austen"), doc("Emma", "Jane Austen", { first_publish_year: 1815 })] });
+  const books = [["Dune", "Frank Herbert"], ["Emma", "Jane Austen"], ["Collected Works", "Ann Lee"], ["Lost", ""]].map(([title, author]) => ({ title, author }));
+  try {
+    await lookUp(books, { done: note, more: note }, () => true, async q => {
+      asked.push(q);
+      if (q === "lost") throw new Error("offline");
+      return [volume("c", "Collected Works")];
+    });
+    await new Promise(done => setTimeout(done));
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(asked, ["collected works lee", "lost"]);
+  assert.deepEqual([got.Dune.length, got.Emma.length], [1, 1]);
+  assert.equal((got["Collected Works"][0] as Result).more, true);
+  assert.equal((got["Collected Works"][1] as Match[])[0].gb, "c");
+  assert.deepEqual(got.Lost[1], []);
+});
+
+test("a suggestion counts as found when title, years and author agree", () => {
+  const option = (title: string, byAuthor = true): Match => ({ title, author: "", year: null, byAuthor });
+  assert.ok(covered({ title: "The Hobbit", author: "Tolkien" }, [option("Hobbit")]));
+  assert.ok(!covered({ title: "Hobbit", author: "Tolkien" }, [option("Hobbit", false)]), "someone else's");
+  assert.ok(covered({ title: "Hobbit", author: "" }, [option("Hobbit", false)]), "no author was read");
+  assert.ok(!covered({ title: "Ann Lee 1987–1992", author: "" }, [option("Ann Lee")]), "no years");
+  assert.ok(covered({ title: "Ann Lee 1987–1992", author: "" }, [option("Ann Lee, buildings, 1987-1992")]));
+  assert.ok(!covered({ title: "Ann Lee 1987–1992", author: "" }, [option("Joe Ray, 1987-1992")]), "only the years agree");
 });

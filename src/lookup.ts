@@ -1,19 +1,29 @@
 // Finds books in Open Library (openlibrary.org), straight from the phone. It needs no key.
 // Books are searched ten at a time, then one by one with looser searches for those not found.
+// Google Books is asked, through the find-books function, only about books that Open Library doesn't seem to have.
 const API = "https://openlibrary.org/search.json";
 const FIELDS = "key,title,subtitle,author_name,first_publish_year,cover_i,edition_count";
 const GAP = 1100; // Open Library asks for no more than one request a second
 
 export interface Query { title: string; author: string }
-export interface Match { title: string; author: string; year: number | null; cover: number | null; ol: string; byAuthor: boolean }
-export interface Result { match: Match | null; options: Match[] }
+// Where a book was found: a record in Open Library, which may have a cover, or a volume in Google Books.
+export interface Source { ol?: string; cover?: number | null; gb?: string; gcover?: boolean }
+export interface Match extends Source { title: string; author: string; year: number | null; byAuthor: boolean }
+export interface Result { match: Match | null; options: Match[]; more?: boolean }
+export interface Failed { failed: true; more?: boolean }
 // The parts of an Open Library record that are used here.
 export interface Doc {
   key: string; title: string; subtitle?: string; author_name?: string[];
   first_publish_year?: number; cover_i?: number; edition_count?: number;
 }
 
-export const coverUrl = (id: number, size = "M") => `https://covers.openlibrary.org/b/id/${id}-${size}.jpg`;
+// A book as the find-books function returns it.
+export interface Volume { id: string; title: string; subtitle: string; authors: string[]; date: string; cover: boolean }
+
+export const coverUrl = ({ cover, gb, gcover }: Source) => cover ? `https://covers.openlibrary.org/b/id/${cover}-M.jpg`
+  : gb && gcover ? `https://books.google.com/books/content?id=${encodeURIComponent(gb)}&printsec=frontcover&img=1&zoom=1&source=gbs_api` : undefined;
+export const googleUrl = (id: string) => `https://books.google.com/books?id=${encodeURIComponent(id)}`;
+export const sourceId = (s?: Source | null) => s?.ol ?? s?.gb;
 export const recordUrl = (key: string) => `https://openlibrary.org${key}`;
 
 /* Comparing what was read with what was found */
@@ -45,6 +55,14 @@ function likeness(a: string, b: string) {
   return 1 - row[b.length] / Math.max(a.length, b.length, 1);
 }
 
+// How well a record's title fits what was read, or null if it is another book.
+function fit(want: string, title: string, full: string) {
+  const same = [title, full].some(t => bare(t) === bare(want));
+  const close = Math.max(overlap(want, title), overlap(want, full), likeness(bare(want), bare(title)) > .8 ? .9 : 0);
+  const y = years(full), other = y && years(want) && y !== years(want);
+  return same || (close >= .5 && !other) ? { same, close } : null;
+}
+
 // Sorts results for one book. "match" is set only when the whole title, with any years in it,
 // and the author's surname agree, and no comparable record gives the same book another year.
 // Anything else is at most a suggestion.
@@ -54,11 +72,11 @@ export function judge(book: Query, docs: Doc[]): Result {
   if (!want) return { match: null, options: [] };
   for (const d of docs) {
     const full = [d.title, d.subtitle].filter(Boolean).join(" ");
-    const same = [d.title, full].some(t => bare(t) === want);
+    const fits = fit(book.title, d.title, full);
+    if (!fits) continue;
+    const { same, close } = fits;
     const byAuthor = !!name && (d.author_name || []).some(a => words(a).includes(name));
-    const close = Math.max(overlap(book.title, d.title), overlap(book.title, full), likeness(want, bare(d.title)) > .8 ? .9 : 0);
     const y = years(full);
-    if (!same && (close < .5 || (y && wantYears && y !== wantYears))) continue;
     found.push({
       sure: same && byAuthor,
       score: (same ? 2 : close) + (byAuthor ? 1 : 0) + (wantYears ? (y ? 1 : -.3) : 0) + (d.cover_i ? .1 : 0) + Math.min(d.edition_count || 0, 50) / 100,
@@ -72,6 +90,19 @@ export function judge(book: Query, docs: Doc[]): Result {
   const [best, ...rivals] = options.filter(o => o.sure);
   const clear = best && rivals.every(o => o.year === best.year || o.editions * 5 <= best.editions);
   return { match: clear ? best : null, options: options.slice(0, 3) };
+}
+
+// Google's results for one book. Its rules say they stay in its order and apart from Open Library's, so this only leaves out other books.
+// None is ever taken without asking. The subtitle is shown where the title alone isn't what was read, since it often holds a volume's years.
+export function fromGoogle(book: Query, volumes: Volume[]): Match[] {
+  const name = surname(book.author), seen = new Set<string>();
+  return volumes.flatMap(({ id, title, subtitle, authors, date, cover }) => {
+    const full = [title, subtitle].filter(Boolean).join(": "), author = authors.slice(0, 2).join(", "), year = Number(/^\d{4}/.exec(date)?.[0]) || null;
+    const key = [plain(full), plain(author), year].join("|");
+    if (!id || seen.has(key) || !fit(book.title, title, full)) return [];
+    seen.add(key);
+    return [{ title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor: !!name && authors.some(a => words(a).includes(name)) }];
+  }).slice(0, 3);
 }
 
 /* Asking Open Library, one request at a time */
@@ -90,9 +121,38 @@ function ask(q: string, limit: number): Promise<Doc[]> {
 const quoted = (s: string) => `"${String(s).replace(/["\\]/g, " ").trim()}"`;
 const exact = (b: Query) => { const a = surname(b.author); return `(title:${quoted(b.title)}${a ? ` AND author:${quoted(a)}` : ""})`; };
 
-// Calls tell(book, result) once for each book. A result is { match, options } or { failed: true }.
+// Whether Open Library's suggestions already hold the book, so that Google has little to add: the title agrees, with any years in it,
+// and so does the author if one was read. Google allows 1,000 searches a day for everyone together.
+export function covered(book: Query, options: Match[]) {
+  const span = years(book.title);
+  const name = (s: string) => words(s).filter(w => !span.includes(w)).join(" ");
+  return options.some(o => span ? years(o.title) === span && overlap(name(o.title), name(book.title)) >= .5
+    : (bare(o.title) === bare(book.title) || likeness(bare(o.title), bare(book.title)) > .8) && (o.byAuthor || !surname(book.author)));
+}
+
+export type Search = (q: string) => Promise<Volume[]>; // in Google Books
+const PATIENCE = 6000;
+const answers = new Map<string, Promise<Volume[]>>(); // so the same book is searched for once, until the page reloads
+async function askGoogle(search: Search, book: Query): Promise<Match[]> {
+  const q = `${plain(book.title)} ${surname(book.author)}`.trim();
+  if (!answers.has(q)) answers.set(q, search(q).catch(() => { answers.delete(q); return []; }));
+  let timer;
+  const late = new Promise<Volume[]>(give => { timer = setTimeout(give, PATIENCE, []); });
+  const found = await Promise.race([answers.get(q)!, late]);
+  clearTimeout(timer);
+  return fromGoogle(book, found);
+}
+
+// Calls done(book, result) for each book. A result is { match, options } or { failed: true }. If it says "more", Google is being asked,
+// while Open Library goes on with the next book, and more(book, suggestions) follows, with none if Google fails or is slow.
 // wanted() is checked before every request, so a discarded scan stops asking.
-export async function lookUp<T extends Query>(books: T[], tell: (book: T, result: Result | { failed: true }) => void, wanted = () => true) {
+interface Tell<T> { done: (book: T, result: Result | Failed) => void; more?: (book: T, google: Match[]) => void }
+export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T>, wanted = () => true, search?: Search) {
+  const tell = (b: T, r: Result | Failed) => {
+    const ask = search && more && wanted() && plain(b.title) && !("match" in r && (r.match || covered(b, r.options)));
+    done(b, ask ? { ...r, more: true } : r);
+    if (ask) void askGoogle(search, b).then(found => more(b, found));
+  };
   const later: [T, Doc[]][] = [];
   for (let i = 0; i < books.length; i += 10) {
     if (!wanted()) return;

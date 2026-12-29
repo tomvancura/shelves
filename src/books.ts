@@ -86,10 +86,10 @@ export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] 
 
 /* Changing a saved book */
 export const asked = (b: { title: string; author?: string }) => `${plain(b.title)}|${plain(b.author)}`;
-// Another title or author is another book, so what Open Library said no longer applies.
+// Another title or author is another book, so what the catalogues said no longer applies.
 export function editBook(book: Book, text: Required<Pick<Book, "title" | "author" | "category">>): Book {
   const next = { ...book, ...text };
-  if (asked(next) !== asked(book)) { delete next.year; delete next.cover; delete next.ol; }
+  if (asked(next) !== asked(book)) { delete next.year; delete next.cover; delete next.ol; delete next.gb; delete next.gcover; }
   return next;
 }
 

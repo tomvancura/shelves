@@ -57,11 +57,23 @@ Add it as an environment secret, not a repository secret, so only `main` can use
 
 Codes come from Supabase, which allows one a minute to each address and 25 emails an hour in all. Gmail addresses are sent to Google sign-in instead, because Gmail treats `j.smith` and `jsmith` as one address and Supabase would make two accounts.
 
+### 7. Google Books, for books Open Library doesn't have
+1. In the Google Cloud console, enable the [Books API](https://console.cloud.google.com/apis/library/books.googleapis.com), then create an API key under [Credentials](https://console.cloud.google.com/apis/credentials) that is restricted to it.
+2. In Supabase, open **Edge Functions > Secrets** and add it as `GOOGLE_BOOKS_KEY`. Never commit it.
+3. In **Edge Functions**, create a function named exactly `find-books`, paste in `supabase/functions/find-books/index.ts` and deploy. Leave JWT verification on.
+
+Without this the app works as before, with suggestions from Open Library only.
+
 Open the address on your phone, sign in, then use **Add to Home Screen**.
 
 ## Book lookup
 
 While you review a scan, `src/lookup.ts` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
+
+When Open Library doesn't seem to have a book, the `find-books` function also searches [Google Books](https://developers.google.com/books/docs/v1/using) for its title and the author's surname. That happens in the background, so Open Library's suggestions never wait for it. Up to three more suggestions appear below them, and none is taken without asking.
+
+- **Daily limit:** Google allows 1,000 searches a day, shared by everyone. Google isn't asked when Open Library already suggests the same title, years and author (see `covered()`), and the same book is searched for once. Putting several titles in one search was tested on 34 books and took more searches in all, because most titles still needed their own. If the day's searches are used up, only Open Library's suggestions show.
+- **Google's rules:** its [branding rules](https://developers.google.com/books/branding) want its results kept apart and in its order, with its "Powered by Google" picture and a link for each book. Its [terms](https://developers.google.com/books/terms) don't allow charging people for the app.
 
 Year, cover and link are stored with each book in the existing `books` column, so the database needs no change. `npm test` checks the matching rules.
 
@@ -75,7 +87,7 @@ To see Shelves as someone who has just joined, with no books and the tour open, 
 
 To see the wait while a photo is read, add `?wait=25` to the address: the sample answer then takes 25 seconds.
 
-A preview needs no sign-in. It uses the sample books in `src/sample.ts` instead of Supabase and Claude, still looks books up in the real Open Library, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `src/backend.ts`, the type checker asks for a stand-in in `src/sample.ts`.
+A preview needs no sign-in. It uses the sample books in `src/sample.ts` instead of Supabase and Claude, still looks books up in the real Open Library, shows kept answers from Google Books, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `src/backend.ts`, the type checker asks for a stand-in in `src/sample.ts`.
 
 ## Working on it
 

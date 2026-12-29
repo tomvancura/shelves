@@ -1,0 +1,58 @@
+// Searches Google Books for a book that Open Library couldn't match. Runs on Supabase, so the key stays off the phone.
+// Secret: GOOGLE_BOOKS_KEY (required).
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const reply = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+interface Item {
+  id: string;
+  volumeInfo?: { title?: string; subtitle?: string; authors?: string[]; publishedDate?: string; imageLinks?: { thumbnail?: string } };
+}
+const FIELDS = "items(id,volumeInfo(title,subtitle,authors,publishedDate,imageLinks/thumbnail))";
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "Use POST." }, 405);
+
+  // The database checks who is calling. Only approved people can use up the day's searches.
+  const gate = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/my_access`, {
+    method: "POST",
+    headers: {
+      apikey: req.headers.get("apikey") ?? "",
+      Authorization: req.headers.get("Authorization") ?? "",
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  });
+  if (!gate.ok) return reply({ error: "Sign in again to look up books." }, 401);
+  if ((await gate.json())?.access !== "approved") return reply({ error: "This account isn’t approved." }, 403);
+
+  const key = Deno.env.get("GOOGLE_BOOKS_KEY");
+  if (!key) return reply({ error: "Google Books isn’t set up." }, 503);
+
+  const { q } = await req.json().catch(() => ({})) ?? {};
+  if (typeof q !== "string" || !q.trim() || q.length > 400) return reply({ error: "Send a title to look for." }, 400);
+
+  // Google can't tell which country a server is in and refuses without one. It only affects what is for sale.
+  const search = new URLSearchParams({ q, country: "US", printType: "books", maxResults: "20", fields: FIELDS });
+  try {
+    const ask = () => fetch(`https://books.googleapis.com/books/v1/volumes?${search}`, { headers: { "X-Goog-Api-Key": key }, signal: AbortSignal.timeout(5000) });
+    let res = await ask();
+    if (res.status >= 500) res = await ask();
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    const { items = [] } = await res.json() as { items?: Item[] };
+    return reply({
+      volumes: items.map(({ id, volumeInfo: v = {} }) => ({
+        id, title: v.title ?? "", subtitle: v.subtitle ?? "", authors: v.authors ?? [], date: v.publishedDate ?? "", cover: !!v.imageLinks?.thumbnail,
+      })),
+    });
+  } catch (e) {
+    console.error("Google Books", e);
+    return reply({ error: "Google Books couldn’t be reached." }, 502);
+  }
+});

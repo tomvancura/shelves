@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-28", title: "More books found", notes: [
+    "When Open Library doesn’t seem to have a book you scanned, Shelves now looks in Google Books too. Its suggestions are listed below the others, and you choose.",
+    "For this, the book’s title and author are sent to Google, but nothing about you or your library.",
+  ] },
   { size: "new", date: "2026-12-28", title: "A quick tour", notes: [
     "New to Shelves? A short tour shows you how it works, in five pictures. It opens by itself the first time you sign in.",
     "See it again whenever you like: tap the question mark at the top.",

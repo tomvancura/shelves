@@ -1,3 +1,5 @@
+import type { Volume } from "./lookup.ts";
+
 // Which way the lettering on a spine runs in the photo.
 export type Direction = "down" | "up" | "across" | "over";
 
@@ -11,9 +13,11 @@ export interface Book extends Partial<Place> {
   category?: string;
   dir?: Direction;
   ar?: number; // the photo's width divided by its height
-  year?: number; // these three come from Open Library
+  year?: number; // the rest comes from where the book was found
   cover?: number;
-  ol?: string;
+  ol?: string; // in Open Library
+  gb?: string; // or in Google Books, and whether it has a cover there
+  gcover?: boolean;
 }
 
 export interface Spot { room: string; bookcase: number; shelf: number }
@@ -94,6 +98,7 @@ export interface Backend {
   approve(email: string, approved: boolean): Promise<unknown>;
   loadCosts(count: number, olderThan?: number): Promise<Costs>; // the scans come newest first
 
+  findBooks(q: string): Promise<Volume[]>; // in Google Books
   readRow(photo: Blob, width: number, height: number): Promise<Reading[]>;
   readSpines(photos: Blob[]): Promise<Reading[]>;
 }

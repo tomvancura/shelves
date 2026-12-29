@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asked, clean } from "../src/books.ts";
+import { asked, clean, editBook } from "../src/books.ts";
 import type { Match } from "../src/lookup.ts";
 import * as review from "../src/review.ts";
 
@@ -101,4 +101,18 @@ test("only what belongs to the book is stored", () => {
 test("readings with bad corners or directions are still usable", () => {
   const b = clean({ title: " A ", dir: "sideways", x0: 5, x1: 2, y0: 0, y1: 1 }, 4);
   assert.deepEqual([b.title, b.dir, b.x0, asked(b)], ["A", "down", undefined, "a|"]);
+});
+
+test("a book chosen from Google Books is saved with its link and cover, and loses them if it becomes another book", () => {
+  const google: Match = { title: "Dune", author: "Frank Herbert", year: 1984, gb: "abc", gcover: true, byAuthor: true };
+  const start = draft("Dune"), q = query(start), early = review.lookFinished(review.lookStarted(start, [q]), q, { match: null, options: [dune], more: true });
+  const d = review.googleFinished(early, q, [google]);
+  assert.equal(review.googleFinished(review.choose(early, dune), q, [google]).books[0].look!.google!.length, 1, "it still shows if another was chosen");
+  assert.equal(review.googleFinished(review.choose(early, null), q, [google]).books[0].look!.google, undefined, "nothing moves while they type");
+  assert.equal(d.books[0].ok, undefined, "it is never accepted without asking");
+  assert.equal(review.progress(d).open, 1);
+  const [saved] = review.toSave(review.choose(d, google));
+  assert.deepEqual([saved.gb, saved.gcover, saved.year, saved.ol, saved.cover], ["abc", true, 1984, undefined, undefined]);
+  const { gb, gcover } = editBook(saved, { title: "Emma", author: "Jane Austen", category: "" });
+  assert.deepEqual([gb, gcover], [undefined, undefined]);
 });
