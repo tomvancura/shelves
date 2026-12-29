@@ -5,7 +5,7 @@ import { asked, hasPlace, listed, plural } from "../books.ts";
 import { finished } from "../capitals.ts";
 import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, progress, split, standing, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, back, begin, choose, drop, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
@@ -25,6 +25,35 @@ function Pictures({ children }: { children: ReactNode }) {
   useLayoutEffect(() => setBar(document.getElementById("pictures")), []); // before anything is painted
   return bar && createPortal(<div className="mx-auto max-w-[620px]">{children}</div>, bar);
 }
+
+/* Before the first book: how many were found, and how many need the person. The numbers settle while it is open. */
+export function Summary({ draft, onChange }: Omit<Props, "say">) {
+  const { found, identified, looking, check } = summary(draft), all = identified === found;
+  return (
+    <section className="mx-auto max-w-[620px]">
+      <Pictures><Strip draft={{ ...draft, n: -1 }} onPick={i => onChange(d => begin(d, i))} /></Pictures>
+      <h2 className="mt-2.5 text-[23px]/[1.2]">{all ? `${plural(found, "book")} ready` : `${plural(found, "book")} found`}</h2>
+      <p role="status" className="mt-0.5 text-mute">{
+        looking ? "These numbers settle within about half a minute. You can start now."
+          : all ? "The title and author of every book agree with Open Library."
+          : draft.books.some(b => b.look?.failed) ? "Open Library couldn’t be reached for some books, so compare those with their spines."
+          : "Every book has been looked up."
+      }</p>
+      <dl className="mt-4 rounded-[6px] border border-line bg-paper">
+        <Count n={identified} name="Identified" what="The title and author agree with Open Library" />
+        {!all && <Count n={check} name={check === 1 ? "Needs you" : "Need you"} what="Choose the right book or correct the title" />}
+        {looking > 0 && <Count n={looking} name="Still being looked up" what="They move up as answers arrive" />}
+      </dl>
+      <NextStep onNext={() => onChange(d => begin(d))}>{all ? "Continue" : looking ? "Start checking" : `Check ${plural(check, "book")}`}</NextStep>
+    </section>
+  );
+}
+const Count = ({ n, name, what }: { n: number; name: string; what: string }) => (
+  <div className="flex items-center gap-3.5 border-b border-line px-3.5 py-2.5 last:border-0">
+    <dt><b className="block font-semibold">{name}</b><span className="block text-[15px]/[1.3] text-mute">{what}</span></dt>
+    <dd className="order-first w-10 flex-none text-right font-serif text-[27px]/[1] font-bold tabular-nums">{n}</dd>
+  </div>
+);
 
 /* Check one book at a time. Each asks one question, and the green button at the bottom is always the next step. */
 export function Review({ draft, onChange, say }: Props) {
@@ -204,7 +233,7 @@ const Fix = ({ name, what, onPick }: { name: string; what: string; onPick: () =>
 // How a book is marked in the row. Whatever lies over the photo is see-through, so that the spine can still be read.
 const MARKS = {
   accepted: { say: "accepted", look: "bg-[#1f9a5266] inset-ring inset-ring-[#8fe0ae]", sign: "✓", tint: "bg-green text-cream" },
-  unclear: { say: "unclear", look: "bg-[#d5cec1a6] inset-ring inset-ring-[#f4efe5]", sign: "?", tint: "bg-[#f4efe5] text-black" },
+  unclear: { say: "unclear", look: "bg-[#d5cec1a6] inset-ring inset-ring-[#f4efe5]", sign: "?", tint: "bg-[#f4efe5] text-[#17100a]" },
   later: { say: "for later", look: "border border-[#fff8]", sign: "", tint: "" },
   open: { say: "to check", look: "border border-[#fff8]", sign: "", tint: "" },
 };

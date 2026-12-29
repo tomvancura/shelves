@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Keep books you can’t make out", notes: [
+    "If a spine can’t be read while you check a scan, choose “I can’t make it out” under “Something wrong with this book?”. The book is saved in its place and marked unclear, even without a title.",
+    "Search for “unclear” to find these books later, and use Edit details to correct them.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Pictures stay in view while you check a scan", notes: [
     "The row and the close-up of the book stay in place, and only the questions below them scroll. With your phone on its side, the whole page still scrolls.",
   ] },

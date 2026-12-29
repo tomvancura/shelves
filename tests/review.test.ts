@@ -143,6 +143,26 @@ test("a book chosen from Google Books is saved with its link and cover, and lose
   assert.deepEqual([gb, gcover], [undefined, undefined]);
 });
 
+test("the summary counts what was identified, what needs the person and what is still being looked up", () => {
+  const start = draft("Dune", "Emma", "", "Salt");
+  start.books[3].unsure = true;
+  assert.deepEqual(review.summary(start), { found: 4, identified: 0, looking: 2, check: 2 }, "no title or a hard spine always needs the person");
+  let d = review.lookStarted(start, [query(start), query(start, 1)]);
+  assert.equal(review.summary(d).looking, 2);
+  d = found(d);
+  assert.deepEqual(review.summary(d), { found: 4, identified: 1, looking: 1, check: 2 });
+  d = review.lookFinished(d, query(d, 1), { failed: true });
+  assert.deepEqual(review.summary(d), { found: 4, identified: 1, looking: 0, check: 3 });
+  assert.equal(review.summary({ ...d, books: d.books.with(1, { ...d.books[1], later: true }) }).check, 3, "one for later still needs the person");
+});
+
+test("the check begins at the first book that needs the person, at the one tapped, or at the end if none does", () => {
+  const d = review.begin(found(draft("Dune", "Emma")));
+  assert.deepEqual([d.n, d.done, d.trail], [1, false, []]);
+  assert.equal(review.begin(found(draft("Dune", "Emma")), 0).n, 0);
+  assert.ok(review.begin(found(draft("Dune"))).done);
+});
+
 test("a saved book without a title has a name to show, sort and search by", () => {
   const books = [{ title: "Zola" }, { title: "", unclear: true }, { title: "Dun", unclear: true }];
   const found = search({ a: { room: "Study", bookcase: 1, shelf: 1, photo: "", books } }, "unclear");
