@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Search usage on the Costs page", notes: [
+    "Whoever runs Shelves can see on the Costs page how many of the day's 1,000 Google Books searches are used, and how many were made in the last 30 days.",
+  ] },
   { size: "new", date: "2026-12-29", title: "Books with several authors", notes: [
     "A book now keeps all of its authors, and you can add or remove them one by one.",
     "Arranged by author, the catalogue lists a book under each of them. It still counts as one book.",

@@ -287,6 +287,7 @@ export const sample: Backend = {
       return { name, email, month: sum(recent), month_scans: recent.length, total: sum(own), scans: own.length };
     }),
   }),
+  loadSearches: async () => ({ since: new Date(now - 45 * 864e5).toISOString().slice(0, 10), today: 26, month: 412, busiest: 87 }),
 
   async findBooks(q) {
     await pause(500);
