@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import type { Standing } from "../review.ts";
 import { bookAt, outline } from "../shape.ts";
 import type { Place } from "../types.ts";
 
@@ -14,6 +15,14 @@ export function outlined(b: Partial<Place>) {
     ...(b.corners && { clipPath: `polygon(${inside(b).map(([x, y]) => `${x}% ${y}%`).join(",")})`, border: 0, boxShadow: "none" }),
   };
 }
+// The sign at the foot of a book in the review's row. On one that leans it moves along to stay on the spine.
+export function foot(b: Partial<Place>) {
+  if (!b.corners) return;
+  const [tl, tr, br, bl] = inside(b), at = (i: number) => (tl[i] + tr[i]) / 2 * .12 + (bl[i] + br[i]) / 2 * .88;
+  return { left: `${at(0)}%`, top: `${at(1)}%`, bottom: "auto", translate: "-50% -50%" };
+}
+// The colours that go with MARKS in Review.tsx.
+export const EDGES: Record<Standing, string> = { accepted: "stroke-[#8fe0ae]", unclear: "stroke-[#f4efe5]", later: "stroke-[#fff8]", open: "stroke-[#fff8]" };
 // The edges of a book that leans, in place of its button's border. Half of each line is cut off. "chosen" marks it like the border of any other.
 export const Edges = ({ of: b, line, chosen }: { of: Partial<Place>; line: string; chosen: boolean }) => {
   if (!b.corners) return null;
