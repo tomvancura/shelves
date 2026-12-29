@@ -10,8 +10,9 @@ export interface Release { size: Size; date: string; title: string; notes: strin
 
 const RELEASES: Release[] = [
   { size: "new", date: "2026-12-29", title: "Export your books to a file", notes: [
-    "Tap Export all books at the bottom of the main screen to get a file that Excel, Numbers and Google Sheets can open. Inside one of your libraries, Export this library gives you just that one.",
-    "It lists each book’s title, author, category and year, and where it stands. Photos aren’t in it, and neither are libraries that others share with you.",
+    "Tap Export all books at the bottom of the main screen to get a list that Excel, Numbers and Google Sheets can open. Inside one of your libraries, Export this library gives you just that one.",
+    "It lists each book’s title, author, category and year, and where it stands. Libraries that others share with you aren’t in it.",
+    "Choose Books and photos to get the photos of your rows too, together in one ZIP file.",
   ] },
   { size: "small", date: "2026-12-29", title: "Shorter sign-in codes", notes: [
     "The code we email you to sign in now has 6 digits.",
