@@ -48,12 +48,11 @@ A short tour opens the first time. Tap **?** at the top to see it again.
     <td><img src="docs/images/check.png" alt="A close-up of a spine that says Walden, and the matching book chosen below it"></td>
     <td><img src="docs/images/find.png" alt="A search for walden, which says the book is in the Study, bookshelf 1, row 2, book 7 from the left"></td>
   </tr>
-  <tr>
-    <td valign="top">Tap <b>Photograph a row</b>. Drag the brass dots around one row, say which library, bookshelf and row it is, and tap <b>Read this row</b>. It takes about half a minute.</td>
-    <td valign="top">Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. Then tap <b>Save row</b>.</td>
-    <td valign="top">Type part of a title or an author's name. Open the book and tap <b>View in bookshelf</b> to see it in its place.</td>
-  </tr>
 </table>
+
+1. **Photograph.** Tap **Photograph a row**. Drag the brass dots around one row, say which library, bookshelf and row it is, and tap **Read this row**. It takes about half a minute.
+2. **Check.** Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. Then tap **Save row**.
+3. **Find.** Type part of a title or an author's name. Open the book and tap **View in bookshelf** to see it in its place.
 
 **For a good photo:** get one whole row in the frame, hold the phone straight, and make sure you can read the spines yourself.
 
@@ -70,8 +69,6 @@ See a bookshelf **Drawn** or in the **Photos** you took. The **Catalogue** lists
 
 ### Share a library
 
-<img src="docs/images/share.png" alt="The sharing screen, with a choice of private, specific people or public, and two people added" width="260" align="right">
-
 Open a library and tap **Share**. You choose who gets in, and can change your mind at any time.
 
 | | Looks at books | Sees photos | Changes books |
@@ -81,11 +78,13 @@ Open a library and tap **Share**. You choose who gets in, and can change your mi
 | **A viewer** | ✅ | if you allow it | – |
 | **Anyone with a public link** | ✅ | – | – |
 
+<p align="center">
+  <img src="docs/images/share.png" alt="The sharing screen, with a choice of private, specific people or public, and two people added" width="280">
+</p>
+
 People you add by email also need to be approved for Shelves before they can open it. Public links work for everyone.
 
 Libraries that others share with you appear on your main screen. To include them in a search, switch from **Yours** to **All**.
-
-<br clear="all">
 
 ### Questions
 
