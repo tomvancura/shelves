@@ -61,6 +61,8 @@ export interface People {
 export interface Scan { id: number; at: string; by: string | null; kind: "row" | "split"; books: number | null; dollars: number | null } // no books: the answer couldn't be used. No dollars: the price isn't known
 export interface Spender { name: string | null; email: string | null; month: number; month_scans: number; total: number; scans: number }
 export interface Costs { since: string | null; unpriced: number; people: Spender[]; scans: Scan[] }
+// How many searches Shelves has sent to Google Books, by its own count. "month" is the last 30 days and "busiest" the most in one of them.
+export interface Searches { since: string | null; today: number; month: number; busiest: number }
 
 // Which row to change: in the user's own libraries unless one is named, and only if it is still at the version they saw.
 export interface RowRef { library?: string; id?: string; version?: string }
@@ -100,6 +102,7 @@ export interface Backend {
   loadPeople(): Promise<People>;
   approve(email: string, approved: boolean): Promise<unknown>;
   loadCosts(count: number, olderThan?: number): Promise<Costs>; // the scans come newest first
+  loadSearches(): Promise<Searches>;
 
   findBooks(q: string): Promise<Volume[]>; // in Google Books
   readRow(photo: Blob, width: number, height: number): Promise<Reading[]>;

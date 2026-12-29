@@ -2,21 +2,28 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-const env: Record<string, string> = { SUPABASE_URL: "https://db.example" };
+const env: Record<string, string> = { SUPABASE_URL: "https://db.example", SUPABASE_SECRET_KEYS: '{"default":"server"}' };
 let handle: (req: Request) => Promise<Response>;
 Object.assign(globalThis, { Deno: { env: { get: (name: string) => env[name] }, serve: (f: typeof handle) => { handle = f; } } });
 const file = "../supabase/functions/find-books/index.ts"; // in a variable, because the type checker doesn't know Deno
 await import(file);
 
-let access: string, answers: Response[], sent: { url: URL; key: string }[];
+let counting: () => Response, counted: string[], access: string, answers: Response[], sent: { url: URL; key: string }[];
 beforeEach(() => {
   env.GOOGLE_BOOKS_KEY = "secret";
   access = "approved";
   answers = [Response.json({ items: [{ id: "a", volumeInfo: { title: "Dune", authors: ["Frank Herbert"], publishedDate: "1984", imageLinks: { thumbnail: "x" } } }, { id: "b" }] })];
   sent = [];
+  counting = () => new Response(null, { status: 204 });
+  counted = [];
 });
 globalThis.fetch = async (url, init) => {
   if (String(url) === "https://db.example/rest/v1/rpc/my_access") return Response.json({ access, manages: false });
+  if (String(url) === "https://db.example/rest/v1/rpc/record_search") {
+    counted.push((init!.headers as Record<string, string>).apikey);
+    assert.equal(init!.body, "{}", "nothing about the search is kept");
+    return counting();
+  }
   sent.push({ url: new URL(String(url)), key: (init!.headers as Record<string, string>)["X-Goog-Api-Key"] });
   return answers.shift()!;
 };
@@ -39,7 +46,7 @@ test("asks Google nothing for someone who isn't approved, without a key or witho
   for (const body of [{}, null, { q: " " }, { q: 5 }, { q: "x".repeat(401) }]) assert.equal((await find(body)).status, 400);
   delete env.GOOGLE_BOOKS_KEY;
   assert.equal((await find()).status, 503);
-  assert.equal(sent.length, 0);
+  assert.deepEqual([sent.length, counted.length], [0, 0]);
 });
 
 test("tries once more when Google stumbles, but not when the day's searches are used up", async () => {
@@ -48,4 +55,14 @@ test("tries once more when Google stumbles, but not when the day's searches are 
   answers = [new Response("", { status: 429 })];
   assert.equal((await find()).status, 502);
   assert.equal(sent.length, 3);
+  assert.deepEqual(counted, ["server", "server", "server"], "each search is counted, the second try too");
+});
+
+test("a search that can't be counted still gives its books", async () => {
+  const book = answers[0].clone();
+  counting = () => new Response("no such function", { status: 404 });
+  assert.equal((await find()).status, 200);
+  answers = [book];
+  counting = () => { throw new Error("offline"); };
+  assert.equal((await find()).status, 200);
 });

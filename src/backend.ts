@@ -1,7 +1,7 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Access, Backend, Costs, People, Reading, SharedLibrary, Sharing, Shelf, Shelves, Visit } from "./types.ts";
+import type { Access, Backend, Costs, People, Reading, Searches, SharedLibrary, Sharing, Shelf, Shelves, Visit } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -96,6 +96,7 @@ export const backend: Backend = {
   loadPeople: () => call<People>("people"),
   approve: (person, approved) => call("approve_person", { person, approved }),
   loadCosts: (count, older_than) => call<Costs>("scan_costs", { count, older_than }),
+  loadSearches: () => call<Searches>("search_usage"),
 
   async findBooks(q) {
     const { data, error } = await sb.functions.invoke("find-books", { body: { q } });
