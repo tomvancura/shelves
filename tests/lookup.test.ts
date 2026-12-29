@@ -61,6 +61,11 @@ test("keeps Google's order, and leaves out other books and repeats", () => {
   assert.deepEqual(got.map(m => [m.gb, m.author, m.year]), [["b", "", null], ["c", "Ann Lee", 1992], ["e", "Ann Lee", 1999]]);
 });
 
+test("takes the copy with a cover when Google has a book twice, in the first one's place", () => {
+  const got = fromGoogle({ title: "Collected Works", author: "Lee" }, [volume("a", "Collected Works", "", { cover: false }), volume("b", "Collected Works", "", { date: "1999" }), volume("c", "Collected Works")]);
+  assert.deepEqual(got.map(m => [m.gb, m.gcover]), [["c", true], ["b", true]]);
+});
+
 test("reads a volume's years from Google's subtitle, and shows them", () => {
   const got = fromGoogle({ title: "Ann Lee 1987–1992", author: "Lee" }, [volume("a", "Ann Lee", "Buildings 1981-1986"), volume("b", "Ann Lee", "Buildings 1987-1992")]);
   assert.deepEqual(got.map(m => m.title), ["Ann Lee: Buildings 1987-1992"]);

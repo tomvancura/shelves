@@ -243,26 +243,38 @@ function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
 interface OptionsProps { options: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; none: boolean; onChoose: (match: Match | null) => void }
 const Options = ({ options, google = [], more, chosen, none, onChoose }: OptionsProps) => (
   <div className="mt-2.5 grid gap-[7px]">
-    {options.map(o => <Found key={o.ol} book={o} chosen={sourceId(chosen) === o.ol} onChoose={() => onChoose(o)} />)}
+    {options.length > 0 && (
+      <From name="Open Library">
+        {options.map(o => <Found key={o.ol} book={o} chosen={sourceId(chosen) === o.ol} onChoose={() => onChoose(o)} />)}
+      </From>
+    )}
     {more && <p className="mt-2 text-[15px] text-mute">Looking in Google Books too…</p>}
     {google.length > 0 && (
-      <div role="group" aria-label="Google Books search results" className="grid gap-[7px]">
-        <p className={`flex items-center justify-between gap-3 text-[15px] text-mute ${options.length ? "mt-2" : ""}`}>Google Books search results<PoweredByGoogle /></p>
+      <From name="Google Books" logo={<PoweredByGoogle />}>
         {google.map(o => (
-          <div key={o.gb} className="flex items-stretch gap-2">
-            <Found book={o} chosen={sourceId(chosen) === o.gb} onChoose={() => onChoose(o)} />
-            <a href={googleUrl(o.gb!)} target="_blank" rel="noopener" aria-label={`${o.title} on Google Books`} className="grid w-[58px] flex-none place-items-center text-center text-sm/[1.25] font-semibold underline underline-offset-3">Google Books</a>
+          <div key={o.gb} className="relative">
+            <Found book={o} chosen={sourceId(chosen) === o.gb} onChoose={() => onChoose(o)} linked />
+            <a href={googleUrl(o.gb!)} target="_blank" rel="noopener" aria-label={`${o.title} on Google Books`}
+              className="absolute bottom-0 left-[59px] flex h-9 items-center text-[15px] underline underline-offset-3 peer-aria-pressed:text-cream">View on Google Books</a>
           </div>
         ))}
-      </div>
+      </From>
     )}
     <Choice chosen={none} onChoose={() => onChoose(null)}><span className="flex-1 pl-1">None of these</span></Choice>
   </div>
 );
-const Found = ({ book, chosen, onChoose }: { book: Match; chosen: boolean; onChoose: () => void }) => (
+// The suggestions from one catalogue, under its name.
+const From = ({ name, logo, children }: { name: string; logo?: ReactNode; children: ReactNode }) => (
+  <div role="group" aria-label={`${name} search results`} className="grid gap-[7px] not-first:mt-3">
+    <h3 className="flex min-h-[26px] items-center justify-between gap-3 border-b border-line pb-1 text-[17px]/[1.2]">{name} search results{logo}</h3>
+    {children}
+  </div>
+);
+// "linked" leaves room for a link under the text, which can't be inside the button.
+const Found = ({ book, chosen, onChoose, linked }: { book: Match; chosen: boolean; onChoose: () => void; linked?: boolean }) => (
   <Choice chosen={chosen} onChoose={onChoose}>
     <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]"><Cover of={book} className="absolute inset-0 size-full rounded-[2px]" /></span>
-    <span className="flex-1 wrap-anywhere">
+    <span className={`flex-1 wrap-anywhere ${linked ? "pb-7" : ""}`}>
       <b className="block font-serif leading-[1.2] text-balance">{book.title}</b>
       <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(book.author || "Unknown author", book.year)}</span>
     </span>
@@ -270,7 +282,7 @@ const Found = ({ book, chosen, onChoose }: { book: Match; chosen: boolean; onCho
 );
 const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () => void; children: ReactNode }) => (
   <button type="button" aria-pressed={chosen} onClick={() => { if (!chosen) onChoose(); }}
-    className="group flex min-h-[46px] w-full items-center gap-3 rounded-[6px] border border-line bg-paper py-1.5 pr-3 pl-2 text-left aria-pressed:border-green aria-pressed:bg-green aria-pressed:text-cream">
+    className="group peer flex min-h-[46px] w-full items-center gap-3 rounded-[6px] border border-line bg-paper py-1.5 pr-3 pl-2 text-left aria-pressed:border-green aria-pressed:bg-green aria-pressed:text-cream">
     {children}
     <span aria-hidden="true" className="grid size-[21px] flex-none place-items-center rounded-full border-[1.5px] border-line text-sm/none font-bold text-transparent group-aria-pressed:border-gold group-aria-pressed:bg-gold group-aria-pressed:text-sepia">✓</span>
   </button>

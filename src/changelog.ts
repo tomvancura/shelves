@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-28", title: "Tidier Google suggestions", notes: [
+    "While you check a scan, the suggestions now sit under the name of the catalogue they come from: Open Library or Google Books.",
+    "Suggestions from Google Books now line up with the others, with the link inside each one, and more of them show a cover.",
+  ] },
   { size: "new", date: "2026-12-28", title: "More books found", notes: [
     "When Open Library doesn’t seem to have a book you scanned, Shelves now looks in Google Books too. Its suggestions are listed below the others, and you choose.",
     "For this, the book’s title and author are sent to Google, but nothing about you or your library.",
