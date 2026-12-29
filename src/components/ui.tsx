@@ -94,8 +94,9 @@ export function Cover({ of, className }: { of: Source; className: string }) {
   return !url || broken === url ? null : <img key={url} src={url} alt="" onError={() => setBroken(url)} className={`bg-oak object-cover shadow-[0_1px_3px_#0006] ${className}`} />;
 }
 
-// Google's own picture, which it wants beside anything that comes from Google Books, unchanged. The light patch keeps it readable in the dark.
-export const PoweredByGoogle = () => <img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google" className="box-content h-[30px] w-[62px] max-w-none flex-none rounded-[4px] bg-[#f6f3ea] px-1.5 py-1 text-xs" />;
+// Google's own picture, which it wants beside anything that comes from Google Books, unchanged. It has no sharper
+// one, so it is shown small. In the dark it needs a light patch to be readable.
+export const PoweredByGoogle = () => <img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google" className="box-content h-[22px] w-[46px] max-w-none flex-none rounded-[3px] bg-[light-dark(#0000,#e9e2d0)] px-1 py-0.5 text-[9px]" />;
 // A link to where a saved book was found, if it was.
 export function RecordLink({ of: { ol, gb }, className }: { of: Source; className: string }) {
   if (ol) return <a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a>;

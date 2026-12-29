@@ -95,14 +95,16 @@ export function judge(book: Query, docs: Doc[]): Result {
 // Google's results for one book. Its rules say they stay in its order and apart from Open Library's, so this only leaves out other books.
 // None is ever taken without asking. The subtitle is shown where the title alone isn't what was read, since it often holds a volume's years.
 export function fromGoogle(book: Query, volumes: Volume[]): Match[] {
-  const name = surname(book.author), seen = new Set<string>();
-  return volumes.flatMap(({ id, title, subtitle, authors, date, cover }) => {
+  const name = surname(book.author), seen = new Map<string, Match>();
+  for (const { id, title, subtitle, authors, date, cover } of volumes) {
     const full = [title, subtitle].filter(Boolean).join(": "), author = authors.slice(0, 2).join(", "), year = Number(/^\d{4}/.exec(date)?.[0]) || null;
     const key = [plain(full), plain(author), year].join("|");
-    if (!id || seen.has(key) || !fit(book.title, title, full)) return [];
-    seen.add(key);
-    return [{ title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor: !!name && authors.some(a => words(a).includes(name)) }];
-  }).slice(0, 3);
+    if (!id || !fit(book.title, title, full)) continue;
+    const twin = seen.get(key); // Google often has a book twice, once without its cover
+    if (!twin) seen.set(key, { title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor: !!name && authors.some(a => words(a).includes(name)) });
+    else if (cover && !twin.gcover) Object.assign(twin, { gb: id, gcover: true });
+  }
+  return [...seen.values()].slice(0, 3);
 }
 
 /* Asking Open Library, one request at a time */
