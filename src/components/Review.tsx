@@ -94,6 +94,8 @@ export function Review({ draft, onChange, say }: Props) {
 
   const { question, hint, options, google, more, fields, waiting, chosen } = ask(book);
   const { left, later } = progress(draft);
+  // What is typed differs from what was searched for. It is only searched for when asked, and can also be used as it is.
+  const typed = !!fields && !!text.title.trim() && asked(text) !== book.look?.asked, searchable = typed || (!!fields && !!book.look?.failed);
   // Choosing "None of these" opens the title and author, which may be off the screen.
   const pick = (match: Match | null) => {
     flushSync(() => go(d => choose(d, match)));
@@ -127,7 +129,7 @@ export function Review({ draft, onChange, say }: Props) {
           <>
             <div aria-live="polite">
               <Question hint={hint}>{question}</Question>
-              {!book.unclear && book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
+              {!book.unclear && !fields && book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
               {book.unclear && <Button look="link" onClick={() => {
                 flushSync(() => go(markReadable));
                 title.current?.focus();
@@ -136,11 +138,14 @@ export function Review({ draft, onChange, say }: Props) {
               {options && <Options options={options} google={google} more={more} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
             </div>
             {fields && (
-              // Typing counts once both fields are left, or on Enter, so each letter isn't looked up.
-              <div className="mt-3 grid gap-2.5" onBlur={e => { if (typing && !e.currentTarget.contains(e.relatedTarget)) go(); }}
-                onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLElement).blur(); }}>
-                <Field label="Title"><Input autoCapitalize="words" ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
-                <Field label="Author"><Input autoCapitalize="words" value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
+              <div className="mt-3 grid gap-2.5" onKeyDown={e => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
+                e.target.blur();
+                if (searchable) go(lookAgain);
+              }}>
+                <Field label="Title"><Input autoCapitalize="words" enterKeyHint="search" ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
+                <Field label="Author"><Input autoCapitalize="words" enterKeyHint="search" value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
+                {searchable && <Button onClick={() => go(lookAgain)}>{book.look?.asked ? "Search again" : "Search for this book"}</Button>}
               </div>
             )}
             {(fields || chosen) && (
@@ -155,7 +160,7 @@ export function Review({ draft, onChange, say }: Props) {
             </Help>
             <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onLater={() => go(postpone)} onNext={() => go(book.unclear ? markUnclear : accept)}
               disabled={!book.unclear && (!text.title.trim() || (!book.ok && !!options && !chosen && !fields))}>
-              {book.ok && !typing ? "Next" : fields || waiting ? "Use this title" : chosen ? "Use this book" : "Choose a book"}
+              {book.ok && asked(text) === asked(book) ? "Next" : typed ? "Use as typed" : fields || waiting ? "Use this title" : chosen ? "Use this book" : "Choose a book"}
             </NextStep>
           </>
         )}
@@ -167,7 +172,7 @@ const pct = (v: number) => `${v * 100}%`;
 
 // What to ask about a book, from what was read and what the catalogues said.
 function ask(book: DraftBook): { question: string; hint: string; options?: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; fields?: boolean; waiting?: boolean } {
-  const look = book.look?.asked === asked(book) ? book.look : undefined;
+  const { look } = book;
   if (book.unclear) return { question: book.title || "Unclear book", hint: "It’s marked as unclear, and is saved in its place in the row." };
   if (!book.title) {
     return hasPlace(book)
@@ -187,7 +192,8 @@ function ask(book: DraftBook): { question: string; hint: string; options?: Match
   }
   return {
     question: "Is this right?", fields: true,
-    hint: look.failed ? "Open Library couldn’t be reached, so check it against the spine."
+    hint: look.asked !== asked(book) ? "This is what you typed. You can use it as it is, or search for it."
+      : look.failed ? "Open Library couldn’t be reached, so check it against the spine."
       : book.unsure ? "This one was hard to read. Correct what you can."
       : "It wasn’t found, so check the spelling.",
   };
