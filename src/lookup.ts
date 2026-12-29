@@ -49,13 +49,16 @@ function overlap(a: string, b: string) {
   const x = new Set(words(a)), y = new Set(words(b));
   return x.size && y.size ? 2 * [...x].filter(w => y.has(w)).length / (x.size + y.size) : 0;
 }
-// How closely two titles are spelled, from 0 to 1.
+// How closely two titles are spelled, from 0 to 1. Two letters that changed places count as one mistake.
 function likeness(a: string, b: string) {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i), above = row;
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0));
-    row = next;
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], above[j - 2] + 1);
+    }
+    [above, row] = [row, next];
   }
   return 1 - row[b.length] / Math.max(a.length, b.length, 1);
 }
@@ -65,39 +68,79 @@ const NUMBERS = ["i one", "ii two", "iii three", "iv four", "v five", "vi six", 
 const VOLUME = new RegExp(`\\b(?:vol|volume|book|part) (\\d{1,3}|${NUMBERS.flat().join("|")})\\b`, "g");
 const numbered = (s: string) => plain(s).replace(VOLUME, (_, n) => `volume ${NUMBERS.findIndex(names => names.includes(n)) + 1 || Number(n)}`);
 const volume = (s: string) => (/\bvolume (\d{1,3})\b/.exec(numbered(s)) ?? / (\d{1,3})$/.exec(numbered(s)))?.[1];
+// The words that tell one title from another. Years are compared apart from these.
+const SMALL = new Set("a an the of and in on for to with by from at de la le el der die das und et y en".split(" "));
+function telling(s: string) {
+  const all = numbered(s).split(" ").filter(w => w && !years(s).includes(w)), big = all.filter(w => !SMALL.has(w));
+  return [...new Set(big.length ? big : all)];
+}
+const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 4 && likeness(a, b) >= .75);
+// Whether two titles are the same but for a misread letter or two, or a space ("Postmodern" and "Post-Modern").
+function near(a: string, b: string) {
+  const x = telling(a), y = telling(b), joined = (s: string) => bare(s).replaceAll(" ", "");
+  return years(a) === years(b) && volume(a) === volume(b) && (likeness(joined(a), joined(b)) >= .9
+    || (x.length === y.length && x.every(w => y.some(v => alike(w, v))) && y.every(w => x.some(v => alike(w, v)))));
+}
+// Books about a book, which often carry its title and even its author.
+const ABOUT = /\b(summary (and analysis )?of|(study|reading|readers|teachers) guide|readers companion|sparknotes|cliffs ?notes|instaread|bookrags|unofficial)\b/;
 
-// How well a record's title fits what was read, or null if it is another book.
-function fit(want: string, title: string, full: string) {
-  const same = [title, full].some(t => bare(t) === bare(want));
-  const close = Math.max(overlap(want, title), overlap(want, full), likeness(bare(want), bare(title)) > .8 ? .9 : 0);
-  const y = years(full), other = y && years(want) && y !== years(want);
-  return same || (close >= .5 && !other) ? { same, close } : null;
+interface Fit { same: boolean; whole: boolean; close: number; byAuthor: boolean; other: boolean }
+// How well a record fits what was read, or null if it is another book.
+// "whole" is the same title, give or take a misread letter, and "other" is a book by someone else.
+function fit(book: Query, title: string, subtitle: string | undefined, authors: string[], year: number | null): Fit | null {
+  const want = book.title, full = [title, subtitle].filter(Boolean).join(" "), names = surnames(book.author);
+  const byAuthor = isBy(names, authors);
+  const other = names.length > 0 && !byAuthor && authors.some(a => plain(a));
+  if (ABOUT.test(plain([full, ...authors].join(" "))) && !ABOUT.test(plain(want))) return null;
+  const span = years(want), its = years(full), number = volume(want), another = volume(full);
+  if ((span && its && its !== span) || (number && another && another !== number)) return null;
+  const same = [title, full].some(t => bare(t) === bare(want)), whole = same || near(want, title) || near(want, full);
+
+  const w = telling(want);
+  const [close, all, inside, several] = [title, full].map((t): [number, boolean, boolean, boolean] => {
+    const r = telling(t), hits = w.filter(x => r.some(y => alike(x, y))).length;
+    return [2 * hits / (w.length + r.length), hits === w.length, hits > 1 && hits >= r.length, hits > 1]; // inside: a series name was read too
+  }).reduce((a, b) => [Math.max(a[0], b[0]), a[1] || b[1], a[2] || b[2], a[3] || b[3]]);
+  const result = { same, whole, close: whole ? Math.max(close, .9) : close, byAuthor, other };
+
+  // Without the years that were read, it may be another volume. Its own year has to allow for them.
+  if (span && !its) {
+    const end = Number(span.slice(-4)), alone = close === 1;
+    return year && year >= end - 1 && alone && (byAuthor || (!other && w.length > 1 && year <= end + 5)) ? result : null;
+  }
+  if (whole) return result;
+  if (byAuthor) return (all && (span || w.length > 1 || bare(full).startsWith(bare(want) + " "))) || inside || (several && close >= .6) ? result : null;
+  // Someone else's book needs more of the title, unless no author was read. An editor or a publisher may have been read as the author.
+  return (other ? (all || inside) && (span || (all && w.length > 2)) : (all && w.length > 1) || inside || (several && close >= .7)) ? result : null;
+}
+// Leaves only the books with the title that was read, by its author, if there are any.
+function narrow<T extends Fit>(book: Query, found: T[]) {
+  const best = found.filter(o => o.whole && !o.other);
+  return best.some(o => o.byAuthor || !surname(book.author)) ? best : found;
 }
 
 // Sorts results for one book. "match" is set only when the whole title, with any years in it,
 // and the author's surname agree, and no comparable record gives the same book another year.
 // Anything else is at most a suggestion.
 export function judge(book: Query, docs: Doc[]): Result {
-  const names = surnames(book.author), want = bare(book.title), wantYears = years(book.title), seen = new Set<string>();
-  const found: (Match & { sure: boolean; score: number; editions: number })[] = [];
-  if (!want) return { match: null, options: [] };
+  const wantYears = years(book.title), seen = new Set<string>();
+  const all: (Match & Fit & { sure: boolean; score: number; editions: number })[] = [];
+  if (!bare(book.title)) return { match: null, options: [] };
   for (const d of docs) {
-    const full = [d.title, d.subtitle].filter(Boolean).join(" ");
-    const fits = fit(book.title, d.title, full);
+    const fits = fit(book, d.title, d.subtitle, d.author_name || [], d.first_publish_year || null);
     if (!fits) continue;
-    const { same, close } = fits;
-    const byAuthor = isBy(names, d.author_name);
-    const y = years(full);
-    found.push({
-      sure: same && byAuthor,
+    const { same, close, byAuthor } = fits, y = years([d.title, d.subtitle].join(" "));
+    all.push({
+      ...fits, sure: same && byAuthor,
       score: (same ? 2 : close) + (byAuthor ? 1 : 0) + (wantYears ? (y ? 1 : -.3) : 0) + (d.cover_i ? .1 : 0) + Math.min(d.edition_count || 0, 50) / 100,
-      byAuthor, editions: d.edition_count || 1,
+      editions: d.edition_count || 1,
       title: d.title, author: joinAuthors(d.author_name || []),
       year: d.first_publish_year || null, cover: d.cover_i || null, ol: d.key,
     });
   }
+  const found = narrow(book, all);
   found.sort((a, b) => b.score - a.score);
-  const options = found.filter(o => { const k = [plain(o.title), plain(o.author), o.year].join("|"); return !seen.has(k) && !!seen.add(k); });
+  const options = found.filter(o => { const k = [plain(o.title), words(o.author).sort().join(" "), o.year].join("|"); return !seen.has(k) && !!seen.add(k); });
   const [best, ...rivals] = options.filter(o => o.sure);
   const clear = best && rivals.every(o => o.year === best.year || o.editions * 5 <= best.editions);
   return { match: clear ? best : null, options: options.slice(0, 3) };
@@ -106,16 +149,18 @@ export function judge(book: Query, docs: Doc[]): Result {
 // Google's results for one book. Its rules say they stay in its order and apart from Open Library's, so this only leaves out other books.
 // "match" follows the same rule as for Open Library, but looks at the subtitle too. The subtitle is shown where the title alone isn't what was read, since it often holds a volume's years.
 export function fromGoogle(book: Query, volumes: Volume[]): Result {
-  const names = surnames(book.author), seen = new Map<string, Match>(), sure = new Set<Match>();
-  for (const { id, title, subtitle, authors, date, cover } of volumes) {
-    const full = [title, subtitle].filter(Boolean).join(": "), author = joinAuthors(authors), year = Number(/^\d{4}/.exec(date)?.[0]) || null;
-    const key = [plain(full), plain(author), year].join("|"), fits = fit(book.title, title, full);
-    if (!id || !fits) continue;
-    const byAuthor = isBy(names, authors);
+  const seen = new Map<string, Match>(), sure = new Set<Match>();
+  const found = volumes.flatMap(v => {
+    const year = Number(/^\d{4}/.exec(v.date)?.[0]) || null, fits = v.id ? fit(book, v.title, v.subtitle, v.authors, year) : null;
+    return fits ? [{ ...v, ...fits, year }] : [];
+  });
+  for (const { id, title, subtitle, authors, year, cover, byAuthor, same } of narrow(book, found)) {
+    const full = [title, subtitle].filter(Boolean).join(": "), author = joinAuthors(authors);
+    const key = [plain(full), plain(author), year].join("|");
     let twin = seen.get(key); // Google often has a book twice, once without its cover
     if (!twin) seen.set(key, twin = { title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor });
     else if (cover && !twin.gcover) Object.assign(twin, { gb: id, gcover: true });
-    if (fits.same && byAuthor && years(full) === years(book.title) && volume(full) === volume(book.title)) sure.add(twin);
+    if (same && byAuthor && years(full) === years(book.title) && volume(full) === volume(book.title)) sure.add(twin);
   }
   const options = [...seen.values()].slice(0, 3), [best, ...rivals] = sure;
   return { match: best && options.includes(best) && rivals.every(o => o.year === best.year) ? best : null, options };
@@ -144,7 +189,7 @@ export function covered(book: Query, options: Match[]) {
   const span = years(book.title);
   const name = (s: string) => words(s).filter(w => !span.includes(w)).join(" ");
   return options.some(o => span ? years(o.title) === span && overlap(name(o.title), name(book.title)) >= .5
-    : (bare(o.title) === bare(book.title) || likeness(bare(o.title), bare(book.title)) > .8) && (o.byAuthor || !surname(book.author)));
+    : near(o.title, book.title) && (o.byAuthor || !surname(book.author)));
 }
 
 export type Search = (q: string) => Promise<Volume[]>; // in Google Books
@@ -188,7 +233,7 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
     let r = judge(b, pool);
     try {
       for (const [q, limit] of tries) {
-        if (r.match || r.options.some(o => o.byAuthor)) break;
+        if (r.match || covered(b, r.options)) break;
         if (!wanted()) return;
         pool.push(...await ask(q, limit));
         r = judge(b, pool);

@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Fewer wrong book suggestions", notes: [
+    "Shelves no longer suggests books that only share a few common words with the one on your shelf.",
+    "It searches longer for the right title, and keeps volumes and years apart.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Search usage on the Costs page", notes: [
     "Whoever runs Shelves can see on the Costs page how many of the day's 1,000 Google Books searches are used, and how many were made in the last 30 days.",
   ] },
