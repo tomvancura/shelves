@@ -1,7 +1,8 @@
 // The steps of checking a scan. Each takes the draft and returns the next one, so they can be tested without a screen.
 import { asked, clean, type Read } from "./books.ts";
+import { part, rectangle } from "./shape.ts";
 import type { Failed, Match, Result } from "./lookup.ts";
-import type { Book, Direction, Reading, Spot } from "./types.ts";
+import type { Book, Direction, Place, Reading, Spot } from "./types.ts";
 
 // What the catalogues said. It counts only while the title and author are still the ones asked about.
 export interface Look extends Partial<Omit<Result, "more">> {
@@ -83,10 +84,10 @@ export const turn = (d: Draft): Draft => current(d, b => ({ ...b, dir: (["across
 // Cuts are level lines across the turned picture, from 0 at the top to 1. The parts come back in shelf order.
 export function parts(b: DraftBook, cuts: number[]): Read[] {
   const edges = [0, ...cuts.toSorted((x, y) => x - y), 1], t = TURNS[b.dir];
-  const { x0, x1, y0, y1 } = b as Required<Book>;
+  const { x0, x1, y0, y1 } = b as Required<Book>, ar = b.ar || 1, lean = b.corners && rectangle(b, ar, 1);
   return edges.slice(1).map((edge, i) => {
     const [p, q] = t > 1 ? [1 - edge, 1 - edges[i]] : [edges[i], edge];
-    const place = t % 2
+    const place: Place = lean ? part(lean, t % 2 ? [p, 0, q, 1] : [0, p, 1, q], ar, 1) : t % 2
       ? { x0: x0 + (x1 - x0) * p, x1: x0 + (x1 - x0) * q, y0, y1 }
       : { x0, x1, y0: y0 + (y1 - y0) * p, y1: y0 + (y1 - y0) * q };
     return { title: "", author: "", category: "", unsure: true, dir: b.dir, ar: b.ar, ...place };

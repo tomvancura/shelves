@@ -1,0 +1,34 @@
+import type { MouseEvent } from "react";
+import { bookAt, outline } from "../shape.ts";
+import type { Place } from "../types.ts";
+
+const pct = (v: number) => `${v * 100}%`;
+// The corners of a book as shares of the box round it, in percent.
+const inside = (b: Partial<Place>) => outline(b).map(([x, y]) => [(x - b.x0!) / (b.x1! - b.x0!) * 100, (y - b.y0!) / (b.y1! - b.y0!) * 100]);
+
+/* Where a book's button goes on its row's photo. One that leans is cut to its own shape, so that it is only tapped there. */
+export function outlined(b: Partial<Place>) {
+  const { x0 = 0, x1 = 1, y0 = 0, y1 = 1 } = b.y1! > b.y0! ? b : { x0: b.x0, x1: b.x1 };
+  return {
+    left: pct(x0), top: pct(y0), width: pct(x1 - x0), height: pct(y1 - y0),
+    ...(b.corners && { clipPath: `polygon(${inside(b).map(([x, y]) => `${x}% ${y}%`).join(",")})`, border: 0, boxShadow: "none" }),
+  };
+}
+// The edges of a book that leans, in place of its button's border. Half of each line is cut off. "chosen" marks it like the border of any other.
+export const Edges = ({ of: b, line, chosen }: { of: Partial<Place>; line: string; chosen: boolean }) => {
+  if (!b.corners) return null;
+  const points = inside(b).map(p => p.join()).join(" ");
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full fill-none *:[vector-effect:non-scaling-stroke]">
+      {chosen && <polygon points={points} strokeWidth="9" className="stroke-black" />}
+      <polygon points={points} strokeWidth={chosen ? 6 : 2} className={`${line} in-focus-visible:stroke-gold in-focus-visible:stroke-6`} />
+    </svg>
+  );
+};
+// The book that was tapped. Outlines can overlap, and the one on top isn't always the one meant. A key press has no place, so it counts for its own button.
+export function tapped(e: MouseEvent<HTMLElement>, books: Partial<Place>[], own: number) {
+  const photo = e.currentTarget.parentElement!, r = photo.getBoundingClientRect();
+  if (!e.detail) return own;
+  const at = bookAt(books, (e.clientX - r.left - photo.clientLeft) / photo.clientWidth, (e.clientY - r.top - photo.clientTop) / photo.clientHeight);
+  return at < 0 ? own : at;
+}

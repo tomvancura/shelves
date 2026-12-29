@@ -1,5 +1,6 @@
 // Naming, sorting and colouring books and rows.
 import { plain } from "./lookup.ts";
+import { bounds, rectangle, tidyCorners } from "./shape.ts";
 import type { Book, Direction, Reading, SharedLibrary, Shelf, Shelves, Spot } from "./types.ts";
 
 // The same list is in supabase/functions/read-spines/index.ts. Older books keep any other category they have.
@@ -35,9 +36,15 @@ export function idFor(shelves: Shelves, s: Spot) {
   const row = rowsIn(shelves, norm(s.room)).find(r => r.bookcase === s.bookcase && r.shelf === s.shelf), id = rowId(s);
   return row?.id ?? (id in shelves ? crypto.randomUUID() : id);
 }
+// A book's own width and height, as shares of the photo's. For one that leans they are measured along its edges.
+export function size(b: Book) {
+  if (!b.corners) return { w: b.x1! - b.x0!, h: b.y1! - b.y0! };
+  const { w, h } = rectangle(b, b.ar || 6, 1);
+  return { w: w / (b.ar || 6), h };
+}
 // Whether a book lies flat on the shelf: its lettering runs across, and it is wider than it is tall.
 export const isFlat = (b: Book) => b.dir === "across" && hasPlace(b) && hasHeight(b)
-  && (b.x1! - b.x0!) * (b.ar || 6) > (b.y1! - b.y0!) * 1.3;
+  && size(b).w * (b.ar || 6) > size(b).h * 1.3;
 
 export type Row = Shelf & { id: string };
 export const roomKeys = (shelves: Shelves) => [...new Set(Object.values(shelves).map(s => norm(s.room)))].sort();
@@ -103,5 +110,10 @@ export function clean(o: Reading, ar: number | undefined, width = 1, height = 1)
     dir: DIRECTIONS.includes(o.dir!) ? o.dir as Direction : "down", ar,
   };
   const [x0, y0, x1, y1] = [o.x0! / width, o.y0! / height, o.x1! / width, o.y1! / height].map(v => Math.min(1, Math.max(0, v)));
-  return [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0 ? { ...b, x0, y0, x1, y1 } : b;
+  if (![x0, y0, x1, y1].every(Number.isFinite) || x1 <= x0 || y1 <= y0) return b;
+  const c = o.corners, corners = c && ar ? tidyCorners([c.tlx! / width, c.tly! / height, c.trx! / width, c.try! / height, c.brx! / width, c.bry! / height, c.blx! / width, c.bly! / height], b.dir, ar) : undefined;
+  if (!corners) return { ...b, x0, y0, x1, y1 };
+  // Corners that are somewhere else than the box belong to another book, so the box is trusted.
+  const around = bounds(corners), cx = (around.x0 + around.x1) / 2, cy = (around.y0 + around.y1) / 2;
+  return cx > x0 && cx < x1 && cy > y0 && cy < y1 ? { ...b, ...around, corners } : { ...b, x0, y0, x1, y1 };
 }

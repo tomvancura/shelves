@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
-import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, rowsIn, type Row } from "../books.ts";
+import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, rowsIn, size as sizeOf, type Row } from "../books.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
+import { Edges, outlined, tapped } from "./Outline.tsx";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
@@ -173,8 +174,8 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
   const spine = ([b, i]: [Book, number], flat: boolean) => {
     const h = hash(b.title), lines = flat ? [b.title] : lettering(b.title), long = Math.max(...lines.map(l => l.length)) > 18;
     const size = flat ? { height: 22 + h % 8 } : {
-      width: Math.max(lines.length > 1 ? 34 : 0, Math.round(hasPlace(b) ? between(25, (b.x1! - b.x0!) * 1000, 62) : 27 + h % 18)),
-      height: Math.round(hasHeight(b) ? between(126, (b.y1! - b.y0!) * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
+      width: Math.max(lines.length > 1 ? 34 : 0, Math.round(hasPlace(b) ? between(25, sizeOf(b).w * 1000, 62) : 27 + h % 18)),
+      height: Math.round(hasHeight(b) ? between(126, sizeOf(b).h * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
     };
     return (
       <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
@@ -212,14 +213,15 @@ function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: b
     <div className="relative inline-block h-[178px] align-bottom">
       <img src={url} alt={`Photo of row ${row.shelf}`} className="h-[178px] max-w-none" />
       {row.books.map((b, i) => hasPlace(b) && (
-        <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
+        <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
           className="absolute rounded-[3px] border border-[#f2d79566] aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]"
-          style={{ left: pct(b.x0!), width: pct(b.x1! - b.x0!), ...(hasHeight(b) ? { top: pct(b.y0!), height: pct(b.y1! - b.y0!) } : { top: 0, height: "100%" }) }} />
+          style={outlined(b)}>
+          <Edges of={b} chosen={i === chosen} line={i === chosen ? "stroke-gold" : "stroke-[#f2d79566]"} />
+        </button>
       ))}
     </div>
   );
 }
-const pct = (v: number) => `${v * 100}%`;
 
 /* The chosen book */
 interface CardProps { fixed: boolean; row: Row; index: number; onClose: () => void; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }

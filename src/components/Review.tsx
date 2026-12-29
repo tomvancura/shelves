@@ -8,6 +8,7 @@ import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAg
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
+import { Edges, outlined, tapped } from "./Outline.tsx";
 import { Button, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
 
 interface Props {
@@ -191,10 +192,12 @@ function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => voi
     <div className="relative overflow-hidden rounded-[4px] border-2 border-oak bg-black">
       <div ref={holder} className="*:block *:max-h-[84px] *:w-full" />
       {draft.books.map((b, i) => hasPlace(b) && (
-        <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={!draft.done && i === draft.n}
+        <button key={b.id} type="button" onClick={e => onPick(tapped(e, draft.books, i))} aria-current={!draft.done && i === draft.n}
           aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${b.ok ? "done" : "to check"}`}
           className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : "border border-[#fff8]"}`}
-          style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }} />
+          style={outlined(b)}>
+          <Edges of={b} chosen={!draft.done && i === draft.n} line={!draft.done && i === draft.n ? "stroke-glow" : b.ok ? "stroke-transparent" : "stroke-[#fff8]"} />
+        </button>
       ))}
     </div>
   );
@@ -205,8 +208,8 @@ function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => voi
 interface CloseUpProps { draft: Draft; book: DraftBook; lines: number[] | null; onLines: (lines: number[]) => void; onTurn: () => void }
 function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
   const canvas = useRef<HTMLCanvasElement>(null), held = useRef(-1);
-  const { photo, frame } = draft, { x0, x1, y0, y1, dir } = book, whole = !lines;
-  useLayoutEffect(() => drawBook(canvas.current!, { photo, frame }, { x0, x1, y0, y1, dir }, whole), [photo, frame, x0, x1, y0, y1, dir, whole]);
+  const { photo, frame } = draft, { x0, x1, y0, y1, corners, dir } = book, whole = !lines;
+  useLayoutEffect(() => drawBook(canvas.current!, { photo, frame }, { x0, x1, y0, y1, corners, dir }, whole), [photo, frame, x0, x1, y0, y1, corners, dir, whole]);
   const move = (i: number, to: number) => onLines(lines!.with(i, Math.min(.97, Math.max(.03, to))));
   const drop = () => { held.current = -1; };
   return (
