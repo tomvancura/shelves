@@ -14,7 +14,7 @@ import { Crop, type Photo } from "./Crop.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { People } from "./People.tsx";
-import { Done, Review } from "./Review.tsx";
+import { Done, Review, Summary } from "./Review.tsx";
 import { Share } from "./Share.tsx";
 import { Gate, Shell, type GateProps } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
@@ -146,7 +146,7 @@ export function App() {
   const step = useCallback((next: (d: Draft) => Draft) => setDraft(d => d && next(d)), []);
   useLookup(draft, step);
 
-  const screen = session.at !== "open" ? session.at : photo ? "crop" : draft ? draft.done ? "done" : "review" : page ?? (library ? "library" : "home");
+  const screen = session.at !== "open" ? session.at : photo ? "crop" : draft ? draft.done ? "done" : draft.begun ? "review" : "summary" : page ?? (library ? "library" : "home");
   // Each screen starts at the top, and takes the focus so that the arrow and page keys scroll it.
   const pane = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -271,6 +271,7 @@ export function App() {
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
+    else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
     else if (page === "changes") {
       bar = <BackBar to="Back" title="Recent changes" onBack={closePage} />;

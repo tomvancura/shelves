@@ -37,6 +37,7 @@ export interface Draft {
   trail: number[]; // the books shown before it, for going back
   all: boolean; // go through every book, not only those still to be accepted
   done: boolean;
+  begun?: boolean; // past the summary that comes before the first book
 }
 
 let ids = 0;
@@ -69,6 +70,8 @@ export function back(d: Draft): Draft {
   const trail = d.trail.filter(id => d.books.some(b => b.id === id)), id = trail.pop();
   return id === undefined ? { ...d, trail } : { ...show(d, d.books.findIndex(b => b.id === id)), trail };
 }
+// Leaves the summary for the first book still to be accepted, or for one that was tapped.
+export const begin = (d: Draft, n?: number): Draft => n === undefined ? next({ ...d, begun: true, n: -1 }) : show({ ...d, begun: true }, n);
 export const again = (d: Draft): Draft => show({ ...d, all: true, done: false }, 0);
 export const addMissed = (d: Draft): Draft => ({
   ...d, books: d.books.toSpliced(d.n, 0, { id: newId(), title: "", author: "", category: "", unsure: false, dir: "across" }),
@@ -125,6 +128,19 @@ export function progress(d: Draft) {
     waiting: count(b => b.look?.wait),
     open: count(({ look: l }) => l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
   };
+}
+
+// What the summary says before the first book. A book that is still being looked up may yet be identified.
+// One whose spine was hard to read is always asked about, so it needn't wait to be counted.
+export function summary(d: Draft) {
+  let identified = 0, looking = 0, check = 0;
+  for (const b of d.books) {
+    const at = standing(b);
+    if (at === "accepted") identified++;
+    else if (at === "open" && b.title && !b.unsure && (b.look?.asked !== asked(b) || b.look.wait)) looking++;
+    else if (at !== "unclear") check++;
+  }
+  return { found: d.books.length, identified, looking, check };
 }
 
 // The books as they are stored.
