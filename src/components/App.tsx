@@ -14,7 +14,7 @@ import { Crop, type Photo } from "./Crop.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { People } from "./People.tsx";
-import { Done, Review } from "./Review.tsx";
+import { Done, PicturesBar, Review } from "./Review.tsx";
 import { Share } from "./Share.tsx";
 import { Gate, Shell, type GateProps } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
@@ -305,6 +305,7 @@ export function App() {
     }
   }
   const checking = !photo && draft, scanning = photo || draft;
+  if (checking) bar = <PicturesBar />;
   const goHome = () => {
     say("");
     setPage(null);
