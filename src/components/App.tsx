@@ -14,7 +14,7 @@ import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
 import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
-import { Export } from "./Export.tsx";
+import { Download } from "./Download.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { People } from "./People.tsx";
@@ -92,7 +92,7 @@ export function App() {
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), unclear: false, book: null });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
-  const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | "export" | null>(null); // a page open over the library or home screen
+  const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | "download" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
   const [touring, setTouring] = useState(false);
@@ -300,8 +300,6 @@ export function App() {
     }
   };
 
-  // What can be exported: the user's own rows, those of the open library or all of them.
-  const exported = from ? [] : rowsOf(shelves, library?.room);
   let body: ReactNode = null, bar: ReactNode = null;
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={() => location.assign(location.pathname)} />; // starts afresh, signed in
@@ -326,10 +324,16 @@ export function App() {
     } else if (page === "share" && library && sharingOf(sharing, library.room)) {
       const s = sharingOf(sharing, library.room)!;
       bar = <BackBar to={s.room} title="Sharing" onBack={closePage} />;
-      body = <Share key={s.id} sharing={s} mine={session.user.email} onChanged={refresh} />;
-    } else if (page === "export" && !lost && !gone) {
-      bar = <BackBar to={library ? name : "Back"} title={library ? "Export this library" : "Export all books"} onBack={closePage} />;
-      body = <Export rows={exported} name={library ? name : "Shelves"} />;
+      body = <>
+        <Share key={s.id} sharing={s} mine={session.user.email} onChanged={refresh} />
+        <section className="mx-auto mt-8 max-w-[620px]">
+          <h2 className="mb-3 text-[19px]">Download</h2>
+          <Download key={s.id} rows={rowsOf(shelves, library.room)} name={s.room} />
+        </section>
+      </>;
+    } else if (page === "download") {
+      bar = <BackBar to="Back" title="Download all books" onBack={closePage} />;
+      body = <Download rows={rowsOf(shelves)} name="Shelves" />;
     } else if (library && !lost && !gone) {
       bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
@@ -390,7 +394,7 @@ export function App() {
             <p className="flex flex-wrap gap-x-5">
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changelog")}>Changelog</Button>
-              {exported.some(s => s.books.length) && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("export")}>{library ? "Export this library" : "Export all books"}</Button>}
+              {!library && Object.values(shelves).some(s => s.books.length) && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("download")}>Download all books</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("costs")}>Costs</Button>}
             </p>

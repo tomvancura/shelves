@@ -9,8 +9,8 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
-  { size: "new", date: "2026-12-29", title: "Export your books to a file", notes: [
-    "Tap Export all books at the bottom of the main screen to get a list that Excel, Numbers and Google Sheets can open. Inside one of your libraries, Export this library gives you just that one.",
+  { size: "new", date: "2026-12-29", title: "Download your books", notes: [
+    "Open one of your libraries, tap Share and look under Download to get a list of its books that Excel, Numbers and Google Sheets can open. For all your libraries at once, tap Download all books at the bottom of the main screen.",
     "It lists each book’s title, author, category and year, and where it stands. Libraries that others share with you aren’t in it.",
     "Choose Books and photos to get the photos of your rows too, together in one ZIP file.",
   ] },

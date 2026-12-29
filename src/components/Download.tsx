@@ -10,7 +10,7 @@ async function load(path: string) {
 }
 
 /* A file of the user's books, with or without the photos of their rows */
-export function Export({ rows, name }: { rows: Row[]; name: string }) {
+export function Download({ rows, name }: { rows: Row[]; name: string }) {
   const photos = new Set(rows.map(r => r.photo).filter(Boolean)).size;
   const [done, setDone] = useState<number>(), [ready, setReady] = useState<{ file: File; missing: number }>(), [note, setNote] = useState("");
   const here = useRef(true);
@@ -32,6 +32,7 @@ export function Export({ rows, name }: { rows: Row[]; name: string }) {
     setDone(undefined);
   };
   const busy = done !== undefined;
+  if (!countBooks(rows)) return <Panel><p className="text-mute">There are no books to download yet.</p></Panel>;
   return (
     <Panel>
       <h3>{plural(countBooks(rows), "book")}{photos > 0 && ` and ${plural(photos, "photo")}`}</h3>
