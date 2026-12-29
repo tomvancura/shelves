@@ -4,7 +4,7 @@ import { plural } from "../books.ts";
 import { standing, type Kept } from "../review.ts";
 import { Button, PhotoButton } from "./ui.tsx";
 
-const placeOf = ({ spot }: Kept) => `${spot.room}, bookshelf ${spot.bookcase}, row ${spot.shelf}`;
+const placeOf = ({ spot }: Kept) => `${spot.room}, bookshelf\u00a0${spot.bookcase}, row\u00a0${spot.shelf}`;
 function readyOf({ books }: Kept) {
   const ready = books.filter(b => ["accepted", "unclear"].includes(standing(b))).length;
   return ready === books.length ? `${plural(ready, "book")} ready to save` : `${ready} of ${plural(books.length, "book")} ready`;
