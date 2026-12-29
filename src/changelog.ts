@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Slanted books", notes: [
+    "Books that lean now get an outline that follows their angle, so they are easier to tap.",
+    "The close-up turns a leaning book so that its title is level.",
+  ] },
   { size: "small", date: "2026-12-29", title: "See what was found before you start", notes: [
     "After a scan, Shelves first shows how many books it found, how many it identified, and how many need you. You can start checking at any time, or tap a book in the row to begin there.",
   ] },
