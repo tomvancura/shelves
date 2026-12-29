@@ -8,23 +8,31 @@ interface ShellProps {
   pane?: Ref<HTMLElement>;
   bar: ReactNode; // the screen's own controls
   action?: ReactNode; // at the right of the header
+  onHelp?: () => void; // beside it
   checking?: boolean; // a scan is being checked, with its buttons fixed to the bottom of the screen
   message: string;
   onTitle?: () => void;
   children: ReactNode;
 }
-export function Shell({ pane, bar, action, checking, message, onTitle, children }: ShellProps) {
+export function Shell({ pane, bar, action, onHelp, checking, message, onTitle, children }: ShellProps) {
   return (
     <div className="shell">
       <header className="beam steady band pb-[7px]">
-        <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex items-center gap-1.5">
-            <h1 className="text-[27px] text-[#ecd08c] max-[359px]:text-[21px] [text-shadow:0_1px_1px_#0008]">
+        <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2 max-[439px]:gap-x-1">
+          <div className="flex items-center gap-1.5 max-[439px]:gap-0">
+            <h1 className="text-[27px] text-[#ecd08c] max-[389px]:text-[24px] max-[359px]:text-[19px] [text-shadow:0_1px_1px_#0008]">
               {onTitle ? <button type="button" title="Main screen" className="min-h-11" onClick={onTitle}>Shelves</button> : "Shelves"}
             </h1>
             <ThemeSwitch />
           </div>
-          {action}
+          <div className="flex items-center gap-1 max-[439px]:gap-0">
+            {onHelp && (
+              <button type="button" aria-label="How to use Shelves" title="How to use Shelves" onClick={onHelp} className="grid size-11 place-items-center text-[#ecd08c] max-[439px]:w-9 max-[359px]:w-8">
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[23px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><circle cx="12" cy="12" r="9.5" /><path d="M9.2 9.3a2.9 2.9 0 1 1 4.3 2.6c-1 .6-1.5 1-1.5 2.1M12 17.2v.1" /></svg>
+              </button>
+            )}
+            {action}
+          </div>
         </div>
       </header>
       {bar}
@@ -46,7 +54,7 @@ export function Shell({ pane, bar, action, checking, message, onTitle, children 
 function ThemeSwitch() {
   const dark = useDark(), name = `Switch to ${dark ? "light" : "dark"}`;
   return (
-    <button type="button" aria-label={name} title={name} onClick={() => setDark(!dark)} className="grid size-11 place-items-center text-[#ecd08c]">
+    <button type="button" aria-label={name} title={name} onClick={() => setDark(!dark)} className="grid size-11 place-items-center text-[#ecd08c] max-[439px]:w-9 max-[359px]:w-8">
       <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[21px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
         {dark
           ? <><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>

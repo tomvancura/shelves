@@ -18,6 +18,15 @@ export function Button({ look = "plain", className = "", ...rest }: ComponentPro
   return <button type="button" className={`${looks[look]} disabled:opacity-45 ${className}`} {...rest} />;
 }
 
+// Takes a photo with the phone's camera, or picks one.
+export const PhotoButton = ({ className = "", onPhoto }: { className?: string; onPhoto: (file: File) => void }) => (
+  <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold ${className}`}>
+    Photograph a row
+    <input type="file" accept="image/*" className="absolute size-px opacity-0"
+      onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
+  </label>
+);
+
 interface ChoiceProps<T extends string> { value: T; options: Record<T, string>; onPick: (value: T) => void }
 // One of a few ways of looking at the same thing, joined in one small control.
 export function Toggle<T extends string>({ value, options, onPick }: ChoiceProps<T>) {

@@ -71,6 +71,8 @@ Each open pull request from a branch of this repository gets its own copy of the
 
 To see the sign-in screen, add `?signin` to the address. Nothing is emailed there, and any code works except all zeros.
 
+To see Shelves as someone who has just joined, with no books and the tour open, add `?new` to the address.
+
 To see the wait while a photo is read, add `?wait=25` to the address: the sample answer then takes 25 seconds.
 
 A preview needs no sign-in. It uses the sample books in `src/sample.ts` instead of Supabase and Claude, still looks books up in the real Open Library, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `src/backend.ts`, the type checker asks for a stand-in in `src/sample.ts`.

@@ -24,7 +24,7 @@ self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || !u.href.startsWith(HOME) || u.search) return;
   const path = u.href.slice(HOME.length);
-  if (path.startsWith("preview/")) return;
+  if (path.startsWith("preview/") || path.endsWith(".mp4")) return; // films are played straight from the network
   // The page itself comes from the network when there is one, so a new version shows at once.
   if (e.request.mode === "navigate") e.respondWith(fetch(e.request, { cache: "no-cache" }).catch(() => kept(HOME)));
   // The names of built files change with their contents, so a kept one is never out of date.
