@@ -7,8 +7,7 @@ import { Button, Input } from "./ui.tsx";
 const filled = (names: string[]) => names.map(n => n.trim()).filter(Boolean);
 const start = (author: string) => { const names = authorsOf({ author }); return names.length ? names : [""]; };
 
-type Props = { value: string; onChange: (author: string) => void } & Pick<ComponentProps<"input">, "enterKeyHint">;
-
+interface Props extends Pick<ComponentProps<"input">, "enterKeyHint"> { value: string; onChange: (author: string) => void }
 export function Authors({ value, onChange, enterKeyHint }: Props) {
   // Fields as they are being typed, with any empty one. They count until the text is changed from elsewhere.
   const [typed, setTyped] = useState({ value, names: start(value) }), box = useRef<HTMLDivElement>(null), id = useId();
