@@ -83,7 +83,7 @@ export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, ...ac
     <section>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4">
         <h2 className="font-sans text-[15px] font-normal text-mute">
-          {searching ? `${plural(found.length, only ? "unclear book" : "book")} found` : `${plural(found.length, only ? "unclear book" : "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
+          {only ? plural(found.length, "unclear book") : searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
           {more > 0 && `. ${more} more shared with you`}
         </h2>
         {catalogue && (only || unclear.length > 0) && (

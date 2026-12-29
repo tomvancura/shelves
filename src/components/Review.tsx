@@ -8,7 +8,7 @@ import { accept, addMissed, again, back, choose, drop, forLater, giveUp, goTo, k
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
-import { Button, Buttons, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
@@ -194,7 +194,7 @@ function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => voi
       {draft.books.map((b, i) => hasPlace(b) && (
         <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={!draft.done && i === draft.n}
           aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${b.ok ? "done" : b.later ? "for later" : "to check"}`}
-          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : b.later ? "border-2 border-[#ffc247] bg-[#c0780080]" : "border border-[#fff8]"}`}
+          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : b.later ? "border border-[#0008] bg-[#d0840090]" : "border border-[#fff8]"}`}
           style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }} />
       ))}
     </div>
@@ -302,10 +302,10 @@ export function Later({ draft, onChange }: Omit<Props, "say">) {
             {hasPlace(b) && <Lettering draft={draft} book={b} />}
             <b className="block font-serif text-[17px]/[1.2] wrap-anywhere">{b.title || "No title yet"}</b>
             <span className="block text-[15px]/[1.4] text-mute">{listed(b.author, `book ${draft.books.indexOf(b) + 1} from the left`)}</span>
-            <Buttons className="mt-2.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5 *:px-2">
               <Button onClick={() => review(b)}>Review now</Button>
               <Button onClick={() => onChange(d => giveUp(d, [b]))}>Mark unclear</Button>
-            </Buttons>
+            </div>
           </li>
         ))}
       </ul>
