@@ -204,7 +204,7 @@ const Fix = ({ name, what, onPick }: { name: string; what: string; onPick: () =>
 // How a book is marked in the row. Whatever lies over the photo is see-through, so that the spine can still be read.
 const MARKS = {
   accepted: { say: "accepted", look: "bg-[#1f9a5266] inset-ring inset-ring-[#8fe0ae]", sign: "✓", tint: "bg-green text-cream" },
-  unclear: { say: "unclear", look: "bg-[#d5cec1a6] inset-ring inset-ring-[#f4efe5]", sign: "?", tint: "bg-[#f4efe5] text-black" },
+  unclear: { say: "unclear", look: "bg-[#d5cec1a6] inset-ring inset-ring-[#f4efe5]", sign: "?", tint: "bg-[#f4efe5] text-[#17100a]" },
   later: { say: "for later", look: "bg-[#d0840085] inset-ring inset-ring-[#f0b545]", sign: "…", tint: "bg-gold text-sepia" },
   open: { say: "to check", look: "border border-[#fff8]", sign: "", tint: "" },
 };
