@@ -1,0 +1,22 @@
+# Running Shelves
+
+For whoever looks after a copy of Shelves: who gets in, what it costs, and what to watch for. To set one up, see [Setting up your own copy](setup.md).
+
+- **People:** add or remove approved people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it, and they can't be removed there. Someone removed loses access at once, what they shared stops showing, and their books stay. Being invited to a library doesn't approve anyone.
+- **Signing in:** Google or an emailed code proves an address, and the approved list decides whether it gets in. `private.address_of()` and `private.proved_address()` hold the rule. A password never counts.
+- **Sharing:** the owner of a library adds people by email under **Share**. Once they are approved, viewers can look at it, and see its photos only if the owner switches that on. Editors can also change it, always see the photos, and store new ones in the owner's folder. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()` and `save_shelf()`, which check who is asking every time. `save_shelf()` also refuses to overwrite a change the caller hasn't seen.
+- **Public links:** a library with a link can be looked at by anyone who has it, without signing in. The link is the page's address with `#s/` and a random code. `public_library()` is the only function open to people who haven't signed in, and it gives the books and the name the owner chose, never photos or addresses. An approved person can keep the library as a viewer until the link is replaced or ended.
+- **Costs:** the **Costs** page, at the bottom of the app and only for whoever sees **People**, lists what each scan cost and who made it, with totals for each person. The scan function notes the tokens Claude reports and works out the cost from `PRICES` in `supabase/functions/read-spines/index.ts`, so update that if prices change or you choose a model that isn't listed. Scans from before the page existed, and any that time out, aren't in it. [Claude's billing page](https://platform.claude.com/settings/billing) has the real balance.
+- **Google Books searches:** the **Costs** page also shows how many of the day's 1,000 are used, and the last 30 days. Google's own figures need a signed-in Google Cloud account, so `find-books` counts each search it sends, with nothing about what was searched for or by whom. Days run from midnight Pacific time, [as Google's do](https://developers.google.com/workspace/guides/view-edit-quota-limits).
+- **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
+- **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
+- **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
+- **Undo:** every change to a row is kept for 30 days under **Recent changes**, at the bottom of the app. Photos are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
+- **Database changes:** each is a new file in `supabase/migrations/`, and `tests/database.test.ts` runs them all.
+  - **Merging is the approval.** After a merge to `main`, the publishing workflow runs any new file and publishes the app, without asking again or saving a copy of the data first.
+  - So look before merging: the pull request's description says what each new file does and names anything that could delete data. The summary page of its **Check** run shows the whole file, with every line that mentions drop, delete or truncate.
+  - If a file fails, the app isn't published, and the next run tries again.
+  - Each file runs once, as one transaction, so one that fails changes nothing. Correct it in place and merge again. A file that is live can't be edited: add a new one. Don't write `begin;` or `commit;` in a file.
+  - Don't change the live tables or functions in Supabase's own editor, or the files stop matching.
+- **Backups:** there are none yet. Undo is not a backup, because it is in the same database, and Supabase's Free plan has none. Until there is one, export the `shelves` table now and then, and before a change that could delete data.
+  - **TODO:** back up the database on a schedule, separately from publishing. This repository is public, so the copies must be encrypted or kept somewhere private.
