@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { clean, countBooks, nextFreeRow, norm, plural, idFor, reason, roomKeys, rowsIn } from "../books.ts";
+import { LENS, lensAt, ZOOM } from "../lens.ts";
 import { cropRow, toJpeg, type Frame } from "../photo.ts";
 import { newId, withIds, type Draft } from "../review.ts";
 import { canEdit } from "../sharing.ts";
@@ -115,12 +117,19 @@ export function pointAt(e: PointerEvent<HTMLElement>) {
 // The photo with a frame to move, or to resize by its two brass corners.
 function Framer({ url, box, onBox }: { url: string; box: Frame; onBox: (box: Frame) => void }) {
   const drag = useRef<{ corner?: string; from: { x: number; y: number }; box: Frame }>(null);
+  const [lens, setLens] = useState<{ corner: string; finger: { x: number; y: number }; width: number } | null>(null); // width: the photo's, on screen
+  const look = (e: PointerEvent<HTMLElement>) => {
+    const corner = drag.current?.corner;
+    setLens(corner ? { corner, finger: { x: e.clientX, y: e.clientY }, width: e.currentTarget.clientWidth } : null);
+  };
   const start = (e: PointerEvent<HTMLElement>) => {
     drag.current = { corner: (e.target as HTMLElement).dataset.corner, from: pointAt(e), box };
     e.currentTarget.setPointerCapture(e.pointerId);
+    look(e);
   };
   const go = (e: PointerEvent<HTMLElement>) => {
     if (!drag.current) return;
+    look(e);
     const { corner, from, box: o } = drag.current, p = pointAt(e);
     if (corner === "start") onBox({ ...o, l: Math.min(p.x, o.r - .05), t: Math.min(p.y, o.b - .05) });
     else if (corner === "end") onBox({ ...o, r: Math.max(p.x, o.l + .05), b: Math.max(p.y, o.t + .05) });
@@ -129,7 +138,7 @@ function Framer({ url, box, onBox }: { url: string; box: Frame; onBox: (box: Fra
       onBox({ l: o.l + dx, r: o.r + dx, t: o.t + dy, b: o.b + dy });
     }
   };
-  const stop = () => { drag.current = null; };
+  const stop = () => { drag.current = null; setLens(null); };
   const knob = "knob absolute -m-[22px] size-11 rounded-full";
   return (
     <div className="relative mt-3 touch-none overflow-hidden select-none" onPointerDown={start} onPointerMove={go} onPointerUp={stop} onPointerCancel={stop}>
@@ -139,6 +148,22 @@ function Framer({ url, box, onBox }: { url: string; box: Frame; onBox: (box: Fra
         <span data-corner="start" className={`${knob} top-0 left-0`} />
         <span data-corner="end" className={`${knob} top-full left-full`} />
       </div>
+      {lens && <Lens url={url} box={box} {...lens} />}
     </div>
   );
+}
+
+// The photo around the corner being dragged, enlarged, with that corner of the frame in the middle.
+// It is outside the page's own layout, so nothing there can cut it off.
+function Lens({ url, box, corner, finger, width }: { url: string; box: Frame; corner: string; finger: { x: number; y: number }; width: number }) {
+  const at = lensAt(finger, { w: window.innerWidth, h: window.innerHeight });
+  const [x, y] = corner === "start" ? [box.l, box.t] : [box.r, box.b];
+  return createPortal(
+    <div aria-hidden="true" className="lens pointer-events-none fixed z-10 overflow-hidden rounded-full" style={{ width: LENS, height: LENS, left: at.x - LENS / 2, top: at.y - LENS / 2 }}>
+      <div className="absolute top-1/2 left-1/2" style={{ width: width * ZOOM, transform: `translate(${-x * 100}%, ${-y * 100}%)` }}>
+        <img src={url} alt="" className="w-full max-w-none" />
+        <div className="absolute border-2 border-gold shadow-[0_0_0_2000px_#0006]"
+          style={{ left: `${box.l * 100}%`, top: `${box.t * 100}%`, width: `${(box.r - box.l) * 100}%`, height: `${(box.b - box.t) * 100}%` }} />
+      </div>
+    </div>, document.body);
 }
