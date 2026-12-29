@@ -22,7 +22,7 @@ export function foot(b: Partial<Place>) {
   return { left: `${at(0)}%`, top: `${at(1)}%`, bottom: "auto", translate: "-50% -50%" };
 }
 // The colours that go with MARKS in Review.tsx.
-export const EDGES: Record<Standing, string> = { accepted: "stroke-[#8fe0ae]", unclear: "stroke-[#f4efe5]", later: "stroke-[#fff8]", open: "stroke-[#fff8]" };
+export const EDGES: Record<Standing, string> = { accepted: "stroke-[#8fe0ae]", unclear: "stroke-[#f4efe5]", later: "stroke-[#f0b545]", open: "stroke-[#fff8]" };
 // The edges of a book that leans, in place of its button's border. Half of each line is cut off. "chosen" marks it like the border of any other.
 export const Edges = ({ of: b, line, chosen }: { of: Partial<Place>; line: string; chosen: boolean }) => {
   if (!b.corners) return null;

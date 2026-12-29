@@ -378,9 +378,9 @@ export function Later({ draft, onChange }: Omit<Props, "say">) {
   );
 }
 // A book's spine, turned to be read.
-function Lettering({ draft: { photo, frame }, book: { x0, x1, y0, y1, dir } }: { draft: Draft; book: DraftBook }) {
+function Lettering({ draft: { photo, frame }, book: { x0, x1, y0, y1, corners, dir } }: { draft: Draft; book: DraftBook }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => drawBook(canvas.current!, { photo, frame }, { x0, x1, y0, y1, dir }, false), [photo, frame, x0, x1, y0, y1, dir]);
+  useLayoutEffect(() => drawBook(canvas.current!, { photo, frame }, { x0, x1, y0, y1, corners, dir }, false), [photo, frame, x0, x1, y0, y1, corners, dir]);
   return <div className="mb-2.5 rounded-[4px] bg-[#17100a] p-1.5"><canvas ref={canvas} className="mx-auto block max-h-[64px] max-w-full" /></div>;
 }
 
