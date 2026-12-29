@@ -193,19 +193,32 @@ const Fix = ({ name, what, onPick }: { name: string; what: string; onPick: () =>
   </button>
 );
 
-// The whole row. Books already accepted are dimmed, and the one being checked is framed.
+// How a book is marked in the row. Whatever lies over the photo is see-through, so that the spine can still be read.
+const MARKS = {
+  accepted: { say: "accepted", look: "bg-[#1f9a5266] inset-ring inset-ring-[#8fe0ae]", sign: "✓" },
+  open: { say: "to check", look: "border border-[#fff8]", sign: "" },
+};
+// The whole row. Books already accepted are green with a tick, and the one being checked is framed.
 function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => void }) {
   const holder = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => holder.current!.replaceChildren(draft.row), [draft.row]);
   return (
     <div className="relative overflow-hidden rounded-[4px] border-2 border-oak bg-black">
       <div ref={holder} className="*:block *:max-h-[84px] *:w-full" />
-      {draft.books.map((b, i) => hasPlace(b) && (
-        <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={!draft.done && i === draft.n}
-          aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${b.ok ? "done" : "to check"}`}
-          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : "border border-[#fff8]"}`}
-          style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }} />
-      ))}
+      {draft.books.map((b, i) => {
+        if (!hasPlace(b)) return null;
+        const here = !draft.done && i === draft.n, mark = MARKS[b.ok ? "accepted" : "open"];
+        return (
+          <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={here}
+            aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${mark.say}`}
+            className={`absolute ${here ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : mark.look}`}
+            style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }}>
+            {!here && mark.sign && (
+              <span aria-hidden="true" className="absolute bottom-0 left-1/2 grid h-3 w-full max-w-3 -translate-x-1/2 place-items-center overflow-hidden bg-green text-[10px]/none font-bold text-cream">{mark.sign}</span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
