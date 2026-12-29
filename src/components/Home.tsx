@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { arrange, countBooks, entryKey, hash, leather, listed, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
+import { arrange, countBooks, entryKey, hash, leather, listed, nameOf, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { EditBook } from "./Library.tsx";
-import { Bar, Button, Cover, Input, RecordLink, Segments, Toggle, toTop } from "./ui.tsx";
+import { Bar, Button, Cover, Input, RecordLink, Segments, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
 export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; unclear: boolean; book: string | null } // all: the catalogue includes libraries shared by others. unclear: it shows only the books marked so. book: the open one, by its entryKey
 
@@ -199,9 +199,10 @@ function Catalogue({ found, only, any, by, open, onBook, ...actions }: Catalogue
                   <button type="button" aria-expanded={shown} onClick={() => onBook(() => shown ? null : key)}
                     className="flex w-full items-start gap-3 py-3 pr-4 pl-[38px] text-left hover:bg-hi">
                     <span className="min-w-0 flex-1 text-[15px]/[1.4] text-mute *:block">
-                      <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{e.book.title}</b>
+                      <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{nameOf(e.book)}</b>
                       <span>{listed(e.book.author || "Unknown author", e.book.year, shown ? e.book.category : "")}</span>
                       <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}{shown && " from the left"}</span>
+                      {e.book.unclear && (shown || e.book.title) && <UnclearMark className="mt-1.5 mb-0.5" />}
                       {e.library && <span className="plate mt-1.5 mb-0.5 w-fit max-w-full truncate rounded-[3px] px-2 py-0.5 text-[13px]/[1.3] font-semibold text-sepia">{e.library.owner}</span>}
                     </span>
                     <svg viewBox="0 0 16 16" aria-hidden="true" className={`mt-0.5 size-4 flex-none text-mute transition-transform ${shown ? "rotate-180" : ""}`}><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>

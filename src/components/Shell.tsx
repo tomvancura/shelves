@@ -16,7 +16,7 @@ interface ShellProps {
 }
 export function Shell({ pane, bar, action, onHelp, checking, message, onTitle, children }: ShellProps) {
   return (
-    <div className="shell">
+    <div className={`shell ${checking ? "checking" : ""}`}>
       <header className="beam steady band pb-[7px]">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-3 gap-y-2 max-[439px]:gap-x-1">
           <div className="flex items-center gap-1.5 max-[439px]:gap-0">
@@ -38,7 +38,7 @@ export function Shell({ pane, bar, action, onHelp, checking, message, onTitle, c
       {bar}
       {/* While a scan is checked, this ends above the buttons fixed to the bottom of the screen. */}
       <main ref={pane} tabIndex={-1} className={`pane ${checking ? "mb-[calc(67px+env(safe-area-inset-bottom,0px))]" : ""}`}>
-        <div className={`band ${checking ? "pt-3.5 pb-6" : bar ? "pt-3.5 pb-14" : "pt-5 pb-14"}`}>
+        <div className={`band ${checking ? "pt-2.5 pb-6" : bar ? "pt-3.5 pb-14" : "pt-5 pb-14"}`}>
           <div className="mx-auto max-w-[1000px]">
             {PREVIEW && <p className="mb-3.5 rounded-[5px] bg-gold px-3.5 py-2 text-center text-[15px]/[1.35] font-semibold text-balance text-sepia">Preview with sample books. Photos aren’t really read, and nothing here touches your library.</p>}
             <p role="status" className="mb-4 border-l-4 border-gold bg-paper px-3.5 py-2.5 empty:hidden">{message}</p>

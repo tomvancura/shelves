@@ -1,6 +1,7 @@
 // The controls every screen shares.
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { CATEGORIES } from "../books.ts";
+import { capitals, type Name } from "../capitals.ts";
 import { coverUrl, googleUrl, recordUrl, type Source } from "../lookup.ts";
 
 // Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
@@ -53,6 +54,29 @@ export function Segments<T extends string>({ value, options, onPick }: ChoicePro
 }
 
 export const Input = ({ className = "", ...rest }: ComponentProps<"input">) => <input className={`${control} block w-full ${className}`} {...rest} />;
+// A title or an author, with capitals put in while typing.
+export function NameInput({ name, value, onText, ...rest }: Omit<ComponentProps<"input">, "name" | "value" | "onChange"> & { name: Name; value: string; onText: (text: string) => void }) {
+  const before = useRef(value); // what was there when a keyboard began composing a word or an accent
+  const tidy = (input: HTMLInputElement, was: string) => {
+    const cursor = input.selectionStart ?? input.value.length, text = capitals(was, input.value, cursor, name);
+    if (text !== input.value) {
+      input.value = text; // here and not only through React, which would send the cursor to the end
+      input.setSelectionRange(cursor, cursor);
+    }
+    onText(text);
+  };
+  return (
+    <Input value={value} {...rest}
+      onChange={e => {
+        const { isComposing, inputType } = e.nativeEvent as InputEvent;
+        // A word still being composed has to be left to the keyboard. What is pasted or undone is wanted as it is.
+        if (isComposing || /Paste|Drop|^history/.test(inputType ?? "")) onText(e.target.value);
+        else tidy(e.target, value);
+      }}
+      onCompositionStart={e => { before.current = e.currentTarget.value; }}
+      onCompositionEnd={e => tidy(e.currentTarget, before.current)} />
+  );
+}
 export const Select = ({ className = "", ...rest }: ComponentProps<"select">) => <select className={`${control} block w-full ${className}`} {...rest} />;
 export function CategorySelect({ value, ...rest }: Omit<ComponentProps<"select">, "value"> & { value: string }) {
   return (
@@ -97,6 +121,10 @@ export function Cover({ of, className }: { of: Source; className: string }) {
 // Google's own picture, which it wants beside anything that comes from Google Books, unchanged. It has no sharper
 // one, so it is shown small. In the dark it needs a light patch to be readable.
 export const PoweredByGoogle = () => <img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google" className="box-content h-[22px] w-[46px] max-w-none flex-none rounded-[3px] bg-[light-dark(#0000,#e9e2d0)] px-1 py-0.5 text-[9px]" />;
+// On a book that couldn't be made out when its row was scanned.
+export const UnclearMark = ({ className = "" }: { className?: string }) => (
+  <span className={`w-fit rounded-[3px] border border-dashed border-current px-2 py-0.5 text-[13px]/[1.3] font-semibold text-mute ${className}`}>Marked unclear</span>
+);
 // A link to where a saved book was found, if it was.
 export function RecordLink({ of: { ol, gb }, className }: { of: Source; className: string }) {
   if (ol) return <a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a>;

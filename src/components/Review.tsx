@@ -1,19 +1,28 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { api } from "../api.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
+import { finished } from "../capitals.ts";
 import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, back, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, parts, postpone, progress, split, standing, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, back, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
-import { Button, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, NameInput, PoweredByGoogle, toTop } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
   onChange: (step: (d: Draft) => Draft) => void;
   say: (text: string) => void;
+}
+
+/* The pictures stay above the part that scrolls. The screens below fill this from where they are, as the pictures share their state. */
+export const PicturesBar = () => <div id="pictures" className="bar steady band pb-2.5" />;
+function Pictures({ children }: { children: ReactNode }) {
+  const [bar, setBar] = useState<Element | null>(null);
+  useLayoutEffect(() => setBar(document.getElementById("pictures")), []); // before anything is painted
+  return bar && createPortal(<div className="mx-auto max-w-[620px]">{children}</div>, bar);
 }
 
 /* Check one book at a time. Each asks one question, and the green button at the bottom is always the next step. */
@@ -23,12 +32,12 @@ export function Review({ draft, onChange, say }: Props) {
   const [typing, setTyping] = useState<Text & { id: number }>(), [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
   const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), title = useRef<HTMLInputElement>(null);
   const text: Text = typing?.id === book.id ? typing : book, lines = cutting?.id === book.id ? cutting.lines : null;
-  useLayoutEffect(() => { toTop(); }, [book.id]);
+  useLayoutEffect(() => { toTop(); }, [book.id, !lines]); // a new book, or its picture to split
 
   const type = (change: Partial<Text>) => setTyping({ id: book.id, title: text.title, author: text.author, category: text.category, ...change });
   // Puts what was typed into the draft, then takes the next step.
   const go = (step: (d: Draft) => Draft = d => d, typed = text) => {
-    onChange(d => step(keep(d, typed)));
+    onChange(d => step(keep(d, { ...typed, title: finished(book.title, typed.title, "title"), author: finished(book.author, typed.author, "author") })));
     setTyping(undefined);
   };
   const cut = (lines: number[]) => setCutting({ id: book.id, lines });
@@ -63,13 +72,15 @@ export function Review({ draft, onChange, say }: Props) {
   };
   return (
     <section className="mx-auto max-w-[620px]">
-      <Strip draft={draft} onPick={i => { if (!lines) go(d => goTo(d, i)); }} />
-      <p className="mt-1.5 flex justify-between text-[15px] text-mute">
-        <span>{draft.spot.room}, row {draft.spot.shelf}: book {draft.n + 1} of {draft.books.length}</span><span>{listed(left && `${left} to check`, later && `${later} for later`) || "All checked"}</span>
-      </p>
-      {placed
-        ? <CloseUp draft={draft} book={book} lines={lines} onLines={cut} onTurn={() => lines ? onChange(turn) : go(turn)} />
-        : <p className="mt-3 rounded-[5px] bg-[#17100a] p-7 text-center text-[#e9d9b8]">There’s no picture for a book you add.</p>}
+      <Pictures>
+        <Strip draft={draft} onPick={i => { if (!lines) go(d => goTo(d, i)); }} />
+        <p className="mt-1.5 flex justify-between text-[15px] text-mute">
+          <span>{draft.spot.room}, row {draft.spot.shelf}: book {draft.n + 1} of {draft.books.length}</span><span>{listed(left && `${left} to check`, later && `${later} for later`) || "All checked"}</span>
+        </p>
+        {placed
+          ? <CloseUp draft={draft} book={book} lines={lines} onLines={cut} onTurn={() => lines ? onChange(turn) : go(turn)} />
+          : <p className="mt-3 rounded-[5px] bg-[#17100a] p-7 text-center text-[#e9d9b8]">There’s no picture for a book you add.</p>}
+      </Pictures>
       {lines
         ? (
           <>
@@ -87,7 +98,11 @@ export function Review({ draft, onChange, say }: Props) {
           <>
             <div aria-live="polite">
               <Question hint={hint}>{question}</Question>
-              {book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
+              {!book.unclear && book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
+              {book.unclear && <Button look="link" onClick={() => {
+                flushSync(() => go(markReadable));
+                title.current?.focus();
+              }}>I can read it now</Button>}
               {waiting && <p className="mt-3 rounded-[6px] border border-line bg-paper px-3.5 py-3 text-mute"><b className="block font-serif text-lg/[1.2] text-ink">{book.title}</b>{book.author || "Unknown author"}</p>}
               {options && <Options options={options} google={google} more={more} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
             </div>
@@ -95,8 +110,8 @@ export function Review({ draft, onChange, say }: Props) {
               // Typing counts once both fields are left, or on Enter, so each letter isn't looked up.
               <div className="mt-3 grid gap-2.5" onBlur={e => { if (typing && !e.currentTarget.contains(e.relatedTarget)) go(); }}
                 onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLElement).blur(); }}>
-                <Field label="Title"><Input ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
-                <Field label="Author"><Input value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
+                <Field label="Title"><NameInput name="title" ref={title} value={text.title} onText={title => type({ title })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
+                <Field label="Author"><NameInput name="author" value={text.author} onText={author => type({ author })} /></Field>
               </div>
             )}
             {(fields || chosen) && (
@@ -106,10 +121,11 @@ export function Review({ draft, onChange, say }: Props) {
               {placed && <Fix name="It shows more than one book" what="Split it into separate books" onPick={() => { go(); cut([.5]); setHelping(undefined); }} />}
               {/* Phones only open the keyboard while the tap is being handled, so the new book has to be on screen by then. */}
               <Fix name="A book was missed before this one" what="Add it by hand" onPick={() => { flushSync(() => go(addMissed)); title.current?.focus(); }} />
+              {!book.unclear && <Fix name="I can’t make it out" what="Save it as unclear, to look at another time" onPick={() => { go(markUnclear); setHelping(undefined); }} />}
               <Fix name="It isn’t a book" what="Leave it out" onPick={() => onChange(drop)} />
             </Help>
-            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onLater={() => go(postpone)} onNext={() => go(accept)}
-              disabled={!text.title.trim() || (!book.ok && !!options && !chosen && !fields)}>
+            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onLater={() => go(postpone)} onNext={() => go(book.unclear ? markUnclear : accept)}
+              disabled={!book.unclear && (!text.title.trim() || (!book.ok && !!options && !chosen && !fields))}>
               {book.ok && !typing ? "Next" : fields || waiting ? "Use this title" : chosen ? "Use this book" : "Choose a book"}
             </NextStep>
           </>
@@ -123,6 +139,7 @@ const pct = (v: number) => `${v * 100}%`;
 // What to ask about a book, from what was read and what the catalogues said.
 function ask(book: DraftBook): { question: string; hint: string; options?: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; fields?: boolean; waiting?: boolean } {
   const look = book.look?.asked === asked(book) ? book.look : undefined;
+  if (book.unclear) return { question: book.title || "Unclear book", hint: "It’s marked as unclear, and is saved in its place in the row." };
   if (!book.title) {
     return hasPlace(book)
       ? { question: "What does the spine say?", hint: "Type what you can see. The title is enough.", fields: true }
@@ -149,7 +166,7 @@ function ask(book: DraftBook): { question: string; hint: string; options?: Match
 
 const Question = ({ hint, children }: { hint: string; children: ReactNode }) => (
   <>
-    <h2 className="mt-4 text-[23px]/[1.2]">{children}</h2>
+    <h2 className="mt-1 text-[23px]/[1.2]">{children}</h2>
     <p className="mt-0.5 text-mute">{hint}</p>
   </>
 );
@@ -237,7 +254,7 @@ function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
           }}
           onPointerMove={e => { if (lines && held.current >= 0) move(held.current, pointAt(e).y); }}
           onPointerUp={drop} onPointerCancel={drop}>
-          <canvas ref={canvas} className={`mx-auto block ${lines ? "h-[210px] max-w-none" : "max-h-[20vh] max-w-full"}`} />
+          <canvas ref={canvas} className={`mx-auto block ${lines ? "h-[min(210px,28vh)] max-w-none" : "max-h-[20vh] max-w-full"}`} />
           {lines?.map((v, i) => (
             <div key={i} role="slider" tabIndex={0} aria-label={`Dividing line ${i + 1}`} aria-valuenow={Math.round(v * 100)} style={{ top: pct(v) }}
               className="absolute inset-x-0 -mt-[15px] h-[30px] bg-linear-[#0000_13px,var(--color-glow)_13px_17px,#0000_17px]"
@@ -309,7 +326,7 @@ export function Later({ draft, onChange }: Omit<Props, "say">) {
   const books = forLater(draft), one = books.length === 1, review = (b: DraftBook) => onChange(d => goTo(d, d.books.findIndex(x => x.id === b.id)));
   return (
     <section className="mx-auto max-w-[620px]">
-      <Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} />
+      <Pictures><Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} /></Pictures>
       <Question hint={`Look at ${one ? "it" : "them"} again, or mark ${one ? "it" : "them"} unclear. Unclear books keep their place, and you can find them in the catalogue another day.`}>{plural(books.length, "book")} for later</Question>
       <ul className="mt-3 overflow-hidden rounded-[6px] border border-line bg-paper">
         {books.map(b => (
@@ -338,14 +355,15 @@ function Lettering({ draft: { photo, frame }, book: { x0, x1, y0, y1, dir } }: {
 
 /* Every book is accepted or marked unclear */
 export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; sharing?: Sharing; owner?: string; onSave: () => void }) {
-  const { auto, waiting, open } = progress(draft), none = !draft.books.length;
+  const { auto, unclear, waiting, open } = progress(draft), none = !draft.books.length;
   return (
     <section className="mx-auto max-w-[620px]">
-      <Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} />
+      <Pictures><Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} /></Pictures>
       <div className="mx-auto mt-7 max-w-[38ch] text-center">
         <h2 className="text-[23px]/[1.2]">{plural(draft.books.length, "book")} ready</h2>
         <p className="mt-1.5 text-mute">{[
           auto && `${plural(auto, "book")} matched on ${auto === 1 ? "its" : "their"} own.`,
+          unclear && `${plural(unclear, "book")} marked unclear, to look at another time.`,
           waiting && `Still looking up ${plural(waiting, "book")}. Saving now keeps them without a cover or year.`,
           open && `${plural(open, "book")} ${open === 1 ? "has" : "have"} possible matches you haven’t chosen from.`,
           !none && "Tap any book in the row to look again.",
