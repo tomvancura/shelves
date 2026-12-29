@@ -13,16 +13,15 @@ const looks = {
   go: "leather inline-flex min-h-[46px] items-center justify-center rounded-[5px] px-5 py-2.5 text-base/[1.2] font-semibold text-cream",
   link: "min-h-[46px] py-2.5 text-base/[1.2] font-semibold underline underline-offset-3",
 };
-export const goLook = looks.go;
 
 export function Button({ look = "plain", className = "", ...rest }: ComponentProps<"button"> & { look?: keyof typeof looks }) {
   return <button type="button" className={`${looks[look]} disabled:opacity-45 ${className}`} {...rest} />;
 }
 
 // Takes a photo with the phone's camera, or picks one.
-export const PhotoButton = ({ className = "", onPhoto }: { className?: string; onPhoto: (file: File) => void }) => (
-  <label className={`${goLook} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold ${className}`}>
-    Photograph a row
+export const PhotoButton = ({ look = "go", className = "", onPhoto, children = "Photograph a row" }: { look?: keyof typeof looks; className?: string; onPhoto: (file: File) => void; children?: ReactNode }) => (
+  <label className={`${looks[look]} cursor-pointer outline-offset-2 focus-within:outline-3 focus-within:outline-gold ${className}`}>
+    {children}
     <input type="file" accept="image/*" className="absolute size-px opacity-0"
       onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
   </label>

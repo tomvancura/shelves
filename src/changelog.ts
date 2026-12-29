@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Finish checking a scan later", notes: [
+    "You can stop in the middle of checking a row. Close Shelves, or tap its name at the top, and a banner on the main screen lets you resume where you left off.",
+    "An unfinished review is kept on the phone or computer you started it on, one at a time. Shelves warns you before a new scan replaces it.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Emailed codes for Gmail too", notes: [
     "You can now sign in with a code sent to a Gmail address. Before, Gmail addresses had to use Sign in with Google, which still works.",
     "If you write your Gmail address with different dots than before, Shelves tells you which way to write it to find your libraries.",

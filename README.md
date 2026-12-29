@@ -51,7 +51,7 @@ A short tour opens the first time. Tap **?** at the top to see it again.
 </table>
 
 1. **Photograph.** Tap **Photograph a row**. Drag the brass dots around one row, say which library, bookshelf and row it is, and tap **Read this row**. It takes about half a minute.
-2. **Check.** Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. Then tap **Save row**.
+2. **Check.** Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. Then tap **Save row**. You can stop halfway: tap **Resume** on the main screen to carry on, on the same phone or computer.
 3. **Find.** Type part of a title or an author's name. Open the book and tap **View in bookshelf** to see it in its place.
 
 **For a good photo:** get one whole row in the frame, hold the phone straight, and make sure you can read the spines yourself.

@@ -26,24 +26,44 @@ export type Standing = "accepted" | "unclear" | "later" | "open";
 export const standing = (b: DraftBook): Standing => b.unclear ? "unclear" : b.ok ? "accepted" : b.later ? "later" : "open";
 export interface Text { title: string; author: string; category: string }
 export interface Draft {
-  id: number;
+  id: number; // new each time it is opened
+  scan: string; // the same for as long as it lasts
   spot: Spot;
   library?: string; // the shared library it goes into, if it isn't the user's own
   blob: Blob; // the framed row, as sent and stored
   row: HTMLCanvasElement; // the same, for the strip at the top
   photo: ImageBitmap; // the whole photo, for close-ups
+  file: Blob; // the same, as it was taken
   frame: { x: number; y: number; w: number; h: number }; // the row's place in it, in pixels
   books: DraftBook[];
   n: number; // the book being checked
   trail: number[]; // the books shown before it, for going back
   all: boolean; // go through every book, not only those still to be accepted
   done: boolean;
+  seen?: { version?: string }; // the row it replaces, as it was when it was scanned. Nothing once the person knows that it has changed
+  typing?: Text & { id: number }; // what is being typed for one book, until the next step
   begun?: boolean; // past the summary that comes before the first book
 }
 
 let ids = 0;
 export const newId = () => ++ids;
 export const withIds = (books: Read[]): DraftBook[] => books.map(b => ({ ...b, id: newId() }));
+
+// A review as it is kept while it isn't open: without its pictures, which are made again from the photo.
+export type Kept = Omit<Draft, "row" | "photo">;
+export const pack = ({ row: _, photo: __, ...kept }: Draft): Kept => kept;
+// Everything gets a new number, so that nothing is mixed up with books numbered since, or with answers to searches from before.
+// Books that were still being looked up then are looked up again.
+export function revive(d: Draft): Draft {
+  const now = new Map(d.books.map(b => [b.id, newId()]));
+  return {
+    ...d, id: newId(), trail: d.trail.flatMap(id => now.get(id) ?? []), typing: d.typing && { ...d.typing, id: now.get(d.typing.id) ?? 0 },
+    books: d.books.map(b => {
+      const { look } = b, lost = look?.wait || (look?.more && !look.match && !b.ok);
+      return { ...b, id: now.get(b.id)!, look: look && !lost ? { ...look, more: undefined } : undefined };
+    }),
+  };
+}
 
 const change = (d: Draft, id: number, to: (b: DraftBook) => DraftBook): Draft => ({ ...d, books: d.books.map(b => b.id === id ? to(b) : b) });
 const current = (d: Draft, to: (b: DraftBook) => DraftBook) => change(d, d.books[d.n].id, to);
