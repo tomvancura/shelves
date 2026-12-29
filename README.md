@@ -68,7 +68,7 @@ Open the address on your phone, sign in, then use **Add to Home Screen**.
 
 ## Book lookup
 
-While you review a scan, `src/lookup.ts` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
+While you review a scan, `src/lookup.ts` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. If you change a title or author, or add a book by hand, it is searched for only when you ask; otherwise it is kept as you typed it. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
 
 When Open Library doesn't seem to have a book, the `find-books` function also searches [Google Books](https://developers.google.com/books/docs/v1/using) for its title and the author's surname. That happens in the background, so Open Library's suggestions never wait for it. Up to three more suggestions appear below them, and none is taken without asking.
 

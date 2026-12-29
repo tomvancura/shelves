@@ -116,10 +116,12 @@ test("a confident match accepts a book, unless its spine was hard to read", () =
   assert.ok(!found(d, null).books[0].ok);
 });
 
-test("changing the title withdraws the acceptance and asks Open Library again", () => {
+test("changing the title withdraws the acceptance and the match, and searches only when asked", () => {
   const d = review.keep(found(draft("Dune")), text("Dune Messiah"));
   assert.equal(d.books[0].ok, false);
-  assert.equal(review.toLookUp(d).length, 1);
+  assert.equal(review.toLookUp(d).length, 0);
+  assert.equal(review.toSave(d)[0].ol, undefined);
+  assert.deepEqual(review.toLookUp(review.lookAgain(d)).map(b => b.title), ["Dune Messiah"]);
   assert.equal(review.toLookUp(review.keep(found(draft("Dune")), text(" dune "))).length, 0, "the same words are the same book");
 });
 
@@ -129,6 +131,45 @@ test("an answer that arrives after the title changed is ignored", () => {
   assert.equal(d.books[0].ok, false);
   const [saved] = review.toSave(d);
   assert.equal(saved.year, undefined);
+});
+
+test("a title used as typed is accepted, and no search changes it afterwards", () => {
+  const start = draft("Doon", "B"), q = query(start);
+  const early = review.lookStarted(start, [q]), late = found(start, null);
+  for (const before of [early, late, start]) {
+    let d = review.accept(review.keep(before, text("My own title")));
+    assert.deepEqual([d.n, review.standing(d.books[0]), review.toLookUp(d).some(b => b.id === q.id)], [1, "accepted", false]);
+    d = review.googleFinished(review.lookFinished(d, q, { match: dune, options: [dune], more: true }), q, [dune]);
+    const [saved] = review.toSave(d);
+    assert.deepEqual([saved.title, saved.ol, saved.year, saved.cover], ["My own title", undefined, undefined, undefined]);
+  }
+});
+
+test("a book added by hand is searched for when asked", () => {
+  const d = review.keep(review.addMissed(found(draft("Dune"))), text("Emma", "Jane Austen"));
+  assert.equal(review.toLookUp(d).length, 0);
+  assert.deepEqual(review.toLookUp(review.lookAgain(d)).map(b => b.title), ["Emma"]);
+});
+
+test("the parts of a split book are searched for by themselves if they could be read", () => {
+  const start = found(draft("Dune")), [a, b] = review.parts(start.books[0], [.5]);
+  const d = review.split(start, start.books[0].id, [{ ...a, title: "Emma" }, b]);
+  assert.deepEqual(review.toLookUp(d).map(x => x.title), ["Emma"]);
+});
+
+test("searching again for a book that was used as typed opens it again", () => {
+  const d = review.lookAgain(review.back(review.accept(review.keep(found(draft("Doon", "B"), null), text("Dune")))));
+  assert.equal(review.standing(d.books[0]), "open");
+  assert.equal(review.toSave(found(d))[0].ol, "/works/1");
+});
+
+test("giving a suggestion back brings back what was typed", () => {
+  let d = review.choose(review.choose(found(draft("Doon"), null), dune), null);
+  d = review.choose(review.keep(d, text("Doom")), dune);
+  assert.deepEqual([d.books[0].title, review.toSave(d)[0].ol], ["Dune", "/works/1"]);
+  d = review.choose(d, null);
+  assert.deepEqual([d.books[0].title, review.toSave(d)[0].ol, review.toLookUp(d).length], ["Doom", undefined, 0]);
+  assert.notEqual(d.books[0].look!.asked, asked(d.books[0]), "so a search is still offered");
 });
 
 test("a suggestion can be taken and given back", () => {
