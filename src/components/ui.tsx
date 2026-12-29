@@ -1,7 +1,6 @@
 // The controls every screen shares.
-import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { CATEGORIES } from "../books.ts";
-import { capitals, type Name } from "../capitals.ts";
 import { coverUrl, googleUrl, recordUrl, type Source } from "../lookup.ts";
 
 // Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
@@ -54,29 +53,6 @@ export function Segments<T extends string>({ value, options, onPick }: ChoicePro
 }
 
 export const Input = ({ className = "", ...rest }: ComponentProps<"input">) => <input className={`${control} block w-full ${className}`} {...rest} />;
-// A title or an author, with capitals put in while typing.
-export function NameInput({ name, value, onText, ...rest }: Omit<ComponentProps<"input">, "name" | "value" | "onChange"> & { name: Name; value: string; onText: (text: string) => void }) {
-  const before = useRef(value); // what was there when a keyboard began composing a word or an accent
-  const tidy = (input: HTMLInputElement, was: string) => {
-    const cursor = input.selectionStart ?? input.value.length, text = capitals(was, input.value, cursor, name);
-    if (text !== input.value) {
-      input.value = text; // here and not only through React, which would send the cursor to the end
-      input.setSelectionRange(cursor, cursor);
-    }
-    onText(text);
-  };
-  return (
-    <Input value={value} {...rest}
-      onChange={e => {
-        const { isComposing, inputType } = e.nativeEvent as InputEvent;
-        // A word still being composed has to be left to the keyboard. What is pasted or undone is wanted as it is.
-        if (isComposing || /Paste|Drop|^history/.test(inputType ?? "")) onText(e.target.value);
-        else tidy(e.target, value);
-      }}
-      onCompositionStart={e => { before.current = e.currentTarget.value; }}
-      onCompositionEnd={e => tidy(e.currentTarget, before.current)} />
-  );
-}
 export const Select = ({ className = "", ...rest }: ComponentProps<"select">) => <select className={`${control} block w-full ${className}`} {...rest} />;
 export function CategorySelect({ value, ...rest }: Omit<ComponentProps<"select">, "value"> & { value: string }) {
   return (
