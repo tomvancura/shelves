@@ -273,8 +273,8 @@ function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
   const move = (i: number, to: number) => onLines(lines!.with(i, Math.min(.97, Math.max(.03, to))));
   const drop = () => { held.current = -1; };
   return (
-    <div className="mt-3 flex items-center justify-center rounded-[5px] bg-[#17100a]">
-      <div className={`grid min-h-[96px] items-center overflow-x-auto py-2.5 pl-2.5 text-center ${lines ? "justify-start" : ""}`}>
+    <div className="mt-3 flex items-center rounded-[5px] bg-[#17100a]">
+      <div className={`grid min-h-[96px] min-w-0 flex-1 items-center overflow-x-auto py-2.5 pl-2.5 text-center ${lines ? "justify-start" : ""}`}>
         <div className={`relative inline-block justify-self-center ${lines ? "max-w-none cursor-ns-resize touch-pan-x" : "max-w-full"}`}
           onPointerDown={e => {
             if (!lines) return;
