@@ -28,6 +28,23 @@ export const googleUrl = (id: string) => `https://books.google.com/books?id=${en
 export const sourceId = (s?: Source | null) => s?.ol ?? s?.gb;
 export const recordUrl = (key: string) => `https://openlibrary.org${key}`;
 
+// Both catalogues hold some text with HTML codes left in it, such as "Homer&nbsp;", and some were coded more than once: "Tips &amp;amp; Tricks".
+const CODES = new Map(Object.entries({ amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", szlig: "ß", oslash: "ø", Oslash: "Ø", aelig: "æ", AElig: "Æ", oelig: "œ", OElig: "Œ" }));
+const ACCENTS = new Map(Object.entries({ grave: "\u0300", acute: "\u0301", circ: "\u0302", tilde: "\u0303", uml: "\u0308", ring: "\u030a", caron: "\u030c", cedil: "\u0327" }));
+function decode(code: string, name: string) {
+  if (name[0] === "#") {
+    const n = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : code;
+  }
+  const accent = ACCENTS.get(name.slice(1)); // "eacute" is an e with an acute accent
+  return CODES.get(name) ?? (accent ? (name[0] + accent).normalize("NFC") : code);
+}
+export function readable(text: string) {
+  let before;
+  do { before = text; text = text.replace(/&(#\d+|#x[\da-f]+|[a-z]+);/gi, decode); } while (text !== before);
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /* Comparing what was read with what was found */
 export const plain = (s: unknown) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
   .replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -174,7 +191,8 @@ function ask(q: string, limit: number): Promise<Doc[]> {
     last = Date.now();
     const res = await fetch(`${API}?${new URLSearchParams({ q, fields: FIELDS, limit: String(limit) })}`, { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error("Open Library " + res.status);
-    return (await res.json()).docs || [];
+    const docs: Doc[] = (await res.json()).docs || [];
+    return docs.map(d => ({ ...d, title: readable(d.title || ""), subtitle: readable(d.subtitle || ""), author_name: d.author_name?.map(readable) }));
   });
   turn = run.catch(() => {});
   return run;
@@ -202,7 +220,7 @@ async function askGoogle(search: Search, book: Query): Promise<Result> {
   const late = new Promise<Volume[]>(give => { timer = setTimeout(give, PATIENCE, []); });
   const found = await Promise.race([answers.get(q)!, late]);
   clearTimeout(timer);
-  return fromGoogle(book, found);
+  return fromGoogle(book, found.map(v => ({ ...v, title: readable(v.title), subtitle: readable(v.subtitle), authors: v.authors.map(readable) })));
 }
 
 // Calls done(book, result) for each book. A result is { match, options } or { failed: true }. If it says "more", Google is being asked,

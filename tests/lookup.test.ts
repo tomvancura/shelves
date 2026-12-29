@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { covered, fromGoogle, judge, lookUp, surname, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
+import { covered, fromGoogle, judge, lookUp, readable, surname, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
 
 const doc = (title: string, author: string, more: Partial<Doc> = {}): Doc => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
 
@@ -157,4 +157,25 @@ test("a suggestion counts as found when title, years and author agree", () => {
   assert.ok(!covered({ title: "Ann Lee 1987–1992", author: "" }, [option("Ann Lee")]), "no years");
   assert.ok(covered({ title: "Ann Lee 1987–1992", author: "" }, [option("Ann Lee, buildings, 1987-1992")]));
   assert.ok(!covered({ title: "Ann Lee 1987–1992", author: "" }, [option("Joe Ray, 1987-1992")]), "only the years agree");
+});
+
+test("turns HTML codes in a catalogue's text into what they stand for", () => {
+  assert.equal(readable("Homer&nbsp;"), "Homer");
+  assert.equal(readable("Brenda A. &nbsp; LeFrançois"), "Brenda A. LeFrançois");
+  assert.equal(readable("Tips &amp;amp;amp; Tricks for Today&amp;#39;s Host"), "Tips & Tricks for Today's Host");
+  assert.equal(readable("Andr&eacute; &#x201C;Dre&#8221; M&uuml;ller"), "André “Dre” Müller");
+  for (const kept of ["Herzog & de Meuron", "AT&T; a history", "Q&A", "&constructor; &#0; &#99999999;"]) assert.equal(readable(kept), kept);
+});
+
+test("cleans what both catalogues send before it is compared or suggested", async () => {
+  const real = globalThis.fetch, got: (Result | Failed)[] = [];
+  globalThis.fetch = async () => Response.json({ docs: [doc("Odyssey", "Homer&nbsp;", { subtitle: "Books 1 &amp; 2" })] });
+  try {
+    const note = (_: unknown, r: Result | Failed) => { got.push(r); };
+    await lookUp([{ title: "Odyssey", author: "Homer" }, { title: "Visions & Cants", author: "Joan Maragall" }], { done: note, more: note }, () => true, async () =>
+      [{ id: "v", title: "Visions &amp; Cants", subtitle: "", authors: ["Joan&nbsp;Maragall"], date: "1900", cover: false }]);
+    await new Promise(done => setTimeout(done));
+  } finally { globalThis.fetch = real; }
+  const matches = got.flatMap(r => "match" in r && r.match ? [[r.match.title, r.match.author]] : []);
+  assert.deepEqual(matches, [["Odyssey", "Homer"], ["Visions & Cants", "Joan Maragall"]]);
 });
