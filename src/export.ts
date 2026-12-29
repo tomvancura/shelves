@@ -1,10 +1,10 @@
-// The user's books as a CSV file, which Excel, Numbers and Google Sheets open as a table, alone or in a ZIP with the photos of their rows.
+// The user's books as a CSV file, which Excel, Numbers and Google Sheets open as a table, in a ZIP with the photos of their rows.
 import { googleUrl, recordUrl } from "./lookup.ts";
 import { roomKeys, rowsIn } from "./books.ts";
 import type { Shelf, Shelves } from "./types.ts";
 import { zip, type Packed } from "./zip.ts";
 
-const COLUMNS = ["Library", "Bookshelf", "Row", "Book", "Title", "Author", "Category", "Year", "Unclear", "Link"]; // Book: counted from the left
+const COLUMNS = ["Library", "Bookshelf", "Row", "Book", "Title", "Author", "Category", "Year", "Unclear", "Link", "Photo"]; // Book: counted from the left
 
 function cell(value: string | number | undefined) {
   let text = String(value ?? "");
@@ -16,11 +16,11 @@ function cell(value: string | number | undefined) {
 // The rows of one library, if its room is named, or of all.
 export const rowsOf = (shelves: Shelves, room?: string) => (room === undefined ? roomKeys(shelves) : [room]).flatMap(r => rowsIn(shelves, r));
 // One line for each book, in the order they stand. "photos" has the name of each photo's file, by its path in storage.
-export function toCsv(rows: Shelf[], photos?: Map<string, string>) {
+export function toCsv(rows: Shelf[], photos: Map<string, string>) {
   const books = rows.flatMap(row => row.books.map((b, i) => [
-    row.room, row.bookcase, row.shelf, i + 1, b.title, b.author, b.category, b.year, b.unclear ? "yes" : "", b.ol ? recordUrl(b.ol) : b.gb ? googleUrl(b.gb) : "", ...(photos ? [photos.get(row.photo)] : []),
+    row.room, row.bookcase, row.shelf, i + 1, b.title, b.author, b.category, b.year, b.unclear ? "yes" : "", b.ol ? recordUrl(b.ol) : b.gb ? googleUrl(b.gb) : "", photos.get(row.photo),
   ]));
-  return "\ufeff" + [[...COLUMNS, ...(photos ? ["Photo"] : [])], ...books].map(line => line.map(cell).join(",") + "\r\n").join(""); // without the mark at the start, Excel garbles accents
+  return "\ufeff" + [COLUMNS, ...books].map(line => line.map(cell).join(",") + "\r\n").join(""); // without the mark at the start, Excel garbles accents
 }
 
 // The books and every photo that "load" can get. The others are counted in "missing".
@@ -44,16 +44,18 @@ export async function toZip(rows: Shelf[], load: (path: string) => Promise<Blob>
 
 // Without what a file's name can't have.
 const clean = (name: string) => name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").replace(/^[ .]+/, "").trim();
-// Such as "Study 2026-12-29.csv".
-export function fileName(name: string, kind: "csv" | "zip", day = new Date()) {
+// Such as "Study 2026-12-29.zip".
+export function fileName(name: string, day = new Date()) {
   const date = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, "0")).join("-");
-  return `${clean(name) || "Shelves"} ${date}.${kind}`;
+  return `${clean(name) || "Shelves"} ${date}.zip`;
 }
 
+// Whether this is a phone or tablet that can hand a file to its share sheet.
+export const sharesFiles = (file: File) => matchMedia("(pointer: coarse)").matches && !!navigator.canShare?.({ files: [file] });
 // Hands the file over: by the share sheet on a phone, where an app on the home screen may not be able to download, and as a download elsewhere.
 // A phone allows it only straight after a tap.
 export async function saveFile(file: File) {
-  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+  if (sharesFiles(file)) {
     try { return await navigator.share({ files: [file] }); } catch (e) {
       if ((e as Error).name === "AbortError") return; // they closed it
     }

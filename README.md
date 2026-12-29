@@ -109,7 +109,7 @@ Yes, for 30 days. Open **Recent changes** at the bottom of the page.
 <details>
 <summary><b>Can I get my books out as a file?</b></summary>
 
-Yes. Open one of your libraries, tap **Share** and look under **Download**. For all your libraries at once, tap **Download all books** at the bottom of the main screen. You get a CSV file, which Excel, Numbers and Google Sheets open as a table, with one line for each book and where it stands. Choose **Books and photos** to get a ZIP file with the photos of your rows too. On a phone, choose where to save or send the file. Libraries shared with you by others aren't included.
+Yes. Open one of your libraries, tap **Share** and look under **Download**. For all your libraries at once, tap **Download all books** at the bottom of the main screen. You get a ZIP file with the photos of your rows and a list of your books and where they stand. The list is a CSV file, which Excel, Numbers and Google Sheets open as a table. On a phone, choose where to save or send the file. Libraries shared with you by others aren't included.
 </details>
 
 <details>
@@ -250,7 +250,7 @@ src/
 ├── lookup.ts       finds books in Open Library and Google Books
 ├── books.ts        names and sorts books
 ├── photo.ts        cuts up the photo
-├── export.ts       the files that Download gives, with zip.ts
+├── export.ts       the file that Download gives, with zip.ts
 ├── changelog.ts    versions, in plain words
 ├── style.css       the stone, wood, leather and brass
 └── sw.js           keeps the app's files on the phone, to open offline
