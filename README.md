@@ -1,141 +1,297 @@
-# Shelves
+<p align="center">
+  <a href="https://shelves.tomvancura.com"><img src="docs/images/banner.webp" alt="Shelves: photograph your bookshelves, find any book you own. Two phones show the libraries on the main screen, and one bookshelf with a book picked out." width="100%"></a>
+</p>
 
-Photograph a row of books, check the titles Claude reads from the spines, then find any book later.
-The app is written in React and TypeScript, with Tailwind for styling. GitHub builds it and publishes it on GitHub Pages. Supabase handles sign-in, books, photos and the call to Claude.
+<p align="center">
+  <b><a href="https://shelves.tomvancura.com">Open Shelves</a></b>
+  &nbsp;·&nbsp; <a href="#overview">Overview</a>
+  &nbsp;·&nbsp; <a href="#how-to-use">How to use</a>
+  &nbsp;·&nbsp; <a href="#architecture">Architecture</a>
+</p>
 
-## Setup
+# Overview
 
-Everything here can be done in a browser.
+Shelves remembers where your books are, so you don't have to.
 
-### 1. Supabase project
-1. Create a project at supabase.com on the Free plan.
-2. Open **SQL Editor**, paste all of the oldest file in `supabase/migrations/` and run it. Do the same, in order, with the others numbered in `.github/database/already-live.txt`. GitHub runs any later ones, once step 5 is done.
-3. Approve yourself, using your Google address in lowercase. You can add everyone else in the app:
-   ```sql
-   insert into private.approved_users (email, manages) values ('you@gmail.com', true);
-   ```
+Take a photo of a row of books. Shelves reads the titles from the spines, looks each book up, and draws your bookshelf on the screen. Later, search for a book and it tells you exactly where to reach: *Study, bookshelf 1, row 2, book 7 from the left.*
 
-### 2. Claude API key
-1. In the Claude Console, create an API key, add a little credit and set a monthly spending limit.
-2. In Supabase, open **Edge Functions > Secrets** and add `ANTHROPIC_API_KEY`.
-3. In **Edge Functions**, create a function named exactly `read-spines`, paste in `supabase/functions/read-spines/index.ts` and deploy. Leave JWT verification on.
+```mermaid
+flowchart LR
+    A["📷 Photograph<br>a row"] --> B["👓 Shelves reads<br>the spines"] --> C["✅ You check<br>the titles"] --> D["🔎 Find any<br>book later"]
+```
 
-### 3. GitHub Pages
-1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `src/config.ts`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.
-2. Push this folder to a public GitHub repository.
-3. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**. `.github/workflows/pages.yml` then builds and publishes the app on every change to `main`. If it doesn't build, the current site stays up.
-4. Note the address, such as `https://<your-username>.github.io/shelves/`.
-5. To use your own domain instead, as this copy does with `https://shelves.tomvancura.com/`:
-   - Verify the domain in your GitHub account under **Settings > Pages**, so nobody else can claim it.
-   - At your domain provider, add a `CNAME` record from the subdomain to `<your-username>.github.io`, without the repository name.
-   - In the repository, open **Settings > Pages**, enter the subdomain under **Custom domain**, and turn on **Enforce HTTPS** once GitHub offers it. The github.io address then forwards to it.
-   - The setting is kept by GitHub, so the repository needs no `CNAME` file.
+- **It works on your phone.** Shelves is a web page that you can add to your home screen like any other app. It works on a computer too.
+- **You have the last word.** Anything Shelves isn't sure about, it asks you.
+- **Your library is private.** Nobody else sees it unless you share it.
+- **It's a small, personal project.** Anyone can open a public library's link, but only people approved by the person who runs Shelves can keep a library of their own.
 
-### 4. Google sign-in
-1. In Supabase, open **Authentication > Providers > Google** and copy the callback URL.
-2. In the Google Cloud console, create a project and an OAuth client of type **Web application**.
-   - Authorized JavaScript origin: your address without a path, such as `https://shelves.tomvancura.com`
-   - Authorized redirect URI: the Supabase callback URL
-   - If the audience is left in testing mode, add each person as a test user.
-3. Paste the client ID and secret into the Supabase Google page and turn it on.
-4. In **Authentication > URL Configuration**, set both the Site URL and a Redirect URL to the app's address, including the final `/`, such as `https://shelves.tomvancura.com/`.
+# How to use
 
-### 5. Database changes
-1. In Supabase, click **Connect** at the top of the project and copy the **Session pooler** address. Put the database password in place of `[YOUR-PASSWORD]`. If you don't have it, reset it in the database settings; the app doesn't use it. Letters and digits only save trouble, as other characters must be percent-encoded.
-2. In the repository, open **Settings > Environments** and create one named exactly `database`.
-   - Leave **Required reviewers** off: merging a pull request is the approval. Tick it if you'd rather approve each database change a second time.
-   - Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`.
-3. Under **Environment secrets**, add `DATABASE_URL`: the address from step 1.
+### Get started
 
-Add it as an environment secret, not a repository secret, so only `main` can use it. The publishing workflow stops if the environment accepts any branch.
+1. Open [shelves.tomvancura.com](https://shelves.tomvancura.com) on your phone.
+2. Sign in with Google, or with a code sent to your email. If you haven't been approved yet, ask the person who runs Shelves.
+3. Add it to your home screen. On an iPhone, open it in Safari and use **Share > Add to Home Screen**. On Android, open it in Chrome and use **⋮ > Add to Home screen**.
 
-### 6. Emailed codes, for people without a Google account
-1. In [Resend](https://resend.com/domains), add a domain of your own, such as `mail.tomvancura.com`, put the records it lists at your domain provider and wait until it says **Verified**.
-2. In Resend, open **Settings > Integrations** and connect Supabase: pick the project and the domain, and send as `shelves@mail.tomvancura.com` with the name Shelves. Resend makes the key and puts it in Supabase. Never commit it or paste it anywhere else.
-3. In Supabase, open **Authentication > Sign In / Providers > Email** and turn it on. Keep **Confirm email** on: without it, people could claim addresses that aren't theirs.
-4. In **Authentication > Emails**, paste `supabase/templates/code.html` into both **Confirm sign up**, which goes to someone's first sign-in, and **Magic link or OTP**, which goes to every later one. Give both the subject `{{ .Token }} is your Shelves code`.
+A short tour opens the first time. Tap **?** at the top to see it again.
 
-Codes come from Supabase, which allows one a minute to each address and 25 emails an hour in all. Gmail addresses are sent to Google sign-in instead, because Gmail treats `j.smith` and `jsmith` as one address and Supabase would make two accounts.
+### Add and find your books
 
-### 7. Google Books, for books Open Library doesn't have
-1. In the Google Cloud console, enable the [Books API](https://console.cloud.google.com/apis/library/books.googleapis.com), then create an API key under [Credentials](https://console.cloud.google.com/apis/credentials) that is restricted to it.
-2. In Supabase, open **Edge Functions > Secrets** and add it as `GOOGLE_BOOKS_KEY`. Never commit it.
-3. In **Edge Functions**, create a function named exactly `find-books`, paste in `supabase/functions/find-books/index.ts` and deploy. Leave JWT verification on.
+<table>
+  <tr>
+    <th width="33%">1. Photograph</th>
+    <th width="33%">2. Check</th>
+    <th width="33%">3. Find</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/photograph.png" alt="A photo of a bookcase, with a brass frame around its middle row"></td>
+    <td><img src="docs/images/check.png" alt="A close-up of a spine that says Walden, and the matching book chosen below it"></td>
+    <td><img src="docs/images/find.png" alt="A search for walden, which says the book is in the Study, bookshelf 1, row 2, book 7 from the left"></td>
+  </tr>
+  <tr>
+    <td valign="top">Tap <b>Photograph a row</b>. Drag the brass dots around one row, say which library, bookshelf and row it is, and tap <b>Read this row</b>. It takes about half a minute.</td>
+    <td valign="top">Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. Then tap <b>Save row</b>.</td>
+    <td valign="top">Type part of a title or an author's name. Open the book and tap <b>View in bookshelf</b> to see it in its place.</td>
+  </tr>
+</table>
 
-Without this the app works as before, with suggestions from Open Library only.
+**For a good photo:** get one whole row in the frame, hold the phone straight, and make sure you can read the spines yourself.
 
-Open the address on your phone, sign in, then use **Add to Home Screen**.
+### How your books are arranged
 
-## Book lookup
+Shelves copies the way your books really stand. A **library** is usually a room.
 
-While you review a scan, `src/lookup.ts` sends each title and author from your phone to [Open Library](https://openlibrary.org/dev/docs/api/search), a free catalogue that needs no key. If the whole title and the author agree with one record, the book gets its year, cover and a link. Otherwise you choose from up to three suggestions or keep what was read. If you change a title or author, or add a book by hand, it is searched for only when you ask; otherwise it is kept as you typed it. It makes one request a second at most, as Open Library asks. Nothing is looked up for books already saved.
+```mermaid
+flowchart LR
+    L["🏛️ Library<br><i>Study</i>"] --> B["🪵 Bookshelf<br><i>1, 2, 3…</i>"] --> R["📏 Row<br><i>counted from the top</i>"] --> K["📖 Book<br><i>counted from the left</i>"]
+```
 
-When Open Library doesn't seem to have a book, the `find-books` function also searches [Google Books](https://developers.google.com/books/docs/v1/using) for its title and the author's surname. That happens in the background, so Open Library's suggestions never wait for it. Up to three more suggestions appear below them. If the whole title, any years in it and the author agree with one of Google's, the book is accepted by itself, as with Open Library, unless you were already asked to choose.
+See a bookshelf **Drawn** or in the **Photos** you took. The **Catalogue** lists every book, by title, author, category, year or library.
 
-- **Daily limit:** Google allows 1,000 searches a day, shared by everyone. Google isn't asked when Open Library already suggests the same title, years and author (see `covered()`), and the same book is searched for once. Putting several titles in one search was tested on 34 books and took more searches in all, because most titles still needed their own. If the day's searches are used up, only Open Library's suggestions show. The **Costs** page shows how many are used.
+### Share a library
+
+<img src="docs/images/share.png" alt="The sharing screen, with a choice of private, specific people or public, and two people added" width="260" align="right">
+
+Open a library and tap **Share**. You choose who gets in, and can change your mind at any time.
+
+| | Looks at books | Sees photos | Changes books |
+|---|:---:|:---:|:---:|
+| **You** | ✅ | ✅ | ✅ |
+| **An editor** | ✅ | ✅ | ✅ |
+| **A viewer** | ✅ | if you allow it | – |
+| **Anyone with a public link** | ✅ | – | – |
+
+People you add by email also need to be approved for Shelves before they can open it. Public links work for everyone.
+
+Libraries that others share with you appear on your main screen. To include them in a search, switch from **Yours** to **All**.
+
+<br clear="all">
+
+### Questions
+
+<details>
+<summary><b>A spine can't be read. What do I do?</b></summary>
+
+Tap **Something wrong with this book?** and then **I can't make it out**. The book keeps its place on the shelf and is marked unclear. Search for "unclear" to find it again later. To decide at the end of the scan instead, tap **Later**.
+</details>
+
+<details>
+<summary><b>I moved some books. How do I update a row?</b></summary>
+
+Photograph the row again and give it the same library, bookshelf and row number. Saving replaces what was there.
+</details>
+
+<details>
+<summary><b>I made a mistake. Can I undo it?</b></summary>
+
+Yes, for 30 days. Open **Recent changes** at the bottom of the page.
+</details>
+
+<details>
+<summary><b>Where do my photos and titles go?</b></summary>
+
+The part of the photo that you frame is sent to Claude, the AI that reads the spines, and stored privately with your library. Titles and authors are sent to Open Library, and sometimes to Google Books, to find the right book. They aren't told whose library it is.
+</details>
+
+<details>
+<summary><b>What's new?</b></summary>
+
+Open **Changelog** at the bottom of the page.
+</details>
+
+# Architecture
+
+Shelves is a static web app with no server of its own. The app runs in the browser, and Supabase does what needs a login or a secret key.
+
+```mermaid
+flowchart TB
+    subgraph phone["📱 Browser"]
+        app["The app<br>React, TypeScript, Tailwind"]
+    end
+    pages["GitHub Pages<br>serves the app's files"]
+    subgraph supabase["Supabase"]
+        auth["Sign-in<br>Google or emailed code"]
+        db[("Postgres<br>books, sharing, history")]
+        photos[("Storage<br>row photos")]
+        read["read-spines<br>function"]
+        find["find-books<br>function"]
+    end
+    claude["Claude"]
+    ol["Open Library"]
+    gb["Google Books"]
+
+    pages --> app
+    app --> auth
+    app --> db
+    app --> photos
+    app --> read --> claude
+    app --> ol
+    app --> find --> gb
+```
+
+The two functions exist to keep the Claude and Google Books keys off the phone. Open Library needs no key, so the app asks it directly.
+
+### What happens in a scan
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant App
+    participant RS as read-spines
+    participant Claude
+    participant OL as Open Library
+    participant GB as Google Books<br>(via find-books)
+    participant DB as Supabase
+
+    You->>App: Photo, framed to one row
+    App->>RS: The framed part
+    RS->>DB: Approved, and under the daily limit?
+    RS->>Claude: Read every spine
+    Claude-->>RS: Titles, authors, categories, positions
+    RS-->>App: The list of books
+    App->>OL: Look up the titles and authors
+    opt Not found there
+        App->>GB: Look up this one
+    end
+    App->>You: Ask about the uncertain ones
+    You->>App: Save row
+    App->>DB: Photo and books
+```
+
+A book is accepted by itself only when **the whole title and the author agree** with a catalogue. Otherwise you choose. The rules are in [`src/lookup.ts`](src/lookup.ts), and `npm test` checks them.
+
+<details>
+<summary><b>More about the book lookup</b></summary>
+
+- **Open Library** gets one request a second at most, as it asks. A match adds the year, a cover and a link. If you change a title or author, or add a book by hand, it is searched for only when you ask. Books already saved are never looked up.
+- **Google Books** is asked in the background, so Open Library's suggestions never wait for it. If the title, any years in it and the author agree, the book is accepted by itself, unless you were already asked to choose.
+- **Google's daily limit** is 1,000 searches, shared by everyone. It isn't asked when Open Library already suggests the same title, years and author (see `covered()`), and the same book is searched for once. Putting several titles in one search was tested on 34 books and took more searches in all. If the day's searches run out, only Open Library's suggestions show.
 - **Google's rules:** its [branding rules](https://developers.google.com/books/branding) want its results kept apart and in its order, with its "Powered by Google" picture and a link for each book. Its [terms](https://developers.google.com/books/terms) don't allow charging people for the app.
+- **Where it is stored:** year, cover and link are kept with each book in the `books` column. Only the cover's number is stored, never the picture.
+</details>
 
-Year, cover and link are stored with each book in the existing `books` column, so the database needs no change. `npm test` checks the matching rules.
+### Data
 
-## Previews
+One line in `shelves` is one row of books. Its books are a JSON list, from left to right.
 
-Each open pull request from a branch of this repository gets its own copy of the app at `https://shelves.tomvancura.com/preview/pr-<number>/`. It updates a minute or two after each push and goes away when the pull request closes. If a pull request doesn't build, only its preview is missing.
+```mermaid
+erDiagram
+    libraries ||--o{ shelves : "has rows"
+    libraries ||--o{ library_viewers : "is shared with"
+    libraries ||--o| library_links : "may have a public link"
+    shelves ||--o{ shelf_changes : "is recorded in"
 
-To see the sign-in screen, add `?signin` to the address. Nothing is emailed there, and any code works except all zeros.
+    libraries {
+        uuid owner_id
+        text name
+        boolean viewers_see_photos
+    }
+    shelves {
+        text room
+        int bookcase
+        int shelf
+        text photo
+        jsonb books
+    }
+    library_viewers {
+        text email
+        text role "viewer or editor"
+    }
+    library_links {
+        text link
+        text shown_as
+    }
+    shelf_changes {
+        uuid changed_by
+        jsonb before
+        jsonb after
+    }
+```
 
-To see Shelves as someone who has just joined, with no books and the tour open, add `?new` to the address.
+- **Access is decided in the database**, never in the app. Row-level security lets only the owner touch `shelves`. Everyone else goes through functions such as `shared_with_me()` and `save_shelf()`, which check who is asking every time.
+- **`approved_users`** says who may use Shelves at all. Tables that only functions may read are in the `private` schema.
+- **History writes itself.** A trigger fills `shelf_changes`, which is what Undo uses.
 
-To see the wait while a photo is read, add `?wait=25` to the address: the sample answer then takes 25 seconds.
-
-A preview needs no sign-in. It uses the sample books in `src/sample.ts` instead of Supabase and Claude, still looks books up in the real Open Library, shows kept answers from Google Books, and forgets everything when reloaded, so it can't read or change a real library. Photo reading, sign-in and saving to the database therefore have to be checked on the live app. When you add a function to `src/backend.ts`, the type checker asks for a stand-in in `src/sample.ts`.
-
-## Working on it
-
-Small edits can be made on GitHub: open a pull request and look at its preview. To run the app on a computer, install [Node.js](https://nodejs.org) 22.18 or newer, then:
+### Find your way around
 
 ```
+src/
+├── components/     the screens, starting from App.tsx
+├── api.ts          picks the real backend, or sample books in previews
+├── backend.ts      everything that talks to Supabase
+├── sample.ts       its stand-in, with made-up books
+├── review.ts       the steps of checking a scan
+├── lookup.ts       finds books in Open Library and Google Books
+├── books.ts        names and sorts books
+├── photo.ts        cuts up the photo
+├── changelog.ts    versions, in plain words
+├── style.css       the stone, wood, leather and brass
+└── sw.js           keeps the app's files on the phone, to open offline
+supabase/
+├── functions/      read-spines and find-books
+├── migrations/     every database change, in order
+└── templates/      the sign-in email
+tests/              the rules, and the database on a throwaway copy
+```
+
+### Work on it
+
+Install [Node.js](https://nodejs.org) 22.18 or newer, then:
+
+```sh
 npm install      # once
 npm run dev      # the app with sample books, updated as you edit
-npm test         # the matching and review rules, and the database rules on a throwaway database
+npm test         # the matching, review and database rules
 npm run build    # checks the types and builds into dist/
 ```
 
-- `src/components/` holds the screens, starting from `App.tsx`.
-- `src/review.ts` holds the steps of checking a scan, `src/books.ts` names and sorts books, and `src/photo.ts` cuts up the photo.
-- `src/changes.ts` describes and undoes changes. The database records them itself, in `shelf_changes`.
-- `src/changelog.ts` holds the versions and what changed in each, for the **Changelog** page.
-- `src/components/Share.tsx` and `People.tsx` are the screens for sharing and approving. `Visitor.tsx` is what someone with a public link sees.
-- `src/components/SignIn.tsx` and `src/signin.ts` are the sign-in screen.
-- `src/style.css` holds the colours and the stone, wood, leather and brass. Layout is in Tailwind classes in the components.
-- `src/sw.js` keeps the app's files on the phone, so it opens without a connection.
+You need no account or key: a local copy uses sample books and never touches a real library. When you add a function to `backend.ts`, the type checker asks for a stand-in in `sample.ts`. For a small edit, you can skip all this and open a pull request on GitHub.
 
-## Versions
+### From pull request to live
 
-Every pull request that changes something people using Shelves would notice adds a version at the top of `src/changelog.ts`, in plain words that someone who isn't a developer understands. It gets a size, and the app works out the number:
+```mermaid
+flowchart LR
+    pr["Pull request"] --> check["Check<br>types, tests, build"]
+    pr --> preview["Preview<br>/preview/pr-number/"]
+    check --> merge{"Merge<br>to main"}
+    preview --> merge
+    merge --> mig["Run new<br>database changes"] --> live["Publish the app"]
+```
 
-- `big`, a new way of using Shelves: 1.6.0 becomes 2.0.0
-- `new`, something new to use or see: 2.0.0 becomes 2.1.0
-- `small`, a fix or an improvement: 2.1.0 becomes 2.1.1
+> [!WARNING]
+> **Merging is the approval.** New files in `supabase/migrations/` run on the live database straight after a merge, and there are no backups yet. Read [Database changes](docs/running.md) first. Changes to the two functions are not published by a merge: deploy them in Supabase.
 
-Work that nobody would notice, such as changes to publishing or to this file, gets no version. Everyone signed in can read the list under **Changelog**, at the bottom of the app.
+Each pull request from a branch of this repository gets a preview at `https://shelves.tomvancura.com/preview/pr-<number>/`, a minute or two after each push. It looks books up in the real Open Library, but uses sample books and forgets everything when reloaded. So **photo reading, sign-in and saving have to be checked on the live app.**
 
-## Managing it
+| Add to a preview's address | To see |
+|---|---|
+| `?new` | Shelves as someone who has just joined, with the tour open |
+| `?signin` | The sign-in screen. Any code works except all zeros |
+| `?wait=25` | The wait while a photo is read, for 25 seconds |
 
-- **People:** add or remove approved people under **People**, at the bottom of the app. Only addresses with `manages` set in `private.approved_users` see it, and they can't be removed there. Someone removed loses access at once, what they shared stops showing, and their books stay. Being invited to a library doesn't approve anyone.
-- **Signing in:** Google or an emailed code proves an address, and the approved list decides whether it gets in. `private.address_of()` and `private.proved_address()` hold the rule. A password never counts.
-- **Sharing:** the owner of a library adds people by email under **Share**. Once they are approved, viewers can look at it, and see its photos only if the owner switches that on. Editors can also change it, always see the photos, and store new ones in the owner's folder. The rule on the `shelves` table lets only the owner in. Everyone else goes through functions such as `shared_with_me()` and `save_shelf()`, which check who is asking every time. `save_shelf()` also refuses to overwrite a change the caller hasn't seen.
-- **Public links:** a library with a link can be looked at by anyone who has it, without signing in. The link is the page's address with `#s/` and a random code. `public_library()` is the only function open to people who haven't signed in, and it gives the books and the name the owner chose, never photos or addresses. An approved person can keep the library as a viewer until the link is replaced or ended.
-- **Costs:** the **Costs** page, at the bottom of the app and only for whoever sees **People**, lists what each scan cost and who made it, with totals for each person. The scan function notes the tokens Claude reports and works out the cost from `PRICES` in `supabase/functions/read-spines/index.ts`, so update that if prices change or you choose a model that isn't listed. Scans from before the page existed, and any that time out, aren't in it. [Claude's billing page](https://platform.claude.com/settings/billing) has the real balance.
-- **Google Books searches:** the **Costs** page also shows how many of the day's 1,000 are used, and the last 30 days. Google's own figures need a signed-in Google Cloud account, so `find-books` counts each search it sends, with nothing about what was searched for or by whom. Days run from midnight Pacific time, [as Google's do](https://developers.google.com/workspace/guides/view-edit-quota-limits).
-- **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
-- **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
-- **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
-- **Undo:** every change to a row is kept for 30 days under **Recent changes**, at the bottom of the app. Photos are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
-- **Database changes:** each is a new file in `supabase/migrations/`, and `tests/database.test.ts` runs them all.
-  - **Merging is the approval.** After a merge to `main`, the publishing workflow runs any new file and publishes the app, without asking again or saving a copy of the data first.
-  - So look before merging: the pull request's description says what each new file does and names anything that could delete data. The summary page of its **Check** run shows the whole file, with every line that mentions drop, delete or truncate.
-  - If a file fails, the app isn't published, and the next run tries again.
-  - Each file runs once, as one transaction, so one that fails changes nothing. Correct it in place and merge again. A file that is live can't be edited: add a new one. Don't write `begin;` or `commit;` in a file.
-  - Don't change the live tables or functions in Supabase's own editor, or the files stop matching.
-- **Backups:** there are none yet. Undo is not a backup, because it is in the same database, and Supabase's Free plan has none. Until there is one, export the `shelves` table now and then, and before a change that could delete data.
-  - **TODO:** back up the database on a schedule, separately from publishing. This repository is public, so the copies must be encrypted or kept somewhere private.
+If people using Shelves would notice your change, add a version at the top of [`src/changelog.ts`](src/changelog.ts), in words that someone who isn't a developer understands. The app works out the number from its size: `big` for a new way of using Shelves, `new` for something new to use or see, `small` for a fix or an improvement.
+
+### Go deeper
+
+- **[Setting up your own copy](docs/setup.md):** Supabase, Claude, GitHub Pages, sign-in and the rest, step by step.
+- **[Running Shelves](docs/running.md):** approving people, costs, limits, database changes and backups.
