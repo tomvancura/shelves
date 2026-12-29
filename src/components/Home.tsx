@@ -3,9 +3,9 @@ import { arrange, countBooks, entryKey, hash, leather, listed, norm, plural, roo
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { EditBook } from "./Library.tsx";
-import { Bar, Cover, Input, RecordLink, Segments, Toggle, toTop } from "./ui.tsx";
+import { Bar, Button, Cover, Input, RecordLink, Segments, Toggle, toTop } from "./ui.tsx";
 
-export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; book: string | null } // all: the catalogue includes libraries shared by others. book: the open one, by its entryKey
+export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; unclear: boolean; book: string | null } // all: the catalogue includes libraries shared by others. unclear: it shows only the books marked so. book: the open one, by its entryKey
 
 interface Props {
   shelves: Shelves;
@@ -14,18 +14,24 @@ interface Props {
   state: HomeState;
   onState: (state: HomeState) => void;
   onOpen: (room: string, library?: SharedLibrary) => void;
+  onUnclear: (unclear: boolean) => void;
   onBook: (next: (book: string | null) => string | null) => void; // opens a book in the catalogue, or closes it
   onShelf: (entry: Entry) => void; // shows it in its bookshelf
   onSave: (id: string, shelf: Shelf, library?: string) => Promise<boolean>; // false if it couldn't, having said why
 }
 
+const isUnclear = ({ book }: Entry) => !!book.unclear;
 const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!text.trim();
 
 /* Search, and what to look through. Two rows on a phone, one where there is room, with the tabs reaching the line below them. */
 export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">) {
   const { text, by, all } = state, catalogue = isCatalogue(state), scoped = shared.some(l => !canEdit(l)), name = !scoped || all ? "Search every library" : "Search your libraries";
   // What a change shows starts at the top, however far down the page it was made.
-  const change = (to: Partial<HomeState>) => { onState({ ...state, ...to, book: null }); toTop(); };
+  const change = (to: Partial<HomeState>) => {
+    const next = { ...state, ...to, book: null };
+    onState({ ...next, unclear: next.unclear && isCatalogue(next) });
+    toTop();
+  };
   return (
     <Bar className="sm:flex sm:gap-7">
       <div className="flex items-center gap-2.5 sm:flex-1">
@@ -51,12 +57,13 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
   );
 }
 
-export function Home({ shelves, shared, sharing, state, onOpen, ...actions }: Omit<Props, "onState">) {
+export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, ...actions }: Omit<Props, "onState">) {
   const { text, by, all } = state, rooms = [...new Set([...roomKeys(shelves), ...sharing.map(s => norm(s.room))])].sort(), searching = !!text.trim(), catalogue = isCatalogue(state);
   const mine = shared.filter(canEdit), others = shared.filter(l => !canEdit(l)), inThem = (list: SharedLibrary[]) => list.flatMap(l => search(l.shelves, text, l));
   // What the user can edit counts as theirs. The switch adds what they can only look at.
-  const own = [...search(shelves, text), ...inThem(mine)], theirs = inThem(others), found = all && catalogue ? [...own, ...theirs] : own;
-  const more = !all && searching ? theirs.length : 0;
+  const own = [...search(shelves, text), ...inThem(mine)], theirs = inThem(others);
+  const inView = all && catalogue ? [...own, ...theirs] : own, unclear = inView.filter(isUnclear), only = catalogue && state.unclear;
+  const found = only ? unclear : inView, more = !all && searching ? (only ? theirs.filter(isUnclear) : theirs).length : 0;
   const grid = (n: number) => `grid items-start gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${n > 1 ? "grid-cols-2" : ""}`;
   // Both groups use the same columns, so that their bays are of one size.
   const columns = grid(Math.max(rooms.length + mine.length, others.length));
@@ -74,12 +81,17 @@ export function Home({ shelves, shared, sharing, state, onOpen, ...actions }: Om
   };
   return (
     <section>
-      <h2 className="mb-3.5 font-sans text-[15px] font-normal text-mute">
-        {searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
-        {more > 0 && `. ${more} more shared with you`}
-      </h2>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4">
+        <h2 className="font-sans text-[15px] font-normal text-mute">
+          {searching ? `${plural(found.length, only ? "unclear book" : "book")} found` : `${plural(found.length, only ? "unclear book" : "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
+          {more > 0 && `. ${more} more shared with you`}
+        </h2>
+        {catalogue && (only || unclear.length > 0) && (
+          <Button look="link" className="text-[15px]! py-1!" onClick={() => onUnclear(!only)}>{only ? "Show every book" : `Show ${unclear.length} unclear`}</Button>
+        )}
+      </div>
       {catalogue
-        ? <Catalogue found={found} any={[shelves, ...(all ? shared : mine).map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} open={state.book} {...actions} />
+        ? <Catalogue found={found} only={only} any={[shelves, ...(all ? shared : mine).map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length))} by={by === "owner" && !shared.length ? "title" : by} open={state.book} {...actions} />
         : <>
           {others.length > 0 && <h2 className="mb-3 text-[19px]">Your libraries</h2>}
           <div className={columns}>
@@ -165,8 +177,8 @@ function fit(books: Row["books"], x: number, end: number) {
   return placed;
 }
 
-type CatalogueProps = Pick<Props, "onBook" | "onShelf" | "onSave"> & { found: Entry[]; any: boolean; by: Arrangement; open: string | null };
-function Catalogue({ found, any, by, open, onBook, ...actions }: CatalogueProps) {
+type CatalogueProps = Pick<Props, "onBook" | "onShelf" | "onSave"> & { found: Entry[]; only: boolean; any: boolean; by: Arrangement; open: string | null };
+function Catalogue({ found, only, any, by, open, onBook, ...actions }: CatalogueProps) {
   const list = useRef<HTMLDivElement>(null);
   // Coming back from the bookshelf, the book that was open is still open, and in the middle of the screen.
   useEffect(() => {
@@ -201,7 +213,7 @@ function Catalogue({ found, any, by, open, onBook, ...actions }: CatalogueProps)
           </div>
         ))}
       </div>
-      {!found.length && <p>{any ? "No book matches that search. Try part of the title or the author’s surname." : "The catalogue fills up as you save rows."}</p>}
+      {!found.length && <p>{only ? "No unclear books here." : any ? "No book matches that search. Try part of the title or the author’s surname." : "The catalogue fills up as you save rows."}</p>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../shar
 import { rowOf } from "../changes.ts";
 import { lookUp } from "../lookup.ts";
 import { isNew, tourSeen } from "../tour.ts";
-import { googleFinished, lookFinished, lookStarted, newId, toLookUp, toSave, type Draft } from "../review.ts";
+import { googleFinished, lookFinished, lookStarted, newId, forLater, toLookUp, toSave, type Draft } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
@@ -14,7 +14,7 @@ import { Crop, type Photo } from "./Crop.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { People } from "./People.tsx";
-import { Done, Review } from "./Review.tsx";
+import { Done, Later, Review } from "./Review.tsx";
 import { Share } from "./Share.tsx";
 import { Gate, Shell, type GateProps } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
@@ -81,7 +81,7 @@ export function App() {
   const [message, say] = useState("Opening your library…"), [session, setSession] = useState<Session>({ at: "opening" });
   const [shelves, setShelves] = useState<Shelves>({}), [{ shared, sharing, people }, setOthers] = useState<Others>({ shared: [], sharing: [], people: null });
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
-  const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), book: null });
+  const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), unclear: false, book: null });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
   const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
@@ -270,6 +270,7 @@ export function App() {
   else if (session.at === "signin") body = <SignIn text={session.text} onDone={() => location.assign(location.pathname)} />; // starts afresh, signed in
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
+    else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
     else if (page === "changes") {
@@ -298,6 +299,7 @@ export function App() {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
       body = (
         <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow}
+          onUnclear={unclear => setHome(h => ({ ...h, unclear, book: null }))}
           onBook={next => setHome(h => ({ ...h, book: next(h.book) }))}
           onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0]?.bookcase ?? 1, pick: null }, l)}
           onShelf={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
@@ -309,7 +311,7 @@ export function App() {
     say("");
     setPage(null);
     setLibrary(null);
-    setHome(h => ({ ...h, mode: "libraries", text: "", book: null }));
+    setHome(h => ({ ...h, mode: "libraries", text: "", unclear: false, book: null }));
     toTop();
   };
   // Leaving a scan loses it, so that takes a second tap.

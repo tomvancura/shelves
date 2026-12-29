@@ -45,14 +45,15 @@ export const withIds = (books: Read[]): DraftBook[] => books.map(b => ({ ...b, i
 
 const change = (d: Draft, id: number, to: (b: DraftBook) => DraftBook): Draft => ({ ...d, books: d.books.map(b => b.id === id ? to(b) : b) });
 const current = (d: Draft, to: (b: DraftBook) => DraftBook) => change(d, d.books[d.n].id, to);
+const isOpen = (b: DraftBook) => standing(b) === "open";
 function show(d: Draft, n: number): Draft {
   if (n < d.books.length) return { ...d, n, done: false };
-  const left = d.books.findIndex(b => !b.ok);
+  const left = d.books.findIndex(isOpen);
   return left >= 0 ? { ...d, n: left } : { ...d, n: d.books.length, done: true, all: false };
 }
-// Goes to the next book still to be accepted, or simply the next one after "Review again".
+// Goes to the next open book, or simply the next one after "Review again". Those for later wait for the list at the end.
 function next(d: Draft): Draft {
-  const i = d.all ? d.n + 1 : d.books.findIndex((b, j) => j > d.n && !b.ok);
+  const i = d.all ? d.n + 1 : d.books.findIndex((b, j) => j > d.n && isOpen(b));
   return show(d, i < 0 ? d.books.length : i);
 }
 const leave = (d: Draft): Draft => d.done ? d : { ...d, trail: [...d.trail, d.books[d.n].id] };
@@ -62,6 +63,11 @@ export const keep = (d: Draft, text: Text): Draft => current(d, b => {
   return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false };
 });
 export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok ? b : { ...b, unsure: false, auto: false, ok: true })));
+// Sets the book aside and moves on.
+export const postpone = (d: Draft): Draft => next(leave(current(d, b => ({ ...b, ok: false, auto: false, unclear: false, later: true }))));
+export const forLater = (d: Draft) => d.books.filter(b => standing(b) === "later");
+// Marks those for later as unclear, or only the ones given. They stay where they are in the row.
+export const giveUp = (d: Draft, books = forLater(d)): Draft => books.reduce((e, { id }) => change(e, id, b => ({ ...b, ok: true, auto: false, later: false, unclear: true })), d);
 export const drop = (d: Draft): Draft => next({ ...d, books: d.books.filter((_, i) => i !== d.n), n: d.n - 1 });
 export const goTo = (d: Draft, n: number): Draft => show(leave(d), n);
 // Goes back to the book shown before, passing over any that were dropped or split since.
@@ -105,7 +111,7 @@ export const lookStarted = (d: Draft, queries: { id: number; title: string; auth
 export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | Failed): Draft => change(d, q.id, b => {
   if (asked(b) !== asked(q) || b.look?.asked !== asked(q) || !b.look.wait) return b;
   const sure = "match" in r && !!r.match && !b.unsure && !b.ok;
-  return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true }) };
+  return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true, later: false }) };
 });
 // Adds what Google found, which comes later. It counts even if one of Open Library's suggestions was chosen meanwhile.
 export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, google: Match[]): Draft => change(d, q.id, b =>
@@ -121,6 +127,8 @@ export const choose = (d: Draft, match: Match | null): Draft => current(d, b => 
 export function progress(d: Draft) {
   const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
   return {
+    left: count(isOpen),
+    later: forLater(d).length,
     auto: count(b => b.ok && b.auto),
     waiting: count(b => b.look?.wait),
     open: count(({ look: l }) => l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
@@ -128,7 +136,7 @@ export function progress(d: Draft) {
 }
 
 // The books as they are stored.
-export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title).map(({ id: _, unsure, ok, auto, look, ar, ...b }) => {
+export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title).map(({ id: _, unsure, ok, auto, later, look, ar, ...b }) => {
   const m = look?.asked === asked(b) ? look.match : null;
   return {
     ...b,
