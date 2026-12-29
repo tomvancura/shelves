@@ -14,6 +14,10 @@ const RELEASES: Release[] = [
     "Arranged by author, the catalogue lists a book under each of them. It still counts as one book.",
     "When a spine names several authors, a match is found if any one of them agrees.",
   ] },
+  { size: "new", date: "2026-12-29", title: "Google Books can identify a book too", notes: [
+    "When Open Library doesn't have a book but its title and author agree with Google Books, Shelves now accepts it by itself.",
+    "The summary and each matched book say which catalogue agreed.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Fewer wrong book suggestions", notes: [
     "Shelves no longer suggests books that only share a few common words with the one on your shelf.",
     "It searches longer for the right title, and keeps volumes and years apart.",

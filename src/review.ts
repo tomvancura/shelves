@@ -17,7 +17,7 @@ export interface Look extends Partial<Omit<Result, "more">> {
 export interface DraftBook extends Read {
   id: number;
   ok?: boolean;
-  auto?: boolean; // accepted without being asked, because Open Library agreed
+  auto?: boolean; // accepted without being asked, because a catalogue agreed
   later?: boolean; // skipped, to come back to before the scan ends
   look?: Look;
 }
@@ -125,8 +125,14 @@ export const lookFinished = (d: Draft, q: { id: number; title: string; author: s
   return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true, later: false }) };
 });
 // Adds what Google found, which comes later. It counts even if one of Open Library's suggestions was chosen meanwhile.
-export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, google: Match[]): Draft => change(d, q.id, b =>
-  b.look?.more === asked(q) ? { ...b, look: { ...b.look, more: undefined, google } } : b);
+// A sure match is accepted like Open Library's, unless the person has already been asked to choose.
+export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, { match, options: google }: Result): Draft => change(d, q.id, b => {
+  if (b.look?.more !== asked(q)) return b;
+  const look: Look = { ...b.look, more: undefined, google }, shown = d.begun && !d.done && d.books[d.n]?.id === b.id;
+  const choosing = !!look.options?.length && (shown || d.trail.includes(b.id));
+  if (!match || look.match || choosing || b.unsure || b.ok) return { ...b, look };
+  return { ...b, look: { ...look, match, failed: undefined }, ok: true, auto: true, later: false };
+});
 // Searches for the book as it is now. That opens it again, as there may be something to choose.
 export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined, ok: false, auto: false }));
 // Takes one of the suggestions, or with null goes back to what was there before.
@@ -147,6 +153,12 @@ export function progress(d: Draft) {
   };
 }
 
+// The catalogues that the books accepted by themselves agree with.
+export function agreed(books: DraftBook[]) {
+  const matches = books.flatMap(b => b.ok && b.auto && b.look?.match || []);
+  return [matches.some(m => m.ol) && "Open Library", matches.some(m => m.gb) && "Google Books"].filter(Boolean).join(" or ") || "a book catalogue";
+}
+
 // What the summary says before the first book. A book that is still being looked up may yet be identified.
 // One whose spine was hard to read is always asked about, so it needn't wait to be counted.
 export function summary(d: Draft) {
@@ -154,7 +166,7 @@ export function summary(d: Draft) {
   for (const b of d.books) {
     const at = standing(b);
     if (at === "accepted") identified++;
-    else if (at === "open" && b.title && !b.unsure && (!b.look || b.look.wait)) looking++;
+    else if (at === "open" && b.title && !b.unsure && (!b.look || b.look.wait || b.look.more)) looking++;
     else if (at !== "unclear") check++;
   }
   return { found: d.books.length, identified, looking, check };

@@ -76,6 +76,6 @@ test("keeps every author, and accepts a match when any author read agrees", () =
   assert.equal(match("Someone Else & Another One"), null);
   assert.equal(match("Someone, Lee"), null, "a given name isn't enough");
   assert.equal(match("Joe Ray", "Collected Works and More"), null, "the title still has to agree");
-  const [g] = fromGoogle({ title: "Collected Works", author: "Unknown & Kim Fox" }, [{ id: "a", title: "Collected Works", subtitle: "", authors: all, date: "1990", cover: false }]);
+  const [g] = fromGoogle({ title: "Collected Works", author: "Unknown & Kim Fox" }, [{ id: "a", title: "Collected Works", subtitle: "", authors: all, date: "1990", cover: false }]).options;
   assert.deepEqual([g.author, g.byAuthor], [all.join(", "), true]);
 });
