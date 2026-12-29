@@ -1,6 +1,8 @@
 // Finds books in Open Library (openlibrary.org), straight from the phone. It needs no key.
 // Books are searched ten at a time, then one by one with looser searches for those not found.
 // Google Books is asked, through the find-books function, only about books that Open Library doesn't seem to have.
+import { authorsOf, joinAuthors } from "./authors.ts";
+
 const API = "https://openlibrary.org/search.json";
 const FIELDS = "key,title,subtitle,author_name,first_publish_year,cover_i,edition_count";
 const GAP = 1100; // Open Library asks for no more than one request a second
@@ -38,6 +40,9 @@ export function surname(author: string) {
   const first = String(author || "").replace(/\(.*?\)/g, " ").split(/[,;&/]|\band\b|\bet al\b/i).find(s => plain(s)) || "";
   return words(first).filter(w => !["ed", "eds", "editor", "editors", "jr", "sr"].includes(w)).pop() || "";
 }
+// Of every author read. A book counts as theirs when any one of them agrees.
+const surnames = (author: string) => [...new Set(authorsOf({ author }).map(surname).filter(Boolean))];
+const isBy = (read: string[], authors: string[] = []) => authors.some(a => { const w = words(a); return read.some(n => w.includes(n)); });
 
 // How much two titles share, from 0 to 1.
 function overlap(a: string, b: string) {
@@ -73,7 +78,7 @@ function fit(want: string, title: string, full: string) {
 // and the author's surname agree, and no comparable record gives the same book another year.
 // Anything else is at most a suggestion.
 export function judge(book: Query, docs: Doc[]): Result {
-  const name = surname(book.author), want = bare(book.title), wantYears = years(book.title), seen = new Set<string>();
+  const names = surnames(book.author), want = bare(book.title), wantYears = years(book.title), seen = new Set<string>();
   const found: (Match & { sure: boolean; score: number; editions: number })[] = [];
   if (!want) return { match: null, options: [] };
   for (const d of docs) {
@@ -81,13 +86,13 @@ export function judge(book: Query, docs: Doc[]): Result {
     const fits = fit(book.title, d.title, full);
     if (!fits) continue;
     const { same, close } = fits;
-    const byAuthor = !!name && (d.author_name || []).some(a => words(a).includes(name));
+    const byAuthor = isBy(names, d.author_name);
     const y = years(full);
     found.push({
       sure: same && byAuthor,
       score: (same ? 2 : close) + (byAuthor ? 1 : 0) + (wantYears ? (y ? 1 : -.3) : 0) + (d.cover_i ? .1 : 0) + Math.min(d.edition_count || 0, 50) / 100,
       byAuthor, editions: d.edition_count || 1,
-      title: d.title, author: (d.author_name || []).slice(0, 2).join(", "),
+      title: d.title, author: joinAuthors(d.author_name || []),
       year: d.first_publish_year || null, cover: d.cover_i || null, ol: d.key,
     });
   }
@@ -101,12 +106,12 @@ export function judge(book: Query, docs: Doc[]): Result {
 // Google's results for one book. Its rules say they stay in its order and apart from Open Library's, so this only leaves out other books.
 // "match" follows the same rule as for Open Library, but looks at the subtitle too. The subtitle is shown where the title alone isn't what was read, since it often holds a volume's years.
 export function fromGoogle(book: Query, volumes: Volume[]): Result {
-  const name = surname(book.author), seen = new Map<string, Match>(), sure = new Set<Match>();
+  const names = surnames(book.author), seen = new Map<string, Match>(), sure = new Set<Match>();
   for (const { id, title, subtitle, authors, date, cover } of volumes) {
-    const full = [title, subtitle].filter(Boolean).join(": "), author = authors.slice(0, 2).join(", "), year = Number(/^\d{4}/.exec(date)?.[0]) || null;
+    const full = [title, subtitle].filter(Boolean).join(": "), author = joinAuthors(authors), year = Number(/^\d{4}/.exec(date)?.[0]) || null;
     const key = [plain(full), plain(author), year].join("|"), fits = fit(book.title, title, full);
     if (!id || !fits) continue;
-    const byAuthor = !!name && authors.some(a => words(a).includes(name));
+    const byAuthor = isBy(names, authors);
     let twin = seen.get(key); // Google often has a book twice, once without its cover
     if (!twin) seen.set(key, twin = { title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor });
     else if (cover && !twin.gcover) Object.assign(twin, { gb: id, gcover: true });
@@ -130,7 +135,8 @@ function ask(q: string, limit: number): Promise<Doc[]> {
   return run;
 }
 const quoted = (s: string) => `"${String(s).replace(/["\\]/g, " ").trim()}"`;
-const exact = (b: Query) => { const a = surname(b.author); return `(title:${quoted(b.title)}${a ? ` AND author:${quoted(a)}` : ""})`; };
+const anyOf = (names: string[]) => names.length > 1 ? `(${names.map(quoted).join(" OR ")})` : quoted(names[0]);
+const exact = (b: Query) => { const a = surnames(b.author); return `(title:${quoted(b.title)}${a.length ? ` AND author:${anyOf(a)}` : ""})`; };
 
 // Whether Open Library's suggestions already hold the book, so that Google has little to add: the title agrees, with any years in it,
 // and so does the author if one was read. Google allows 1,000 searches a day for everyone together.
@@ -177,8 +183,8 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
     } catch { for (const b of group) tell(b, { failed: true }); }
   }
   for (const [b, docs] of later) {
-    const name = surname(b.author), pool = [...docs], tries: [string, number][] = [[`${plain(b.title)} ${name}`.trim(), 10]];
-    if (name) tries.push([`author:${quoted(name)} AND title:(${words(b.title).join(" OR ")})`, 20], [`author:${quoted(name)}`, 100]);
+    const name = surname(b.author), by = name && anyOf(surnames(b.author)), pool = [...docs], tries: [string, number][] = [[`${plain(b.title)} ${name}`.trim(), 10]];
+    if (name) tries.push([`author:${by} AND title:(${words(b.title).join(" OR ")})`, 20], [`author:${by}`, 100]);
     let r = judge(b, pool);
     try {
       for (const [q, limit] of tries) {

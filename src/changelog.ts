@@ -9,6 +9,11 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Books with several authors", notes: [
+    "A book now keeps all of its authors, and you can add or remove them one by one.",
+    "Arranged by author, the catalogue lists a book under each of them. It still counts as one book.",
+    "When a spine names several authors, a match is found if any one of them agrees.",
+  ] },
   { size: "new", date: "2026-12-29", title: "Google Books can identify a book too", notes: [
     "When Open Library doesn't have a book but its title and author agree with Google Books, Shelves now accepts it by itself.",
     "The summary and each matched book say which catalogue agreed.",

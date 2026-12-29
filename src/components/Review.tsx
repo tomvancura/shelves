@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { api } from "../api.ts";
+import { byline } from "../authors.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
 import { googleUrl, recordUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
 import { accept, addMissed, again, agreed, back, begin, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
+import { Authors } from "./Authors.tsx";
 import { pointAt } from "./Crop.tsx";
 import { EDGES, Edges, foot, outlined, tapped } from "./Outline.tsx";
 import { Button, CategorySelect, Cover, Field, Input, OpenLibraryLogo, PoweredByGoogle, toTop } from "./ui.tsx";
@@ -144,7 +146,7 @@ export function Review({ draft, onChange, say }: Props) {
                 if (searchable) go(lookAgain);
               }}>
                 <Field label="Title"><Input autoCapitalize="words" enterKeyHint="search" ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
-                <Field label="Author"><Input autoCapitalize="words" enterKeyHint="search" value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
+                <Authors key={book.id} value={text.author} onChange={author => type({ author })} enterKeyHint="search" />
                 {searchable && <Button onClick={() => go(lookAgain)}>{book.look?.asked ? "Search again" : "Search for this book"}</Button>}
               </div>
             )}
@@ -343,7 +345,7 @@ const Linked = ({ book, chosen, onChoose, href, site }: LinkedProps) => (
       <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]"><Cover of={book} className="absolute inset-0 size-full rounded-[2px]" /></span>
       <span className="flex-1 pb-7 wrap-anywhere">
         <b className="block font-serif leading-[1.2] text-balance">{book.title}</b>
-        <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(book.author || "Unknown author", book.year)}</span>
+        <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed((chosen ? book.author : byline(book)) || "Unknown author", book.year)}</span>
       </span>
     </Choice>
     <a href={href} target="_blank" rel="noopener" aria-label={`${book.title} on ${site}`}
@@ -370,7 +372,7 @@ export function Later({ draft, onChange }: Omit<Props, "say">) {
           <li key={b.id} className="border-b border-line p-3 last:border-0">
             {hasPlace(b) && <Lettering draft={draft} book={b} />}
             <b className="block font-serif text-[17px]/[1.2] wrap-anywhere">{b.title || "No title yet"}</b>
-            <span className="block text-[15px]/[1.4] text-mute">{listed(b.author, `book ${draft.books.indexOf(b) + 1} from the left`)}</span>
+            <span className="block text-[15px]/[1.4] text-mute">{listed(byline(b), `book ${draft.books.indexOf(b) + 1} from the left`)}</span>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 *:px-2">
               <Button onClick={() => review(b)}>Review now</Button>
               <Button onClick={() => onChange(d => giveUp(d, [b]))}>Mark unclear</Button>
