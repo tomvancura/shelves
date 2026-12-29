@@ -18,6 +18,7 @@ export interface Book extends Partial<Place> {
   ol?: string; // in Open Library
   gb?: string; // or in Google Books, and whether it has a cover there
   gcover?: boolean;
+  unclear?: boolean; // couldn't be made out, so it is to be looked at again. Its title may be empty
 }
 
 export interface Spot { room: string; bookcase: number; shelf: number }

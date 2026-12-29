@@ -17,8 +17,12 @@ export interface DraftBook extends Read {
   id: number;
   ok?: boolean;
   auto?: boolean; // accepted without being asked, because Open Library agreed
+  later?: boolean; // skipped, to come back to before the scan ends
   look?: Look;
 }
+// Where a book stands in the check. One marked unclear is also "ok", as nothing more is asked about it in this scan.
+export type Standing = "accepted" | "unclear" | "later" | "open";
+export const standing = (b: DraftBook): Standing => b.unclear ? "unclear" : b.ok ? "accepted" : b.later ? "later" : "open";
 export interface Text { title: string; author: string; category: string }
 export interface Draft {
   id: number;
