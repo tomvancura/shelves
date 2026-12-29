@@ -3,9 +3,11 @@ import { api, PREVIEW } from "../api.ts";
 import { asked, idFor, isStale, norm, reason, rowsIn, type Row } from "../books.ts";
 import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
 import { rowOf } from "../changes.ts";
+import { forgetReview, keepReview, keptReview } from "../kept.ts";
 import { lookUp } from "../lookup.ts";
+import { reopen } from "../photo.ts";
 import { isNew, tourSeen } from "../tour.ts";
-import { googleFinished, lookFinished, lookStarted, newId, forLater, toLookUp, toSave, type Draft } from "../review.ts";
+import { googleFinished, lookFinished, lookStarted, newId, forLater, pack, toLookUp, toSave, type Draft, type Kept } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
@@ -19,6 +21,7 @@ import { Share } from "./Share.tsx";
 import { Gate, Shell, type GateProps } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Tour } from "./Tour.tsx";
+import { Replace, Unfinished } from "./Unfinished.tsx";
 import { BackBar, Button, PhotoButton, toTop } from "./ui.tsx";
 
 type Session = { at: "opening" } | { at: "signin"; text: string; email?: string } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
@@ -91,6 +94,8 @@ export function App() {
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
   const [touring, setTouring] = useState(false);
+  // A review that was left before its row was saved. There is only ever one: reading another row replaces it.
+  const [pending, setPending] = useState<Kept | null>(null), [replacing, setReplacing] = useState(false), [resuming, setResuming] = useState(false);
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
   useEffect(() => {
     if (!leaving) return;
@@ -115,6 +120,7 @@ export function App() {
         setOthers(r.others);
         setSession({ at: "open", user: r.user, manages: r.manages });
         if (isNew(r.user.id, r.shelves)) setTouring(true);
+        keptReview(r.user.id).then(setPending); // the library needn't wait for it
         api.tidyPhotos().catch(() => {}); // it can wait for another day
       }
       say(note);
@@ -149,6 +155,9 @@ export function App() {
 
   const step = useCallback((next: (d: Draft) => Draft) => setDraft(d => d && next(d)), []);
   useLookup(draft, step);
+  // Every step is kept, as the app can be closed at any moment.
+  const me = session.at === "open" ? session.user.id : "";
+  useEffect(() => { if (draft && me) keepReview(me, draft); }, [draft, me]);
 
   const screen = session.at !== "open" ? session.at : photo ? "crop" : draft ? draft.done ? "done" : draft.begun ? "review" : "summary" : page ?? (library ? "library" : "home");
   // Each screen starts at the top, and takes the focus so that the arrow and page keys scroll it.
@@ -159,19 +168,37 @@ export function App() {
   }, [screen]);
 
   const pickPhoto = async (file: File) => {
-    let image: ImageBitmap;
-    try { image = await createImageBitmap(file); } catch { say("Couldn’t open that photo. Try another."); return; }
+    let image: ImageBitmap, copy: Blob;
+    try {
+      copy = new Blob([await file.arrayBuffer()], { type: file.type }); // a phone may delete the file it gave
+      image = await createImageBitmap(copy);
+    } catch { say("Couldn’t open that photo. Try another."); return; }
     if (library && !fixed) setStart({ room: name, bookcase: String(library.bookcase), library: library.from });
     else if (!start.room || (start.library && !shared.some(l => l.id === start.library && canEdit(l)))) setStart({ room: Object.values(shelves)[0]?.room || "Living room", bookcase: "1" });
     if (photo) URL.revokeObjectURL(photo.url);
-    setPhoto({ id: newId(), url: URL.createObjectURL(file), image });
+    setPhoto({ id: newId(), url: URL.createObjectURL(file), image, file: copy });
     say("");
   };
   const endScan = () => {
     if (photo) URL.revokeObjectURL(photo.url);
     setPhoto(null);
   };
-  const discard = () => { endScan(); setDraft(null); say(""); };
+  const discard = () => {
+    endScan();
+    if (draft) forgetReview(me);
+    setDraft(null);
+    say("");
+  };
+  const resume = async () => {
+    setReplacing(false);
+    setResuming(true);
+    say("");
+    try {
+      setDraft(await reopen(pending!));
+      setPending(null);
+    } catch { say("Couldn’t open the photo for that review. Try again, or photograph the row again."); }
+    setResuming(false);
+  };
 
   // Changes one library's rows on screen, the user's own unless a shared one is named.
   const setRows = (library: string | undefined, change: (rows: Shelves) => Shelves) => library
@@ -209,13 +236,15 @@ export function App() {
     say("Saving…");
     try { stored = await api.savePhoto(d.blob, l?.folder); } catch { note = " The photo couldn’t be stored."; }
     try {
-      await saveShelf({ library: d.library, id, version: old?.version }, { ...d.spot, photo: stored || old?.photo || "", books: toSave(d) });
+      await saveShelf({ library: d.library, id, version: d.seen ? d.seen.version : old?.version }, { ...d.spot, photo: stored || old?.photo || "", books: toSave(d) });
+      forgetReview(me);
       setDraft(null);
       setPage(null);
       setLibrary({ room: norm(d.spot.room), bookcase: d.spot.bookcase, pick: null, from: d.library });
       say(`Row ${d.spot.shelf} saved.${note}`);
     } catch (e) {
-      failed("Couldn’t save", e, `Someone has saved bookshelf ${d.spot.bookcase}, row ${d.spot.shelf} since you started. Save again to replace their version with yours.`);
+      if (isStale(e)) step(d => ({ ...d, seen: undefined }));
+      failed("Couldn’t save", e, `Bookshelf ${d.spot.bookcase}, row ${d.spot.shelf} has changed since you photographed it. Save again to replace what is there now with this scan.`);
     }
     setSaving(false);
   };
@@ -273,7 +302,7 @@ export function App() {
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={() => location.assign(location.pathname)} />; // starts afresh, signed in
   else if (session.at === "open") {
-    if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setDraft(d); }} onCancel={discard} say={say} />;
+    if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
     else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} />;
@@ -302,13 +331,14 @@ export function App() {
       );
     } else {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
-      body = (
+      body = <>
+        {pending && <Unfinished review={pending} busy={resuming} onResume={resume} />}
         <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow}
           onUnclear={unclear => setHome(h => ({ ...h, unclear, book: null }))}
           onBook={next => setHome(h => ({ ...h, book: next(h.book) }))}
           onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0]?.bookcase ?? 1, pick: null }, l)}
           onShelf={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
-      );
+      </>;
     }
   }
   const checking = !photo && draft, scanning = photo || draft;
@@ -320,7 +350,15 @@ export function App() {
     setHome(h => ({ ...h, mode: "libraries", text: "", unclear: false, book: null }));
     toTop();
   };
-  // Leaving a scan loses it, so that takes a second tap.
+  // The way to the main screen leaves a review for another time.
+  const setAside = () => {
+    if (saving) return;
+    setLeaving(null);
+    setPending(pack(draft!));
+    setDraft(null);
+    goHome();
+  };
+  // Discarding a scan takes a second tap, and so does leaving a photo that hasn't been read.
   const leaveScan = (to: "back" | "home") => {
     if (saving) return;
     if (!leaving) { setLeaving(to); return; }
@@ -328,15 +366,17 @@ export function App() {
     discard();
     if (leaving === "home") goHome();
   };
+  const photoButton = "min-h-[42px]! py-2! max-sm:px-3.5! max-[389px]:px-2.5! max-[389px]:text-sm! max-[359px]:px-1.5! max-[359px]:text-xs!";
   const action = checking || (photo && leaving)
     ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
-    : session.at === "open" && (
-      <PhotoButton onPhoto={pickPhoto} className="min-h-[42px]! py-2! max-sm:px-3.5! max-[389px]:px-2.5! max-[389px]:text-sm! max-[359px]:px-1.5! max-[359px]:text-xs!" />
-    );
+    : session.at === "open" && (pending && !photo
+      ? <Button look="go" className={photoButton} disabled={resuming} onClick={() => setReplacing(true)}>Photograph a row</Button>
+      : <PhotoButton onPhoto={pickPhoto} className={photoButton} />);
   return (
-    <Shell pane={pane} bar={bar} action={action} onHelp={session.at === "open" ? () => setTouring(true) : undefined} checking={!!checking} message={message} onTitle={session.at === "open" ? () => scanning ? leaveScan("home") : goHome() : undefined}>
+    <Shell pane={pane} bar={bar} action={action} onHelp={session.at === "open" ? () => setTouring(true) : undefined} checking={!!checking} message={message} onTitle={session.at === "open" ? () => checking ? setAside() : photo ? leaveScan("home") : goHome() : undefined}>
       {body}
-      {touring && session.at === "open" && <Tour onClose={() => { tourSeen(session.user.id); setTouring(false); }} onPhoto={scanning ? undefined : pickPhoto} />}
+      {touring && session.at === "open" && <Tour onClose={() => { tourSeen(session.user.id); setTouring(false); }} onPhoto={scanning || pending ? undefined : pickPhoto} />}
+      {replacing && pending && <Replace review={pending} onClose={() => setReplacing(false)} onResume={resume} onPhoto={pickPhoto} />}
       {session.at === "open" && !checking && (
         <footer className="mt-9 text-sm/[1.5] text-mute">
           {!photo && !page && (

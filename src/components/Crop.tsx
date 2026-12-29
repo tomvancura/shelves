@@ -10,7 +10,7 @@ import type { SharedLibrary, Shelves, Spot } from "../types.ts";
 import { Shelving } from "./Shelving.tsx";
 import { Button, Buttons, Field, Input, Panel, Select, toTop } from "./ui.tsx";
 
-export interface Photo { id: number; url: string; image: ImageBitmap }
+export interface Photo { id: number; url: string; image: ImageBitmap; file: Blob }
 
 interface Props {
   photo: Photo;
@@ -59,7 +59,7 @@ export function Crop({ photo, shelves, shared, start, onStart, onRead, onCancel,
         setFound(true);
         await new Promise(done => setTimeout(done, 250)); // the books fade out
         if (!here.current) return;
-        onRead({ id: newId(), spot, library: start.library, blob, row, photo: photo.image, frame, books, n: 0, trail: [], all: false, done: false });
+        onRead({ id: newId(), scan: crypto.randomUUID(), spot, library: start.library, seen: { version: taken?.version }, blob, row, photo: photo.image, file: photo.file, frame, books, n: 0, trail: [], all: false, done: false });
         return;
       }
       say("No spines found. Adjust the frame and try again.");

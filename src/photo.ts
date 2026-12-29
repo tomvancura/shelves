@@ -1,6 +1,6 @@
 // Cutting pictures out of the photo.
 import { hasPlace } from "./books.ts";
-import { TURNS, type Draft } from "./review.ts";
+import { revive, TURNS, type Draft, type Kept } from "./review.ts";
 import { rectangle } from "./shape.ts";
 import type { Direction, Place } from "./types.ts";
 
@@ -18,6 +18,15 @@ export function cropRow(photo: ImageBitmap, box: Frame) {
   row.height = Math.round(h * k);
   row.getContext("2d")!.drawImage(photo, x, y, w, h, 0, 0, row.width, row.height);
   return { row, frame };
+}
+
+// Opens a review that was left, with its pictures made again.
+export async function reopen(kept: Kept): Promise<Draft> {
+  const [photo, image] = await Promise.all([createImageBitmap(kept.file), createImageBitmap(kept.blob)]), row = document.createElement("canvas");
+  row.width = image.width;
+  row.height = image.height;
+  row.getContext("2d")!.drawImage(image, 0, 0);
+  return revive({ ...kept, photo, row });
 }
 
 // Draws one book, turned so that its lettering is level. With "around", its neighbours show dimmed beside it.
