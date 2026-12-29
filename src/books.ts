@@ -95,7 +95,7 @@ function heading({ book: b, row, library, under }: Entry, by: Arrangement) {
     case "owner": return library ? library.owner : YOURS;
   }
 }
-const YOURS = "Yours"; // comes before the other owners
+export const YOURS = "Yours"; // comes before the other owners
 export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] {
   const groups = new Map<string, Entry[]>();
   for (const e of by === "author" ? entries.flatMap(underEach) : entries) {

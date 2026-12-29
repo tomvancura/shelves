@@ -10,8 +10,9 @@ export interface Release { size: Size; date: string; title: string; notes: strin
 
 const RELEASES: Release[] = [
   { size: "new", date: "2026-12-29", title: "Download your books", notes: [
-    "Open one of your libraries, tap Share and look under Download to get one ZIP file with the photos of its rows and a list of its books. For all your libraries at once, tap Download all books at the bottom of the main screen.",
-    "The list opens in Excel, Numbers and Google Sheets. It has each book’s title, author, category and year, and where it stands. Libraries that others share with you aren’t in it.",
+    "Open any library and tap Download to get one ZIP file with the photos of its rows and a list of its books. For every library at once, tap Download all books at the bottom of the main screen.",
+    "The list opens in Excel, Numbers and Google Sheets. It has each book’s title, author, category and year, and where it stands.",
+    "This works for libraries that others share with you too, and for public links. You get their photos only if you can see them in Shelves.",
   ] },
   { size: "small", date: "2026-12-29", title: "Shorter sign-in codes", notes: [
     "The code we email you to sign in now has 6 digits.",

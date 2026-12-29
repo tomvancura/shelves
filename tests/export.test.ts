@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileName, rowsOf, toCsv, toZip } from "../src/export.ts";
-import type { Book, Shelves } from "../src/types.ts";
+import { roomKeys, rowsIn } from "../src/books.ts";
+import { fileName, sharedRows, toCsv, toZip } from "../src/export.ts";
+import type { Book, SharedLibrary, Shelves } from "../src/types.ts";
 import { zip } from "../src/zip.ts";
 
 const row = (room: string, bookcase: number, shelf: number, ...books: Book[]) => ({ room, bookcase, shelf, photo: "", books });
-const HEAD = "\ufeffLibrary,Bookshelf,Row,Book,Title,Author,Category,Year,Unclear,Link,Photo\r\n";
+const HEAD = "\ufeffOwner,Library,Bookshelf,Row,Book,Title,Author,Category,Year,Unclear,Link,Photo\r\n";
 const shelves: Shelves = {
   c: row("Study", 2, 1, { title: "Emma" }),
   b: row("Study", 1, 10, { title: "", unclear: true }),
@@ -14,17 +15,17 @@ const shelves: Shelves = {
 };
 
 test("books are listed library by library, in the order they stand", () => {
-  const study = "Study,1,2,1,Dune,Frank Herbert,Fiction,1965,,https://openlibrary.org/works/OL1W,\r\n"
-    + "Study,1,2,2,Salt,,,,,https://books.google.com/books?id=x1,\r\nStudy,1,10,1,,,,,yes,,\r\nStudy,2,1,1,Emma,,,,,,\r\n";
-  assert.equal(toCsv(rowsOf(shelves), new Map()), `${HEAD}Hall,1,1,1,Solaris,Stanisław Lem,,,,,\r\n${study}`);
-  assert.equal(toCsv(rowsOf(shelves, "study"), new Map()), HEAD + study);
+  const study = "Yours,Study,1,2,1,Dune,Frank Herbert,Fiction,1965,,https://openlibrary.org/works/OL1W,\r\n"
+    + "Yours,Study,1,2,2,Salt,,,,,https://books.google.com/books?id=x1,\r\nYours,Study,1,10,1,,,,,yes,,\r\nYours,Study,2,1,1,Emma,,,,,,\r\n";
+  assert.equal(toCsv(roomKeys(shelves).flatMap(r => rowsIn(shelves, r)), new Map()), `${HEAD}Yours,Hall,1,1,1,Solaris,Stanisław Lem,,,,,\r\n${study}`);
+  assert.equal(toCsv(rowsIn(shelves, "study"), new Map()), HEAD + study);
 });
 
 test("commas, quotes and formulas stay part of the text", () => {
   const line = (title: string) => toCsv([row("Study", 1, 1, { title })], new Map()).slice(HEAD.length);
-  assert.equal(line('Say "Yes", Ann'), 'Study,1,1,1,"Say ""Yes"", Ann",,,,,,\r\n');
-  assert.equal(line("Two\nlines"), 'Study,1,1,1,"Two\nlines",,,,,,\r\n');
-  assert.equal(line('=HYPERLINK("x")'), `Study,1,1,1,"'=HYPERLINK(""x"")",,,,,,\r\n`);
+  assert.equal(line('Say "Yes", Ann'), 'Yours,Study,1,1,1,"Say ""Yes"", Ann",,,,,,\r\n');
+  assert.equal(line("Two\nlines"), 'Yours,Study,1,1,1,"Two\nlines",,,,,,\r\n');
+  assert.equal(line('=HYPERLINK("x")'), `Yours,Study,1,1,1,"'=HYPERLINK(""x"")",,,,,,\r\n`);
 });
 
 test("a file is named after the library and the day", () => {
@@ -54,4 +55,16 @@ test("a ZIP is laid out as the format asks", async () => {
   assert.equal(view.getUint32(end, true), 0x06054b50);
   assert.equal(view.getUint32(index, true), 0x02014b50);
   assert.equal(index + view.getUint32(end + 12, true), end);
+});
+
+test("someone else's rows name their owner, and have photos only if the user may see them", async () => {
+  const library = (photos: boolean): SharedLibrary => ({ id: "1", room: "Study", role: "viewer", folder: "", owner: "Ann", email: "", photos, fresh: false, shelves: { a: { ...row("Study", 1, 1, { title: "Emma" }), photo: "hers" } } });
+  const own = { ...row("Study", 1, 1, { title: "Dune" }), photo: "mine" }, asked: string[] = [];
+  const get = async (photos: boolean) => (await toZip([own, ...sharedRows(library(photos))], async path => { asked.push(path); return new Blob([path]); }, () => {})).file.text();
+  const seen = await get(true);
+  assert.ok(seen.includes('Yours,Study,1,1,1,Dune,,,,,,"photos/Study, bookshelf 1, row 1.jpg"'));
+  assert.ok(seen.includes('Ann,Study,1,1,1,Emma,,,,,,"photos/Study (Ann), bookshelf 1, row 1.jpg"'));
+  asked.length = 0;
+  assert.ok((await get(false)).includes("Ann,Study,1,1,1,Emma,,,,,,\r\n"));
+  assert.deepEqual(asked, ["mine"]);
 });

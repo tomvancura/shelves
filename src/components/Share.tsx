@@ -133,7 +133,7 @@ export function Share({ sharing: { id, room, photos, link, name, people }, mine,
           <span className="flex-1"><b className="block">Viewers can see shelf photos</b><span className="block text-[15px]/[1.35] text-mute">Photos can show more than books. Editors always see them{link && ", and people with the link never do"}.</span></span>
           <input type="checkbox" className="size-6 accent-[#1e4334]" disabled={busy} checked={photos} onChange={e => run(() => api.showPhotos(id, e.target.checked))} />
         </label>
-        <p className="mt-5 text-[15px]/[1.45] text-mute">Viewers can only look. {people.some(p => p.role === "editor") && "Editors can add, change and remove books and rows, and you can undo that for 30 days. "}Everyone listed here sees your name and email address.</p>
+        <p className="mt-5 text-[15px]/[1.45] text-mute">Viewers can look at the library and download it, but not change it. {people.some(p => p.role === "editor") && "Editors can add, change and remove books and rows, and you can undo that for 30 days. "}Everyone listed here sees your name and email address.</p>
       </>}
       {way !== "private" && !asking && <p className="mt-3 text-[15px]/[1.45] text-mute">Rows added later are shared too.</p>}
     </section>

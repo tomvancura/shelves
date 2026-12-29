@@ -109,7 +109,7 @@ Yes, for 30 days. Open **Recent changes** at the bottom of the page.
 <details>
 <summary><b>Can I get my books out as a file?</b></summary>
 
-Yes. Open one of your libraries, tap **Share** and look under **Download**. For all your libraries at once, tap **Download all books** at the bottom of the main screen. You get a ZIP file with the photos of your rows and a list of your books and where they stand. The list is a CSV file, which Excel, Numbers and Google Sheets open as a table. On a phone, choose where to save or send the file. Libraries shared with you by others aren't included.
+Yes. Open any library you can see, your own or someone else's, and tap **Download**. For all of them at once, tap **Download all books** at the bottom of the main screen. You get a ZIP file with the photos of the rows and a list of the books and where they stand. The list is a CSV file, which Excel, Numbers and Google Sheets open as a table. On a phone, choose where to save or send the file. You get someone else's photos only if you can see them in Shelves, so never from a public link.
 </details>
 
 <details>

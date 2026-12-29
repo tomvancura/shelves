@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
-import { countBooks, plural, reason, type Row } from "../books.ts";
-import { fileName, saveFile, sharesFiles, toZip } from "../export.ts";
+import { countBooks, plural, reason } from "../books.ts";
+import { fileName, saveFile, sharesFiles, toZip, type Owned } from "../export.ts";
 import { Button, Buttons, Panel } from "./ui.tsx";
 
 async function load(path: string) {
@@ -9,8 +9,8 @@ async function load(path: string) {
   try { return await (await fetch(url)).blob(); } finally { URL.revokeObjectURL(url); }
 }
 
-/* A ZIP file of the user's books and the photos of their rows */
-export function Download({ rows, name }: { rows: Row[]; name: string }) {
+/* A ZIP file of books and the photos of their rows */
+export function Download({ rows, name, className }: { rows: Owned[]; name: string; className?: string }) {
   const photos = new Set(rows.map(r => r.photo).filter(Boolean)).size;
   const [done, setDone] = useState<number>(), [ready, setReady] = useState<{ file: File; missing: number }>(), [note, setNote] = useState("");
   const here = useRef(true);
@@ -35,17 +35,17 @@ export function Download({ rows, name }: { rows: Row[]; name: string }) {
     setDone(undefined);
   };
   const busy = done !== undefined;
-  if (!countBooks(rows)) return <Panel><p className="text-mute">There are no books to download yet.</p></Panel>;
+  if (!countBooks(rows)) return <Panel className={className}><p className="text-mute">There are no books to download yet.</p></Panel>;
   return (
-    <Panel>
+    <Panel className={className}>
       <h3>{plural(countBooks(rows), "book")}{photos > 0 && ` and ${plural(photos, "photo")}`}</h3>
-      <p className="mt-1 text-mute">You get one ZIP file{photos > 0 && " with the photo of each row"}. {photos > 0 ? "It also has" : "It has"} a list of your books and their places, which opens in Excel, Numbers or Google Sheets.</p>
+      <p className="mt-1 text-mute">You get one ZIP file{photos > 0 && " with the photo of each row"}. {photos > 0 ? "It also has" : "It has"} a list of the books and their places, which opens in Excel, Numbers or Google Sheets.</p>
       {ready && <p role="status" className="mt-3">Your file is ready, {size(ready.file.size)}.{ready.missing > 0 && ` ${plural(ready.missing, "photo")} couldn’t be loaded and ${ready.missing === 1 ? "isn’t" : "aren’t"} in it.`}</p>}
       <Buttons>
         {ready ? <>
           {ready.missing > 0 && <Button onClick={gather}>Try again</Button>}
           <Button look="go" onClick={() => save(ready.file)}>Save the file</Button>
-        </> : <Button look="go" disabled={busy} onClick={gather}>{!busy ? "Download" : photos ? `Getting photos, ${done} of ${photos}…` : "Getting your books…"}</Button>}
+        </> : <Button look="go" disabled={busy} onClick={gather}>{!busy ? "Download" : photos ? `Getting photos, ${done} of ${photos}…` : "Getting the books…"}</Button>}
       </Buttons>
       {note && <p role="alert" className="mt-3 text-warn">{note}</p>}
     </Panel>
