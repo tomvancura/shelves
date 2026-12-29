@@ -240,7 +240,7 @@ function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
             {book.unclear && <UnclearMark className="my-1.5 block" />}
             <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
             <RecordLink of={book} className="underline" />
-            {!fixed && <button type="button" className="-mb-2 min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
+            {!fixed && <button type="button" className="-mb-2 block min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
           </div>
         )}
     </div>

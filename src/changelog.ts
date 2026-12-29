@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Edit details on its own line", notes: [
+    "When you open a book on its shelf, Edit details is now below the link to its record, not beside it.",
+  ] },
   { size: "new", date: "2026-12-29", title: "Slanted books", notes: [
     "Books that lean now get an outline that follows their angle, so they are easier to tap.",
     "The close-up turns a leaning book so that its title is level.",
