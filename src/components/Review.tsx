@@ -4,7 +4,7 @@ import { api } from "../api.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
 import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, progress, split, standing, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
@@ -87,7 +87,11 @@ export function Review({ draft, onChange, say }: Props) {
           <>
             <div aria-live="polite">
               <Question hint={hint}>{question}</Question>
-              {book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
+              {!book.unclear && book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
+              {book.unclear && <Button look="link" onClick={() => {
+                flushSync(() => go(markReadable));
+                title.current?.focus();
+              }}>I can read it now</Button>}
               {waiting && <p className="mt-3 rounded-[6px] border border-line bg-paper px-3.5 py-3 text-mute"><b className="block font-serif text-lg/[1.2] text-ink">{book.title}</b>{book.author || "Unknown author"}</p>}
               {options && <Options options={options} google={google} more={more} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
             </div>
@@ -106,10 +110,11 @@ export function Review({ draft, onChange, say }: Props) {
               {placed && <Fix name="It shows more than one book" what="Split it into separate books" onPick={() => { go(); cut([.5]); setHelping(undefined); }} />}
               {/* Phones only open the keyboard while the tap is being handled, so the new book has to be on screen by then. */}
               <Fix name="A book was missed before this one" what="Add it by hand" onPick={() => { flushSync(() => go(addMissed)); title.current?.focus(); }} />
+              {!book.unclear && <Fix name="I can’t make it out" what="Save it as unclear, to look at another time" onPick={() => { go(markUnclear); setHelping(undefined); }} />}
               <Fix name="It isn’t a book" what="Leave it out" onPick={() => onChange(drop)} />
             </Help>
-            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onNext={() => go(accept)}
-              disabled={!text.title.trim() || (!book.ok && !!options && !chosen && !fields)}>
+            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onNext={() => go(book.unclear ? markUnclear : accept)}
+              disabled={!book.unclear && (!text.title.trim() || (!book.ok && !!options && !chosen && !fields))}>
               {book.ok && !typing ? "Next" : fields || waiting ? "Use this title" : chosen ? "Use this book" : "Choose a book"}
             </NextStep>
           </>
@@ -123,6 +128,7 @@ const pct = (v: number) => `${v * 100}%`;
 // What to ask about a book, from what was read and what the catalogues said.
 function ask(book: DraftBook): { question: string; hint: string; options?: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; fields?: boolean; waiting?: boolean } {
   const look = book.look?.asked === asked(book) ? book.look : undefined;
+  if (book.unclear) return { question: book.title || "Unclear book", hint: "It’s marked as unclear, and is saved in its place in the row." };
   if (!book.title) {
     return hasPlace(book)
       ? { question: "What does the spine say?", hint: "Type what you can see. The title is enough.", fields: true }
@@ -192,9 +198,11 @@ function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => voi
       <div ref={holder} className="*:block *:max-h-[84px] *:w-full" />
       {draft.books.map((b, i) => hasPlace(b) && (
         <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={!draft.done && i === draft.n}
-          aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${b.ok ? "done" : "to check"}`}
-          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : "border border-[#fff8]"}`}
-          style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }} />
+          aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${{ accepted: "done", unclear: "unclear", later: "for later", open: "to check" }[standing(b)]}`}
+          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.unclear ? "bg-[#cfc8bca6]" : b.ok ? "bg-[#0009]" : "border border-[#fff8]"}`}
+          style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }}>
+          {b.unclear && <span aria-hidden="true" className="absolute inset-0 grid place-items-center overflow-hidden font-serif text-xl/none font-bold text-black">?</span>}
+        </button>
       ))}
     </div>
   );
@@ -290,7 +298,7 @@ const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () 
 
 /* Every book is accepted */
 export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; sharing?: Sharing; owner?: string; onSave: () => void }) {
-  const { auto, waiting, open } = progress(draft), none = !draft.books.length;
+  const { auto, unclear, waiting, open } = progress(draft), none = !draft.books.length;
   return (
     <section className="mx-auto max-w-[620px]">
       <Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} />
@@ -298,6 +306,7 @@ export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<P
         <h2 className="text-[23px]/[1.2]">{plural(draft.books.length, "book")} ready</h2>
         <p className="mt-1.5 text-mute">{[
           auto && `${plural(auto, "book")} matched on ${auto === 1 ? "its" : "their"} own.`,
+          unclear && `${plural(unclear, "book")} marked unclear, to look at another time.`,
           waiting && `Still looking up ${plural(waiting, "book")}. Saving now keeps them without a cover or year.`,
           open && `${plural(open, "book")} ${open === 1 ? "has" : "have"} possible matches you haven’t chosen from.`,
           !none && "Tap any book in the row to look again.",

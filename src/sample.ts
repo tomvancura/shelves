@@ -34,8 +34,10 @@ const library: Shelves = {
     book("The Origin of Species", "Charles Darwin", "Science"),
     book("Silent Spring", "Rachel Carson", "Science"),
     book("Cosmos", "Carl Sagan", "Science"),
+    { ...book("", "", ""), unclear: true }, // two that couldn't be made out
     book("The Selfish Gene", "Richard Dawkins", "Science"),
     book("A Brief History of Time", "Stephen Hawking", "Science"),
+    { ...book("Principles of", "", "Science"), unclear: true },
     book("Gödel, Escher, Bach", "Douglas Hofstadter", "Science"),
   ] },
   "study-1-5": { room: "Study", bookcase: 1, shelf: 5, photo: "", books: [

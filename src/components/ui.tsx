@@ -97,6 +97,10 @@ export function Cover({ of, className }: { of: Source; className: string }) {
 // Google's own picture, which it wants beside anything that comes from Google Books, unchanged. It has no sharper
 // one, so it is shown small. In the dark it needs a light patch to be readable.
 export const PoweredByGoogle = () => <img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google" className="box-content h-[22px] w-[46px] max-w-none flex-none rounded-[3px] bg-[light-dark(#0000,#e9e2d0)] px-1 py-0.5 text-[9px]" />;
+// On a book that couldn't be made out when its row was scanned.
+export const UnclearMark = ({ className = "" }: { className?: string }) => (
+  <span className={`w-fit rounded-[3px] border border-dashed border-current px-2 py-0.5 text-[13px]/[1.3] font-semibold text-mute ${className}`}>Marked unclear</span>
+);
 // A link to where a saved book was found, if it was.
 export function RecordLink({ of: { ol, gb }, className }: { of: Source; className: string }) {
   if (ol) return <a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a>;
