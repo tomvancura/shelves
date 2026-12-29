@@ -2,14 +2,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { api } from "../api.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
-import { finished } from "../capitals.ts";
 import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
 import { accept, addMissed, again, back, choose, drop, goTo, keep, label, lookAgain, parts, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
-import { Button, CategorySelect, Cover, Field, NameInput, PoweredByGoogle, toTop } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
@@ -29,7 +28,7 @@ export function Review({ draft, onChange, say }: Props) {
   const type = (change: Partial<Text>) => setTyping({ id: book.id, title: text.title, author: text.author, category: text.category, ...change });
   // Puts what was typed into the draft, then takes the next step.
   const go = (step: (d: Draft) => Draft = d => d, typed = text) => {
-    onChange(d => step(keep(d, { ...typed, title: finished(book.title, typed.title, "title"), author: finished(book.author, typed.author, "author") })));
+    onChange(d => step(keep(d, typed)));
     setTyping(undefined);
   };
   const cut = (lines: number[]) => setCutting({ id: book.id, lines });
@@ -96,8 +95,8 @@ export function Review({ draft, onChange, say }: Props) {
               // Typing counts once both fields are left, or on Enter, so each letter isn't looked up.
               <div className="mt-3 grid gap-2.5" onBlur={e => { if (typing && !e.currentTarget.contains(e.relatedTarget)) go(); }}
                 onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLElement).blur(); }}>
-                <Field label="Title"><NameInput name="title" ref={title} value={text.title} onText={title => type({ title })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
-                <Field label="Author"><NameInput name="author" value={text.author} onText={author => type({ author })} /></Field>
+                <Field label="Title"><Input autoCapitalize="words" ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
+                <Field label="Author"><Input autoCapitalize="words" value={text.author} onChange={e => type({ author: e.target.value })} /></Field>
               </div>
             )}
             {(fields || chosen) && (
