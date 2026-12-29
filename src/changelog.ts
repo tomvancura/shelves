@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Google Books can identify a book too", notes: [
+    "When Open Library doesn't have a book but its title and author agree with Google Books, Shelves now accepts it by itself.",
+    "The summary and each matched book say which catalogue agreed.",
+  ] },
   { size: "small", date: "2026-12-29", title: "You decide when to search again", notes: [
     "While you check a scan, changing a title or author no longer starts a search by itself. Tap Search again to look for the new title, or Use as typed to keep your own words and move on.",
     "A book you add by hand works the same way.",
