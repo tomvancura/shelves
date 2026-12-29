@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { api } from "../api.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
-import { googleUrl, sourceId, type Match } from "../lookup.ts";
+import { googleUrl, recordUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
 import { accept, addMissed, again, back, begin, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
 import { EDGES, Edges, foot, outlined, tapped } from "./Outline.tsx";
-import { Button, CategorySelect, Cover, Field, Input, PoweredByGoogle, toTop } from "./ui.tsx";
+import { Button, CategorySelect, Cover, Field, Input, OpenLibraryLogo, PoweredByGoogle, toTop } from "./ui.tsx";
 
 interface Props {
   draft: Draft;
@@ -302,25 +302,19 @@ function CloseUp({ draft, book, lines, onLines, onTurn }: CloseUpProps) {
   );
 }
 
-/* What was found. Every suggestion stays on screen, with the chosen one marked. Google wants its own kept apart, under its name, each with a link. */
+/* What was found. Every suggestion stays on screen, with the chosen one marked. Google wants its own kept apart, under its name, each with a link, and Open Library's look the same. */
 interface OptionsProps { options: Match[]; google?: Match[]; more?: boolean; chosen?: Match | null; none: boolean; onChoose: (match: Match | null) => void }
 const Options = ({ options, google = [], more, chosen, none, onChoose }: OptionsProps) => (
   <div className="mt-2.5 grid gap-[7px]">
     {options.length > 0 && (
-      <From name="Open Library">
-        {options.map(o => <Found key={o.ol} book={o} chosen={sourceId(chosen) === o.ol} onChoose={() => onChoose(o)} />)}
+      <From name="Open Library" logo={<OpenLibraryLogo />}>
+        {options.map(o => <Linked key={o.ol} book={o} chosen={sourceId(chosen) === o.ol} onChoose={() => onChoose(o)} href={recordUrl(o.ol!)} site="Open Library" />)}
       </From>
     )}
     {more && <p className="mt-2 text-[15px] text-mute">Looking in Google Books too…</p>}
     {google.length > 0 && (
       <From name="Google Books" logo={<PoweredByGoogle />}>
-        {google.map(o => (
-          <div key={o.gb} className="relative">
-            <Found book={o} chosen={sourceId(chosen) === o.gb} onChoose={() => onChoose(o)} linked />
-            <a href={googleUrl(o.gb!)} target="_blank" rel="noopener" aria-label={`${o.title} on Google Books`}
-              className="absolute bottom-0 left-[59px] flex h-9 items-center text-[15px] underline underline-offset-3 peer-aria-pressed:text-cream">View on Google Books</a>
-          </div>
-        ))}
+        {google.map(o => <Linked key={o.gb} book={o} chosen={sourceId(chosen) === o.gb} onChoose={() => onChoose(o)} href={googleUrl(o.gb!)} site="Google Books" />)}
       </From>
     )}
     <Choice chosen={none} onChoose={() => onChoose(null)}><span className="flex-1 pl-1">None of these</span></Choice>
@@ -333,15 +327,20 @@ const From = ({ name, logo, children }: { name: string; logo?: ReactNode; childr
     {children}
   </div>
 );
-// "linked" leaves room for a link under the text, which can't be inside the button.
-const Found = ({ book, chosen, onChoose, linked }: { book: Match; chosen: boolean; onChoose: () => void; linked?: boolean }) => (
-  <Choice chosen={chosen} onChoose={onChoose}>
-    <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]"><Cover of={book} className="absolute inset-0 size-full rounded-[2px]" /></span>
-    <span className={`flex-1 wrap-anywhere ${linked ? "pb-7" : ""}`}>
-      <b className="block font-serif leading-[1.2] text-balance">{book.title}</b>
-      <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(book.author || "Unknown author", book.year)}</span>
-    </span>
-  </Choice>
+// One suggestion, with a link to its page. The link can't be inside the button, so the text leaves room for it.
+interface LinkedProps { book: Match; chosen: boolean; onChoose: () => void; href: string; site: string }
+const Linked = ({ book, chosen, onChoose, href, site }: LinkedProps) => (
+  <div className="relative">
+    <Choice chosen={chosen} onChoose={onChoose}>
+      <span className="relative h-14 w-[38px] flex-none rounded-[2px] bg-oak shadow-[0_1px_3px_#0006]"><Cover of={book} className="absolute inset-0 size-full rounded-[2px]" /></span>
+      <span className="flex-1 pb-7 wrap-anywhere">
+        <b className="block font-serif leading-[1.2] text-balance">{book.title}</b>
+        <span className="block text-[15px]/[1.3] text-mute in-aria-pressed:text-[#dcd0b4]">{listed(book.author || "Unknown author", book.year)}</span>
+      </span>
+    </Choice>
+    <a href={href} target="_blank" rel="noopener" aria-label={`${book.title} on ${site}`}
+      className="absolute bottom-0 left-[59px] flex h-9 items-center text-[15px] underline underline-offset-3 peer-aria-pressed:text-cream">View on {site}</a>
+  </div>
 );
 const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () => void; children: ReactNode }) => (
   <button type="button" aria-pressed={chosen} onClick={() => { if (!chosen) onChoose(); }}

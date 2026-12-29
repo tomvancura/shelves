@@ -2,6 +2,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { CATEGORIES } from "../books.ts";
 import { coverUrl, googleUrl, recordUrl, type Source } from "../lookup.ts";
+import openLibrary from "../open-library.svg";
 
 // Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
 export const toTop = () => { document.querySelector("main")?.scrollTo(0, 0); scrollTo(0, 0); };
@@ -97,12 +98,14 @@ export function Cover({ of, className }: { of: Source; className: string }) {
 // Google's own picture, which it wants beside anything that comes from Google Books, unchanged. It has no sharper
 // one, so it is shown small. In the dark it needs a light patch to be readable.
 export const PoweredByGoogle = () => <img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google" className="box-content h-[22px] w-[46px] max-w-none flex-none rounded-[3px] bg-[light-dark(#0000,#e9e2d0)] px-1 py-0.5 text-[9px]" />;
+// Open Library's own logo, unchanged, to match. It has black lettering, so it needs the same patch.
+export const OpenLibraryLogo = () => <img src={openLibrary} alt="" className="box-content h-[22px] w-auto max-w-none flex-none rounded-[3px] bg-[light-dark(#0000,#e9e2d0)] px-1 py-0.5" />;
 // On a book that couldn't be made out when its row was scanned.
 export const UnclearMark = ({ className = "" }: { className?: string }) => (
   <span className={`w-fit rounded-[3px] border border-dashed border-current px-2 py-0.5 text-[13px]/[1.3] font-semibold text-mute ${className}`}>Marked unclear</span>
 );
 // A link to where a saved book was found, if it was.
 export function RecordLink({ of: { ol, gb }, className }: { of: Source; className: string }) {
-  if (ol) return <a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a>;
+  if (ol) return <span className="flex flex-wrap items-center gap-x-3"><a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a><OpenLibraryLogo /></span>;
   return gb ? <span className="flex flex-wrap items-center gap-x-3"><a href={googleUrl(gb)} target="_blank" rel="noopener" className={className}>View on Google Books</a><PoweredByGoogle /></span> : null;
 }
