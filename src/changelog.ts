@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "A magnifier for framing a row", notes: [
+    "While you drag a brass dot, a round lens shows the corner under your thumb, enlarged.",
+  ] },
   { size: "small", date: "2026-12-28", title: "Tidier Google suggestions", notes: [
     "While you check a scan, the suggestions now sit under the name of the catalogue they come from: Open Library or Google Books.",
     "Suggestions from Google Books now line up with the others, with the link inside each one, and more of them show a cover.",
