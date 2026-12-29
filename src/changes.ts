@@ -1,8 +1,8 @@
 // Saying what a change did to a row, and working out how to undo it.
-import { norm, plural, where } from "./books.ts";
+import { nameOf, norm, plural, where } from "./books.ts";
 import type { Book, Change, Shelf, Spot } from "./types.ts";
 
-const quoted = (books: Book[]) => books.length < 3 ? books.map(b => `“${b.title}”`).join(" and ") : plural(books.length, "book");
+const quoted = (books: Book[]) => books.length < 3 ? books.map(b => `“${nameOf(b)}”`).join(" and ") : plural(books.length, "book");
 const text = (v: unknown) => JSON.stringify(v);
 
 // The books of one list that the other lacks, copies counted.

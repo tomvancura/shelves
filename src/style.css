@@ -69,6 +69,12 @@
     .name-sideways { position: sticky; top: 0; z-index: 3; }
   }
 
+  /* Checking a scan, the pictures stay too. A screen too short for them and the questions scrolls as a whole, as does one cut short by a keyboard. */
+  @media (max-height: 540px) {
+    .shell.checking { height: auto; }
+    .checking .pane { overflow: visible; }
+  }
+
   /* Tabs: plain lettering, the open one ruled in brass */
   .tab { min-height: 44px; padding-block: 8px; border-bottom: 2px solid #0000; font-weight: 600; color: var(--color-mute); }
   .tab[aria-pressed=true] { color: var(--color-ink); border-color: #b98f3d; }
@@ -120,6 +126,11 @@
   .knob {
     background: radial-gradient(circle at 35% 30%, #f7e2a8, #b98f3d);
     border: 3px solid var(--color-sepia);
+  }
+  .lens {
+    background: var(--color-sepia); /* past the photo's edge */
+    border: 4px solid #c9a255;
+    box-shadow: 0 0 0 1px #8a6826, 0 4px 14px #000a;
   }
 
   /* A book: a leather spine with two pairs of gold bands */
