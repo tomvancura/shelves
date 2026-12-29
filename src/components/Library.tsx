@@ -3,6 +3,7 @@ import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
+import { Authors } from "./Authors.tsx";
 import { Edges, outlined, tapped } from "./Outline.tsx";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
@@ -260,7 +261,7 @@ export function EditBook({ book, onSave, onRemove }: { book: Book; onSave: (book
   return (
     <div className="grid gap-3">
       <Field label="Title"><Input autoCapitalize="words" ref={field} value={text.title} onChange={e => setText({ ...text, title: e.target.value })} /></Field>
-      <Field label="Author"><Input autoCapitalize="words" value={text.author} onChange={e => setText({ ...text, author: e.target.value })} /></Field>
+      <Authors value={text.author} onChange={author => setText({ ...text, author })} />
       <Field label="Category"><CategorySelect value={text.category} onChange={e => setText({ ...text, category: e.target.value })} /></Field>
       {book.unclear && (
         <label className="flex min-h-11 items-center gap-3 text-ink">
