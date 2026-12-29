@@ -44,6 +44,32 @@ test("moving on from a matched book leaves it as matched", () => {
   assert.ok(review.accept(found(draft("Dune"))).books[0].auto);
 });
 
+test("a book marked unclear keeps its place, with or without a title", () => {
+  let d = review.markUnclear(draft("", "B", "C"));
+  assert.deepEqual([d.n, review.standing(d.books[0])], [1, "unclear"]);
+  d = review.accept(review.accept(d));
+  assert.ok(d.done, "it isn’t asked about again");
+  assert.deepEqual(review.toSave(d).map(b => [b.title, b.unclear]), [["", true], ["B", undefined], ["C", undefined]]);
+  assert.equal(review.progress(d).unclear, 1);
+  assert.equal(review.toSave(review.markUnclear(draft("Dun")))[0].title, "Dun");
+  assert.equal(review.toSave(draft("")).length, 0, "an untitled book is only kept if it is marked");
+});
+
+test("an unclear book isn’t matched or given a year and cover", () => {
+  const d = found(review.markUnclear(draft("Dune")));
+  assert.deepEqual([review.standing(d.books[0]), review.progress(d).open], ["unclear", 0]);
+  assert.deepEqual([review.toSave(d)[0].year, review.toSave(d)[0].ol], [undefined, undefined]);
+});
+
+test("reading an unclear book after all takes the mark off", () => {
+  const d = review.back(review.markUnclear(draft("Dun")));
+  assert.equal(review.standing(review.accept(d).books[0]), "accepted");
+  assert.equal(review.standing(review.markReadable(d).books[0]), "open");
+  assert.equal(review.standing(review.keep(d, text("Dun")).books[0]), "unclear");
+  assert.equal(review.standing(review.keep(d, text("Dune")).books[0]), "open");
+  assert.ok(!("unclear" in review.toSave(review.accept(d))[0]));
+});
+
 test("dropping a book shows the one that takes its place", () => {
   const d = review.drop(review.goTo(draft("A", "B", "C"), 1));
   assert.deepEqual([d.books.map(b => b.title), d.n], [["A", "C"], 1]);
