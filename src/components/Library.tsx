@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, spoken, type Row } from "../books.ts";
+import { finished } from "../capitals.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
-import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, NameInput, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string } // from: the id of a library someone shared
@@ -247,17 +248,18 @@ function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
 
 export function EditBook({ book, onSave, onRemove }: { book: Book; onSave: (book: Book) => void; onRemove: () => void }) {
   const [text, setText] = useState({ title: book.title, author: book.author ?? "", category: book.category ?? "" }), [ticked, setTicked] = useState<boolean>();
-  const title = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   // Typing another title or author suggests that it could be read. The box says so, and can be ticked again.
   const unclear = !!book.unclear && (ticked ?? (!text.title.trim() || asked(text) === asked(book)));
   const save = () => {
-    if (text.title.trim() || unclear) onSave(editBook(book, { ...text, unclear, title: text.title.trim(), author: text.author.trim() }));
-    else title.current?.focus();
+    const title = finished(book.title, text.title, "title").trim(), author = finished(book.author ?? "", text.author, "author").trim();
+    if (title || unclear) onSave(editBook(book, { ...text, unclear, title, author }));
+    else field.current?.focus();
   };
   return (
     <div className="grid gap-3">
-      <Field label="Title"><Input ref={title} value={text.title} onChange={e => setText({ ...text, title: e.target.value })} /></Field>
-      <Field label="Author"><Input value={text.author} onChange={e => setText({ ...text, author: e.target.value })} /></Field>
+      <Field label="Title"><NameInput name="title" ref={field} value={text.title} onText={title => setText({ ...text, title })} /></Field>
+      <Field label="Author"><NameInput name="author" value={text.author} onText={author => setText({ ...text, author })} /></Field>
       <Field label="Category"><CategorySelect value={text.category} onChange={e => setText({ ...text, category: e.target.value })} /></Field>
       {book.unclear && (
         <label className="flex min-h-11 items-center gap-3 text-ink">
