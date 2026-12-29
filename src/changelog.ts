@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Shorter sign-in codes", notes: [
+    "The code we email you to sign in now has 6 digits.",
+    "The email is worded so that an iPhone can more easily spot the code and offer it above the keyboard. This needs your email to be set up in Apple’s Mail app.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Emailed codes for Gmail too", notes: [
     "You can now sign in with a code sent to a Gmail address. Before, Gmail addresses had to use Sign in with Google, which still works.",
     "If you write your Gmail address with different dots than before, Shelves tells you which way to write it to find your libraries.",

@@ -47,8 +47,10 @@ Add it as an environment secret, not a repository secret, so only `main` can use
 ## 6. Emailed codes, for people who don't use Google sign-in
 1. In [Resend](https://resend.com/domains), add a domain of your own, such as `mail.tomvancura.com`, put the records it lists at your domain provider and wait until it says **Verified**.
 2. In Resend, open **Settings > Integrations** and connect Supabase: pick the project and the domain, and send as `shelves@mail.tomvancura.com` with the name Shelves. Resend makes the key and puts it in Supabase. Never commit it or paste it anywhere else.
-3. In Supabase, open **Authentication > Sign In / Providers > Email** and turn it on. Keep **Confirm email** on: without it, people could claim addresses that aren't theirs.
+3. In Supabase, open **Authentication > Sign In / Providers > Email** and turn it on. Keep **Confirm email** on: without it, people could claim addresses that aren't theirs. Set **Email OTP Length** to 6.
 4. In **Authentication > Emails**, paste `supabase/templates/code.html` into both **Confirm sign up**, which goes to someone's first sign-in, and **Magic link or OTP**, which goes to every later one. Give both the subject `{{ .Token }} is your Shelves code`.
+
+An iPhone can offer the code above its keyboard when the email arrives in Apple's Mail app (iOS 17 or later). It has to be an account that is set up in Mail: codes that only arrive in another app, such as Gmail's, have to be copied. Apple doesn't document which emails it recognizes, so the subject and the first line both say plainly what the code is. Try it on a real iPhone after changing either.
 
 Codes come from Supabase, which allows one a minute to each address and 25 emails an hour in all. Gmail treats `j.smith` and `jsmith` as one address, but Supabase makes two accounts. If someone signs in to an empty one while their libraries are in the other, the app signs them out and asks them to use that address.
 
