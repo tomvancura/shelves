@@ -4,7 +4,7 @@ import { api } from "../api.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
 import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, back, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, parts, postpone, progress, split, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, back, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, parts, postpone, progress, split, standing, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
@@ -184,19 +184,34 @@ const Fix = ({ name, what, onPick }: { name: string; what: string; onPick: () =>
   </button>
 );
 
-// The whole row. Books already accepted are dimmed, and the one being checked is framed.
+// How a book is marked in the row. Whatever lies over the photo is see-through, so that the spine can still be read.
+const MARKS = {
+  accepted: { say: "accepted", look: "bg-[#1f9a5266] inset-ring inset-ring-[#8fe0ae]", sign: "✓", tint: "bg-green text-cream" },
+  unclear: { say: "unclear", look: "bg-[#d5cec1a6] inset-ring inset-ring-[#f4efe5]", sign: "?", tint: "bg-[#f4efe5] text-black" },
+  later: { say: "for later", look: "bg-[#d0840085] inset-ring inset-ring-[#f0b545]", sign: "…", tint: "bg-gold text-sepia" },
+  open: { say: "to check", look: "border border-[#fff8]", sign: "", tint: "" },
+};
+// The whole row. Books already accepted are green with a tick, unclear ones pale with a question mark, and the one being checked is framed.
 function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => void }) {
   const holder = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => holder.current!.replaceChildren(draft.row), [draft.row]);
   return (
     <div className="relative overflow-hidden rounded-[4px] border-2 border-oak bg-black">
       <div ref={holder} className="*:block *:max-h-[84px] *:w-full" />
-      {draft.books.map((b, i) => hasPlace(b) && (
-        <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={!draft.done && i === draft.n}
-          aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${b.ok ? "done" : b.later ? "for later" : "to check"}`}
-          className={`absolute ${!draft.done && i === draft.n ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : b.ok ? "bg-[#0009]" : b.later ? "border border-[#0008] bg-[#d0840090]" : "border border-[#fff8]"}`}
-          style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }} />
-      ))}
+      {draft.books.map((b, i) => {
+        if (!hasPlace(b)) return null;
+        const here = !draft.done && i === draft.n, mark = MARKS[standing(b)];
+        return (
+          <button key={b.id} type="button" onClick={() => onPick(i)} aria-current={here}
+            aria-label={`Book ${i + 1}, ${b.title || "no title"}, ${mark.say}`}
+            className={`absolute ${here ? "z-1 border-3 border-glow shadow-[0_0_0_1px_#000]" : mark.look}`}
+            style={{ left: pct(b.x0!), top: pct(b.y0!), width: pct(b.x1! - b.x0!), height: pct(b.y1! - b.y0!) }}>
+            {!here && mark.sign && (
+              <span aria-hidden="true" className={`absolute bottom-0 left-1/2 grid h-3 w-full max-w-3 -translate-x-1/2 place-items-center overflow-hidden text-[10px]/none font-bold ${mark.tint}`}>{mark.sign}</span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
