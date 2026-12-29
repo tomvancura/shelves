@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Emailed codes for Gmail too", notes: [
+    "You can now sign in with a code sent to a Gmail address. Before, Gmail addresses had to use Sign in with Google, which still works.",
+    "If you write your Gmail address with different dots than before, Shelves tells you which way to write it to find your libraries.",
+  ] },
   { size: "small", date: "2026-12-29", title: "A brighter icon", notes: [
     "The Shelves icon has the same row of books in brighter colours, so it is easier to spot on your home screen.",
     "If your phone still shows the old one, you may have to remove Shelves from the home screen and add it again. Your books are not affected.",

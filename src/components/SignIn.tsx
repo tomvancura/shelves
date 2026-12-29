@@ -8,9 +8,10 @@ import { Button, Field, Input, Panel } from "./ui.tsx";
 
 const AGAIN = 60; // Supabase sends one address a code a minute at most
 
-export function SignIn({ text, onDone }: { text: string; onDone: () => void }) {
-  const [sent, setSent] = useState<Sent | null>(sentLately), [email, setEmail] = useState(""), [code, setCode] = useState("");
-  const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState("");
+// "address" is filled in already, for someone who has to use that one.
+export function SignIn({ text, address = "", onDone }: { text: string; address?: string; onDone: () => void }) {
+  const [sent, setSent] = useState<Sent | null>(sentLately), [email, setEmail] = useState(address), [code, setCode] = useState("");
+  const [asking, setAsking] = useState(!!address), [busy, setBusy] = useState(false), [note, setNote] = useState("");
   const wait = useWait(sent);
   const run = async (what: () => Promise<unknown>, problem: (e: unknown) => string) => {
     setBusy(true);
@@ -58,7 +59,7 @@ export function SignIn({ text, onDone }: { text: string; onDone: () => void }) {
   return (
     <Panel className="max-w-[460px]!">
       <h2 className="text-center">Find any book you own</h2>
-      <p className="text-center">{text}</p>
+      <p className="text-center wrap-anywhere">{text}</p>
       <GoogleButton disabled={busy} onClick={() => run(api.signIn, e => `Couldn’t start sign-in (${reason(e)}).`)} />
       {asking
         ? (

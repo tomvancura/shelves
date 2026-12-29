@@ -2,14 +2,13 @@
 import { reason } from "./books.ts";
 import { addresses } from "./sharing.ts";
 
-// The address in what was typed, or what is wrong with it. Gmail ignores dots, but Supabase would start a second, empty
-// account for the same address written another way. Google always writes it the same way, and everyone with Gmail can use it.
+// The address in what was typed, or what is wrong with it. Gmail ignores dots, but Supabase starts a second, empty account for the
+// same address written another way. Which way is right can't be known before signing in, so the app checks after: see "under" in Access.
 export function codeAddress(text: string): { email: string } | { wrong: string } {
   const typed = addresses(text);
   if ("wrong" in typed) return typed;
   if (typed.emails.length !== 1) return { wrong: "Type one email address." };
-  const [email] = typed.emails;
-  return /@(gmail|googlemail)\.com$/.test(email) ? { wrong: "That’s a Gmail address, so use Sign in with Google above. No code is needed." } : { email };
+  return { email: typed.emails[0] };
 }
 
 // The digits of a code, however it was typed or pasted.
