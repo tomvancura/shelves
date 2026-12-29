@@ -237,12 +237,12 @@ function Details({ entry, onBook, onShelf, onSave }: Pick<Props, "onBook" | "onS
         ? <EditBook book={book} onRemove={() => put(row.books.toSpliced(index, 1), null)} onSave={b => put(row.books.with(index, b), entryKey(movedTo(entry, b)))} />
         : (
           <div className="flex items-start gap-4">
-            <Cover of={book} className="mt-1 h-auto w-[84px] flex-none" />
-            <div className="-my-1.5 flex flex-col items-start">
+            <div className="-my-1.5 flex min-w-0 flex-1 flex-col items-start">
               <button type="button" className={link} onClick={() => onShelf(entry)}>View in bookshelf</button>
               <RecordLink of={book} className={`${link} content-center`} />
               {(!library || canEdit(library)) && <button type="button" className={link} onClick={() => setEditing(true)}>Edit details</button>}
             </div>
+            <Cover of={book} className="mt-1 h-auto w-[84px] flex-none" />
           </div>
         )}
     </div>
