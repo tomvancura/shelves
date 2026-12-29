@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
-import { countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, plural, rowsIn, size as sizeOf, type Row } from "../books.ts";
+import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
+import { finished } from "../capitals.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { Edges, outlined, tapped } from "./Outline.tsx";
-import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, NameInput, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string } // from: the id of a library someone shared
@@ -152,7 +153,6 @@ function Leave({ onLeave }: { onLeave: () => void }) {
 }
 
 interface RowProps { row: Row; chosen: number; onChoose: (index: number) => void }
-const spoken = (b: Book) => listed(b.title, b.author);
 const between = (low: number, v: number, high: number) => Math.min(high, Math.max(low, v));
 
 // A title too long for one line is set on two, broken at the space nearest its middle.
@@ -172,7 +172,7 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
     else groups.push({ flat: isFlat(b), items: [[b, i]] });
   });
   const spine = ([b, i]: [Book, number], flat: boolean) => {
-    const h = hash(b.title), lines = flat ? [b.title] : lettering(b.title), long = Math.max(...lines.map(l => l.length)) > 18;
+    const h = hash(b.title), name = nameOf(b), lines = flat ? [name] : lettering(name), long = Math.max(...lines.map(l => l.length)) > 18;
     const size = flat ? { height: 22 + h % 8 } : {
       width: Math.max(lines.length > 1 ? 34 : 0, Math.round(hasPlace(b) ? between(25, sizeOf(b).w * 1000, 62) : 27 + h % 18)),
       height: Math.round(hasHeight(b) ? between(126, sizeOf(b).h * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
@@ -236,8 +236,9 @@ function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
           <div className="text-mute">
             <Cover of={book} className="float-right mb-2.5 ml-3.5 h-auto w-[84px]" />
             <button type="button" aria-label="Close" onClick={onClose} className="absolute top-1 right-1 grid size-11 place-items-center text-2xl/none text-mute">×</button>
-            <h3 className="mb-1 pr-10 text-ink">{book.title}</h3>
+            <h3 className="mb-1 pr-10 text-ink">{nameOf(book)}</h3>
             <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
+            {book.unclear && <UnclearMark className="my-1.5 block" />}
             <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
             <RecordLink of={book} className="underline" />
             {!fixed && <button type="button" className="-mb-2 min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
@@ -248,17 +249,26 @@ function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
 }
 
 export function EditBook({ book, onSave, onRemove }: { book: Book; onSave: (book: Book) => void; onRemove: () => void }) {
-  const [text, setText] = useState({ title: book.title, author: book.author ?? "", category: book.category ?? "" });
-  const title = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState({ title: book.title, author: book.author ?? "", category: book.category ?? "" }), [ticked, setTicked] = useState<boolean>();
+  const field = useRef<HTMLInputElement>(null);
+  // Typing another title or author suggests that it could be read. The box says so, and can be ticked again.
+  const unclear = !!book.unclear && (ticked ?? (!text.title.trim() || asked(text) === asked(book)));
   const save = () => {
-    if (text.title.trim()) onSave(editBook(book, { ...text, title: text.title.trim(), author: text.author.trim() }));
-    else title.current?.focus();
+    const title = finished(book.title, text.title, "title").trim(), author = finished(book.author ?? "", text.author, "author").trim();
+    if (title || unclear) onSave(editBook(book, { ...text, unclear, title, author }));
+    else field.current?.focus();
   };
   return (
     <div className="grid gap-3">
-      <Field label="Title"><Input ref={title} value={text.title} onChange={e => setText({ ...text, title: e.target.value })} /></Field>
-      <Field label="Author"><Input value={text.author} onChange={e => setText({ ...text, author: e.target.value })} /></Field>
+      <Field label="Title"><NameInput name="title" ref={field} value={text.title} onText={title => setText({ ...text, title })} /></Field>
+      <Field label="Author"><NameInput name="author" value={text.author} onText={author => setText({ ...text, author })} /></Field>
       <Field label="Category"><CategorySelect value={text.category} onChange={e => setText({ ...text, category: e.target.value })} /></Field>
+      {book.unclear && (
+        <label className="flex min-h-11 items-center gap-3 text-ink">
+          <input type="checkbox" checked={unclear} onChange={e => setTicked(e.target.checked)} className="size-5 flex-none accent-(--color-green)" />
+          Keep it marked as unclear
+        </label>
+      )}
       <Buttons><Button onClick={onRemove}>Remove book</Button><Button look="go" onClick={save}>Save changes</Button></Buttons>
     </div>
   );

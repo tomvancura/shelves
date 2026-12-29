@@ -9,6 +9,16 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "Pictures stay in view while you check a scan", notes: [
+    "The row and the close-up of the book stay in place, and only the questions below them scroll. With your phone on its side, the whole page still scrolls.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "Accepted books turn green", notes: [
+    "While you check a scan, books that are already accepted are now green with a small tick in the row at the top, instead of dark.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "Capitals as you type", notes: [
+    "When you type a title or an author, each word gets its capital by itself. Small words such as “of” and “van” stay as you type them.",
+    "Books you already have aren’t changed, and if you take a capital out, it stays out.",
+  ] },
   { size: "small", date: "2026-12-29", title: "A magnifier for framing a row", notes: [
     "While you drag a brass dot, a round lens shows the corner under your thumb, enlarged.",
   ] },

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asked, clean, editBook } from "../src/books.ts";
+import { arrange, asked, clean, editBook, leather, search, spoken } from "../src/books.ts";
 import type { Match } from "../src/lookup.ts";
 import * as review from "../src/review.ts";
 
@@ -141,4 +141,20 @@ test("a book chosen from Google Books is saved with its link and cover, and lose
   assert.deepEqual([saved.gb, saved.gcover, saved.year, saved.ol, saved.cover], ["abc", true, 1984, undefined, undefined]);
   const { gb, gcover } = editBook(saved, { title: "Emma", author: "Jane Austen", category: "" });
   assert.deepEqual([gb, gcover], [undefined, undefined]);
+});
+
+test("a saved book without a title has a name to show, sort and search by", () => {
+  const books = [{ title: "Zola" }, { title: "", unclear: true }, { title: "Dun", unclear: true }];
+  const found = search({ a: { room: "Study", bookcase: 1, shelf: 1, photo: "", books } }, "unclear");
+  assert.deepEqual(found.map(e => e.index), [1, 2]);
+  assert.deepEqual(arrange(found, "title").map(([h]) => h), ["D", "Title unknown"]);
+  assert.deepEqual(books.map(spoken), ["Zola", "Unclear book", "Dun, unclear"]);
+  assert.notEqual(leather(books[1]), leather(books[0]));
+});
+
+test("correcting an unclear book can take its mark off", () => {
+  const book = { title: "", unclear: true, x0: .1, x1: .2 }, text = { title: "Dune", author: "", category: "" };
+  assert.deepEqual(editBook(book, { ...text, unclear: false }), { ...text, x0: .1, x1: .2 });
+  assert.equal(editBook(book, { ...text, unclear: true }).unclear, true);
+  assert.ok(!("unclear" in editBook({ title: "Emma" }, text)));
 });
