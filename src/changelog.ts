@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "The row keeps its shape", notes: [
+    "While you check a scan, the picture of the row at the top is no longer squashed if the row is tall.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Links to Open Library", notes: [
     "While you check a scan, each suggestion from Open Library now has a link to its page, as those from Google Books do.",
     "Open Library’s logo is beside what comes from it.",

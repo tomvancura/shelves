@@ -242,8 +242,10 @@ function Strip({ draft, onPick }: { draft: Draft; onPick: (index: number) => voi
   const holder = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => holder.current!.replaceChildren(draft.row), [draft.row]);
   return (
-    <div className="relative overflow-hidden rounded-[4px] border-2 border-oak bg-black">
-      <div ref={holder} className="*:block *:max-h-[84px] *:w-full" />
+    // A tall photo is made narrower, so that it keeps its proportions and leaves room for the rest.
+    <div className="relative mx-auto box-content max-w-[calc(100%-4px)] overflow-hidden rounded-[4px] border-2 border-oak bg-black"
+      style={{ width: `calc(min(112px, 14vh) * ${draft.row.width / draft.row.height})` }}>
+      <div ref={holder} className="*:block *:h-auto *:w-full" />
       {draft.books.map((b, i) => {
         if (!hasPlace(b)) return null;
         const here = !draft.done && i === draft.n, mark = MARKS[standing(b)];
