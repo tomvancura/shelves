@@ -52,6 +52,52 @@ test("asks when two similar records disagree on the year", () => {
   assert.equal(r.options.length, 2);
 });
 
+const titles = (title: string, author: string, docs: Doc[]) => judge({ title, author }, docs).options.map(o => o.title);
+
+test("leaves out books that only share common words", () => {
+  assert.deepEqual(titles("The Power Broker", "Robert A. Caro", [doc("The Path to Power", "Robert A. Caro"), doc("The Passage of Power", "Robert A. Caro")]), []);
+  assert.deepEqual(titles("Real Analysis", "", [doc("Real Estate", "Ann Lee"), doc("Functional Analysis", "Walter Rudin")]), []);
+  assert.deepEqual(titles("Dune Messiah", "Frank Herbert", [doc("Dune", "Frank Herbert"), doc("Children of Dune", "Frank Herbert")]), []);
+  assert.deepEqual(titles("Ariel", "", [doc("Ariel and the Sea", "Ann Lee")]), [], "one word is too little without an author");
+});
+
+test("still suggests the right book when more or less of its title was read", () => {
+  assert.deepEqual(titles("The Power Broker", "Caro", [doc("The Power Broker: Robert Moses and the Fall of New York", "Robert A. Caro")]).length, 1);
+  assert.deepEqual(titles("The Years of Lyndon Johnson: Master of the Senate", "Caro", [doc("Master of the Senate", "Robert A. Caro")]), ["Master of the Senate"]);
+  assert.deepEqual(titles("Postmodern Visions", "Klotz", [doc("Post-Modern Visions", "Heinrich Klotz")]), ["Post-Modern Visions"]);
+  assert.deepEqual(titles("Silent Sprnig", "Rachel Carson", [doc("Silent Spring", "Rachel Carson")]), ["Silent Spring"]);
+  assert.deepEqual(titles("Letters 1941–1956", "Beckett", [doc("Letters of Samuel Beckett, 1941-1956", "Samuel Beckett")]).length, 1);
+});
+
+test("leaves the rest out once the author has a book with that title", () => {
+  assert.deepEqual(titles("Emma", "Jane Austen", [doc("Emma", "Alexander McCall Smith"), doc("Emma, Lady Hamilton", "Jane Austen"), doc("Emma", "Jane Austen")]), ["Emma"]);
+  assert.deepEqual(titles("Late Architecture", "Lee", [doc("Post Architecture", "Ann Lee"), doc("The Language of Late Architecture", "Ann Lee")]), ["The Language of Late Architecture"]);
+});
+
+test("suggests someone else's book only when the whole title agrees", () => {
+  assert.deepEqual(titles("The Architecture of Frank Furness", "Museum of Art", [doc("The Architecture of Frank Furness", "James O'Gorman"), doc("The Architecture of Frank Gehry", "Ann Lee")]), ["The Architecture of Frank Furness"]);
+});
+
+test("leaves out guides to a book, unless one was read", () => {
+  const guides = [doc("Hamlet: Study Guide", "SparkNotes"), doc("Summary of Hamlet", "William Shakespeare")];
+  assert.deepEqual(titles("Hamlet", "Shakespeare", guides), []);
+  assert.equal(titles("Hamlet Study Guide", "SparkNotes", guides).length, 1);
+});
+
+test("tells numbered volumes apart, however they are written", () => {
+  const docs = [doc("Capital Volume 1", "Karl Marx"), doc("Capital Volume 2", "Karl Marx")];
+  assert.deepEqual(titles("Capital, Vol. II", "Marx", docs), ["Capital Volume 2"]);
+  assert.equal(judge({ title: "Capital, Vol. II", author: "Marx" }, docs).match, null);
+  assert.ok(!covered({ title: "Persepolis", author: "Satrapi" }, [{ title: "Persepolis 2", author: "Marjane Satrapi", year: 2001, byAuthor: true }]));
+});
+
+test("without the years that were read, a book must be recent enough to cover them", () => {
+  const book = { title: "The Age of Extremes 1914–1991", author: "Hobsbawm" };
+  const years = (docs: Doc[]) => judge(book, docs).options.map(o => o.year);
+  assert.deepEqual(years([1994, 1962].map(first_publish_year => doc("The Age of Extremes", "Eric Hobsbawm", { first_publish_year }))), [1994]);
+  assert.deepEqual(years([doc("The Age of Revolution", "Eric Hobsbawm", { first_publish_year: 2020 })]), []);
+});
+
 const volume = (id: string, title: string, subtitle = "", more: Partial<Volume> = {}): Volume => ({ id, title, subtitle, authors: ["Ann Lee"], date: "1992-05", cover: true, ...more });
 
 test("keeps Google's order, and leaves out other books and repeats", () => {
