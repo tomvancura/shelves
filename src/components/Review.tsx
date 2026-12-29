@@ -142,7 +142,7 @@ export function Review({ draft, onChange, say }: Props) {
               <div className="mt-3 grid gap-2.5" onBlur={e => { if (typing && !e.currentTarget.contains(e.relatedTarget)) go(); }}
                 onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLElement).blur(); }}>
                 <Field label="Title"><Input autoCapitalize="words" ref={title} value={text.title} onChange={e => type({ title: e.target.value })} className="font-serif text-lg/[1.3]! font-bold" /></Field>
-                <Authors key={book.id} value={text.author} onChange={author => type({ author })} />
+                <Authors key={book.id} enterKeyHint="search" value={text.author} onChange={author => type({ author })} />
               </div>
             )}
             {(fields || chosen) && (
