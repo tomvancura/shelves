@@ -9,6 +9,14 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-29", title: "See what was found before you start", notes: [
+    "After a scan, Shelves first shows how many books it found, how many it identified, and how many need you. You can start checking at any time, or tap a book in the row to begin there.",
+  ] },
+  { size: "new", date: "2026-12-29", title: "Leave a book for later", notes: [
+    "While you check a scan, tap Later to skip a book. It turns amber in the row.",
+    "At the end, a list shows the books you left. Look at each again, or mark it unclear.",
+    "The catalogue can show only the unclear books.",
+  ] },
   { size: "new", date: "2026-12-29", title: "Keep books you can’t make out", notes: [
     "If a spine can’t be read while you check a scan, choose “I can’t make it out” under “Something wrong with this book?”. The book is saved in its place and marked unclear, even without a title.",
     "Search for “unclear” to find these books later, and use Edit details to correct them.",

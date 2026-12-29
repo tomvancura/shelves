@@ -76,6 +76,39 @@ test("dropping a book shows the one that takes its place", () => {
   assert.ok(review.drop(draft("A")).done);
 });
 
+test("a book for later is passed over until nothing else is open, then waits for a decision", () => {
+  let d = review.postpone(draft("A", "B", "C"));
+  assert.deepEqual([d.n, review.standing(d.books[0])], [1, "later"]);
+  d = review.accept(review.postpone(d));
+  assert.deepEqual([d.done, review.progress(d).left, review.forLater(d).map(b => b.title)], [true, 0, ["A", "B"]]);
+  d = review.accept(review.goTo(d, 1));
+  assert.deepEqual([d.done, review.forLater(d).map(b => b.title)], [true, ["A"]], "looking at one again comes back to the list");
+  assert.equal(review.forLater(review.postpone(review.goTo(d, 0))).length, 1, "it can be left for later again");
+  d = review.accept(review.goTo(d, 0));
+  assert.deepEqual([d.done, review.forLater(d).length], [true, 0]);
+  assert.ok(review.toSave(d).every(b => !("later" in b)));
+});
+
+test("a book tapped past is still open, and comes before those for later", () => {
+  const d = review.accept(review.goTo(review.postpone(draft("A", "B", "C")), 2));
+  assert.deepEqual([d.n, d.done], [1, false]);
+});
+
+test("books for later can be marked unclear one by one or all at once", () => {
+  const d = review.postpone(review.postpone(review.postpone(draft("A", "B", "C"))));
+  const one = review.giveUp(d, [d.books[1]]), all = review.giveUp(d);
+  assert.deepEqual([one.books.map(review.standing), one.done], [["later", "unclear", "later"], true]);
+  assert.deepEqual(all.books.map(review.standing), ["unclear", "unclear", "unclear"]);
+  assert.deepEqual(review.toSave(all).map(b => b.unclear), [true, true, true]);
+});
+
+test("a confident match that arrives after a book was left for later settles it", () => {
+  const start = draft("Dune", "B"), q = query(start);
+  const d = review.lookFinished(review.postpone(review.lookStarted(start, [q])), q, { match: dune, options: [dune] });
+  assert.equal(review.standing(d.books[0]), "accepted");
+  assert.equal(review.standing(review.keep({ ...d, n: 0 }, text("Emma")).books[0]), "open");
+});
+
 test("a confident match accepts a book, unless its spine was hard to read", () => {
   const d = draft("Dune");
   assert.ok(found(d).books[0].auto);

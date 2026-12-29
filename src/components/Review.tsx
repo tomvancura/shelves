@@ -5,7 +5,7 @@ import { asked, hasPlace, listed, plural } from "../books.ts";
 import { finished } from "../capitals.ts";
 import { googleUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, back, begin, choose, drop, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, back, begin, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { pointAt } from "./Crop.tsx";
@@ -94,7 +94,7 @@ export function Review({ draft, onChange, say }: Props) {
   };
 
   const { question, hint, options, google, more, fields, waiting, chosen } = ask(book);
-  const left = draft.books.filter(b => !b.ok).length;
+  const { left, later } = progress(draft);
   // Choosing "None of these" opens the title and author, which may be off the screen.
   const pick = (match: Match | null) => {
     flushSync(() => go(d => choose(d, match)));
@@ -105,7 +105,7 @@ export function Review({ draft, onChange, say }: Props) {
       <Pictures>
         <Strip draft={draft} onPick={i => { if (!lines) go(d => goTo(d, i)); }} />
         <p className="mt-1.5 flex justify-between text-[15px] text-mute">
-          <span>{draft.spot.room}, row {draft.spot.shelf}: book {draft.n + 1} of {draft.books.length}</span><span>{left ? `${left} to check` : "All checked"}</span>
+          <span>{draft.spot.room}, row {draft.spot.shelf}: book {draft.n + 1} of {draft.books.length}</span><span>{listed(left && `${left} to check`, later && `${later} for later`) || "All checked"}</span>
         </p>
         {placed
           ? <CloseUp draft={draft} book={book} lines={lines} onLines={cut} onTurn={() => lines ? onChange(turn) : go(turn)} />
@@ -154,7 +154,7 @@ export function Review({ draft, onChange, say }: Props) {
               {!book.unclear && <Fix name="I can’t make it out" what="Save it as unclear, to look at another time" onPick={() => { go(markUnclear); setHelping(undefined); }} />}
               <Fix name="It isn’t a book" what="Leave it out" onPick={() => onChange(drop)} />
             </Help>
-            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onNext={() => go(book.unclear ? markUnclear : accept)}
+            <NextStep onBack={draft.trail.length ? () => go(back) : undefined} onLater={() => go(postpone)} onNext={() => go(book.unclear ? markUnclear : accept)}
               disabled={!book.unclear && (!text.title.trim() || (!book.ok && !!options && !chosen && !fields))}>
               {book.ok && !typing ? "Next" : fields || waiting ? "Use this title" : chosen ? "Use this book" : "Choose a book"}
             </NextStep>
@@ -202,12 +202,13 @@ const Question = ({ hint, children }: { hint: string; children: ReactNode }) => 
 );
 
 // The way on, always in the same place.
-interface NextStepProps { back?: string; onBack?: () => void; disabled?: boolean; onNext: () => void; children: ReactNode }
-const NextStep = ({ back = "Back", onBack, disabled, onNext, children }: NextStepProps) => (
+interface NextStepProps { back?: string; onBack?: () => void; onLater?: () => void; disabled?: boolean; onNext: () => void; children: ReactNode }
+const NextStep = ({ back = "Back", onBack, onLater, disabled, onNext, children }: NextStepProps) => (
   <div className="steady band fixed inset-x-0 bottom-0 z-2 border-t border-line bg-stone pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))]">
     <div className="mx-auto flex max-w-[620px] gap-2.5">
-      <Button disabled={!onBack} onClick={onBack} className="w-[84px] flex-none">{back}</Button>
-      <Button look="go" disabled={disabled} onClick={onNext} className="flex-1">{children}</Button>
+      <Button disabled={!onBack} onClick={onBack} className={`${onLater ? "w-[70px] px-2!" : "w-[84px]"} flex-none`}>{back}</Button>
+      {onLater && <Button aria-label="Later: come back to this book at the end" onClick={onLater} className="w-[70px] flex-none px-2!">Later</Button>}
+      <Button look="go" disabled={disabled} onClick={onNext} className="flex-1 max-sm:px-3!">{children}</Button>
     </div>
   </div>
 );
@@ -234,7 +235,7 @@ const Fix = ({ name, what, onPick }: { name: string; what: string; onPick: () =>
 const MARKS = {
   accepted: { say: "accepted", look: "bg-[#1f9a5266] inset-ring inset-ring-[#8fe0ae]", sign: "✓", tint: "bg-green text-cream" },
   unclear: { say: "unclear", look: "bg-[#d5cec1a6] inset-ring inset-ring-[#f4efe5]", sign: "?", tint: "bg-[#f4efe5] text-[#17100a]" },
-  later: { say: "for later", look: "border border-[#fff8]", sign: "", tint: "" },
+  later: { say: "for later", look: "bg-[#d0840085] inset-ring inset-ring-[#f0b545]", sign: "…", tint: "bg-gold text-sepia" },
   open: { say: "to check", look: "border border-[#fff8]", sign: "", tint: "" },
 };
 // The whole row. Books already accepted are green with a tick, unclear ones pale with a question mark, and the one being checked is framed.
@@ -351,7 +352,39 @@ const Choice = ({ chosen, onChoose, children }: { chosen: boolean; onChoose: () 
   </button>
 );
 
-/* Every book is accepted */
+/* Nothing is open any more, but some books were left for later. Each is looked at again or marked unclear before the row can be saved. */
+export function Later({ draft, onChange }: Omit<Props, "say">) {
+  const books = forLater(draft), one = books.length === 1, review = (b: DraftBook) => onChange(d => goTo(d, d.books.findIndex(x => x.id === b.id)));
+  return (
+    <section className="mx-auto max-w-[620px]">
+      <Pictures><Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} /></Pictures>
+      <Question hint={`Look at ${one ? "it" : "them"} again, or mark ${one ? "it" : "them"} unclear. Unclear books keep their place, and you can find them in the catalogue another day.`}>{plural(books.length, "book")} for later</Question>
+      <ul className="mt-3 overflow-hidden rounded-[6px] border border-line bg-paper">
+        {books.map(b => (
+          <li key={b.id} className="border-b border-line p-3 last:border-0">
+            {hasPlace(b) && <Lettering draft={draft} book={b} />}
+            <b className="block font-serif text-[17px]/[1.2] wrap-anywhere">{b.title || "No title yet"}</b>
+            <span className="block text-[15px]/[1.4] text-mute">{listed(b.author, `book ${draft.books.indexOf(b) + 1} from the left`)}</span>
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5 *:px-2">
+              <Button onClick={() => review(b)}>Review now</Button>
+              <Button onClick={() => onChange(d => giveUp(d, [b]))}>Mark unclear</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!one && <Button look="link" onClick={() => onChange(d => giveUp(d))}>Mark them all unclear</Button>}
+      <NextStep onBack={draft.trail.length ? () => onChange(back) : undefined} onNext={() => review(books[0])}>{one ? "Review it now" : "Review the first one"}</NextStep>
+    </section>
+  );
+}
+// A book's spine, turned to be read.
+function Lettering({ draft: { photo, frame }, book: { x0, x1, y0, y1, dir } }: { draft: Draft; book: DraftBook }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => drawBook(canvas.current!, { photo, frame }, { x0, x1, y0, y1, dir }, false), [photo, frame, x0, x1, y0, y1, dir]);
+  return <div className="mb-2.5 rounded-[4px] bg-[#17100a] p-1.5"><canvas ref={canvas} className="mx-auto block max-h-[64px] max-w-full" /></div>;
+}
+
+/* Every book is accepted or marked unclear */
 export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; sharing?: Sharing; owner?: string; onSave: () => void }) {
   const { auto, unclear, waiting, open } = progress(draft), none = !draft.books.length;
   return (
