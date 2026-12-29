@@ -8,7 +8,7 @@ const dune: Match = { title: "Dune", author: "Frank Herbert", year: 1965, cover:
 function draft(...titles: string[]): review.Draft {
   const width = 1 / titles.length;
   return {
-    id: 1, spot: { room: "Study", bookcase: 1, shelf: 1 }, blob: new Blob(), n: 0, trail: [], all: false, done: false,
+    id: 1, scan: "a", file: new Blob(), spot: { room: "Study", bookcase: 1, shelf: 1 }, blob: new Blob(), n: 0, trail: [], all: false, done: false,
     row: {} as HTMLCanvasElement, photo: {} as ImageBitmap, frame: { x: 0, y: 0, w: 400, h: 100 },
     books: review.withIds(titles.map((title, i) => clean({ title, author: "Frank Herbert", dir: "down", x0: i * width, x1: (i + 1) * width, y0: 0, y1: 1 }, 4))),
   };
@@ -321,4 +321,19 @@ test("correcting an unclear book can take its mark off", () => {
   assert.deepEqual(editBook(book, { ...text, unclear: false }), { ...text, x0: .1, x1: .2 });
   assert.equal(editBook(book, { ...text, unclear: true }).unclear, true);
   assert.ok(!("unclear" in editBook({ title: "Emma" }, text)));
+});
+
+test("a review that was left comes back where it was, with new numbers and unfinished searches asked again", () => {
+  let d = review.accept(draft("Dune", "B", "C", "D"));
+  d = review.lookStarted(d, [query(d, 2)]);
+  d = review.lookFinished(review.lookStarted(d, [query(d, 3)]), query(d, 3), { match: null, options: [dune], more: true });
+  d = { ...d, typing: { id: d.books[1].id, ...text("Beloved") } };
+  const { row, photo } = d, kept = structuredClone({ ...review.pack(d), blob: null, file: null }) as unknown as review.Kept, back = review.revive({ ...kept, row, photo });
+  assert.deepEqual([back.n, back.scan, back.books[0].ok, back.typing!.title], [1, "a", true, "Beloved"]);
+  assert.deepEqual([back.trail, back.typing!.id], [[back.books[0].id], back.books[1].id]);
+  assert.notEqual(back.id, d.id);
+  assert.ok(back.books.every(b => !d.books.some(x => x.id === b.id)));
+  assert.deepEqual(review.toLookUp(back).map(b => b.title), ["Dune", "B", "C", "D"], "none of them had an answer");
+  const chosen = review.revive(found(d, dune, 2));
+  assert.equal(chosen.books[2].look!.match!.ol, dune.ol, "an answer is not asked for again");
 });

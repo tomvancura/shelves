@@ -60,17 +60,14 @@ const Count = ({ n, name, what }: { n: number; name: string; what: string }) => 
 export function Review({ draft, onChange, say }: Props) {
   const book = draft.books[draft.n], placed = hasPlace(book);
   // What is being typed, any dividing lines and the open help belong to one book and are ignored once another is shown.
-  const [typing, setTyping] = useState<Text & { id: number }>(), [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
+  const { typing } = draft, [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
   const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), title = useRef<HTMLInputElement>(null);
   const text: Text = typing?.id === book.id ? typing : book, lines = cutting?.id === book.id ? cutting.lines : null;
   useLayoutEffect(() => { toTop(); }, [book.id, !lines]); // a new book, or its picture to split
 
-  const type = (change: Partial<Text>) => setTyping({ id: book.id, title: text.title, author: text.author, category: text.category, ...change });
+  const type = (change: Partial<Text>) => onChange(d => ({ ...d, typing: { id: book.id, title: text.title, author: text.author, category: text.category, ...change } }));
   // Puts what was typed into the draft, then takes the next step.
-  const go = (step: (d: Draft) => Draft = d => d, typed = text) => {
-    onChange(d => step(keep(d, typed)));
-    setTyping(undefined);
-  };
+  const go = (step: (d: Draft) => Draft = d => d, typed = text) => onChange(d => step(keep({ ...d, typing: undefined }, typed)));
   const cut = (lines: number[]) => setCutting({ id: book.id, lines });
 
   const divide = async () => {
