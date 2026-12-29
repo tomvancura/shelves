@@ -42,7 +42,8 @@ export interface Reading extends Partial<Omit<Place, "corners">> {
 export interface User { id: string; email?: string }
 
 // Whether someone may use the app: approved, invited to a library but not approved yet, or neither. "manages" may add and remove approved people.
-export interface Access { access: "approved" | "waiting" | "no"; manages: boolean }
+// "under" is set when this account is empty and the user's libraries are in another, for the same Gmail address with other dots. It is that address.
+export interface Access { access: "approved" | "waiting" | "no"; manages: boolean; under?: string }
 // One of the user's own libraries, and who else may look at it. It is public while it has a link, which shows visitors "name" as its owner.
 // "kept": they found it by the link, and lose it when the link ends.
 export type Role = "viewer" | "editor";

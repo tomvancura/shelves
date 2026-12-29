@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { codeAddress, codeProblem, digits } from "../src/signin.ts";
 
-test("a code goes to one full address, and Gmail uses Google", () => {
+test("a code goes to one full address, Gmail included", () => {
   assert.deepEqual(codeAddress(" Ann@Example.com "), { email: "ann@example.com" });
-  for (const text of ["", "ann", "ann@example.com bob@example.com", "a.nn@gmail.com", "Ann@GoogleMail.com"]) assert.ok("wrong" in codeAddress(text), text);
+  assert.deepEqual(codeAddress("A.nn@Gmail.com"), { email: "a.nn@gmail.com" }, "the dots stay, as the account may have them");
+  for (const text of ["", "ann", "ann@example.com bob@example.com"]) assert.ok("wrong" in codeAddress(text), text);
 });
 
 test("a code can be typed or pasted with spaces", () => {

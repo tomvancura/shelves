@@ -561,3 +561,26 @@ test("deleting an account removes its rows, libraries and history", async () => 
   }
   assert.equal((await all("select 1 from private.scan_costs where user_id is null")).length, 2, "what it spent still counts");
 });
+
+test("someone who writes their Gmail address with other dots is told where their libraries are", async () => {
+  const GOOGLE = "00000000-0000-0000-0000-0000000000e1", CODE = "00000000-0000-0000-0000-0000000000e2", UNPROVED = "00000000-0000-0000-0000-0000000000e3", OTHER = "00000000-0000-0000-0000-0000000000e4";
+  const under = async (who: string, method = "otp") => ({ under: null, ...(await as(who, "select public.my_access() as answer", [], method))[0].answer as { access: string; under?: string } });
+  await db.exec(`
+    insert into auth.users (id, email, email_confirmed_at) values ('${GOOGLE}', 'j.smith@gmail.com', now()), ('${CODE}', 'jsmith@gmail.com', now()),
+      ('${UNPROVED}', 'js.mith@gmail.com', null), ('${OTHER}', 'j.smithe@gmail.com', now());
+    insert into auth.identities (user_id, provider, identity_data) select id, case id when '${GOOGLE}' then 'google' else 'email' end, jsonb_build_object('email', email) from auth.users where email like '%@gmail.com';
+    insert into private.approved_users (email) values ('jsmith@gmail.com'), ('jsmithe@gmail.com');`);
+  assert.deepEqual([(await under(CODE)).access, (await under(CODE)).under], ["approved", null], "nothing anywhere yet");
+  await save(GOOGLE, "study-1-1", "Study", 1, ["Dune"]);
+  assert.equal((await under(CODE)).under, "j.smith@gmail.com");
+  assert.equal((await under(GOOGLE)).under, null, "with a code, in the account that has them");
+  for (const who of [UNPROVED, OTHER, STRANGER]) assert.equal((await under(who)).under, null, "someone else");
+  assert.equal((await under(CODE, "password")).under, null, "a password proves nothing");
+  await assert.rejects(as(CODE, "select private.libraries_under()"), /permission denied/);
+  // Once both have libraries, neither is closed off.
+  await save(CODE, "hall-1-1", "Hall", 1, ["Emma"]);
+  assert.deepEqual([(await under(CODE)).under, (await under(GOOGLE)).under], [null, null]);
+  // It works the other way round too, when the code came first.
+  await db.exec(`delete from public.shelves where user_id = '${GOOGLE}'`);
+  assert.equal((await under(GOOGLE, "oauth")).under, "jsmith@gmail.com");
+});

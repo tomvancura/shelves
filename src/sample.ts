@@ -204,6 +204,8 @@ if (NEW) {
 }
 // Add ?signin to the address to see the sign-in screen. Nothing is emailed: any code works, except all zeros.
 const SIGNED_OUT = new URLSearchParams(location.search).has("signin");
+// Add ?dots to see what someone sees whose libraries are under their Gmail address written with other dots.
+const DOTS = new URLSearchParams(location.search).has("dots");
 const pictures = new Map<string, string>();
 
 export const sample: Backend = {
@@ -216,7 +218,7 @@ export const sample: Backend = {
     if (/^0+$/.test(code)) throw Object.assign(new Error("wrong code"), { code: "otp_expired" });
   },
   signOut: async () => {},
-  access: async () => ({ access: "approved", manages: true }),
+  access: async () => ({ access: "approved", manages: true, under: DOTS ? "jane.doe@gmail.com" : undefined }),
 
   loadShelves: async () => structuredClone(library),
   async saveShelf({ library: at, id = crypto.randomUUID() }, { room, bookcase, shelf, photo, books }) {

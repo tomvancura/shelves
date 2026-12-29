@@ -287,6 +287,7 @@ Each pull request from a branch of this repository gets a preview at `https://sh
 |---|---|
 | `?new` | Shelves as someone who has just joined, with the tour open |
 | `?signin` | The sign-in screen. Any code works except all zeros |
+| `?dots` | Signing in to a Gmail address whose libraries are under other dots |
 | `?wait=25` | The wait while a photo is read, for 25 seconds |
 
 If people using Shelves would notice your change, add a version at the top of [`src/changelog.ts`](src/changelog.ts), in words that someone who isn't a developer understands. The app works out the number from its size: `big` for a new way of using Shelves, `new` for something new to use or see, `small` for a fix or an improvement.

@@ -44,13 +44,13 @@ Everything here can be done in a browser. It takes seven steps, and the last two
 
 Add it as an environment secret, not a repository secret, so only `main` can use it. The publishing workflow stops if the environment accepts any branch.
 
-## 6. Emailed codes, for people without a Google account
+## 6. Emailed codes, for people who don't use Google sign-in
 1. In [Resend](https://resend.com/domains), add a domain of your own, such as `mail.tomvancura.com`, put the records it lists at your domain provider and wait until it says **Verified**.
 2. In Resend, open **Settings > Integrations** and connect Supabase: pick the project and the domain, and send as `shelves@mail.tomvancura.com` with the name Shelves. Resend makes the key and puts it in Supabase. Never commit it or paste it anywhere else.
 3. In Supabase, open **Authentication > Sign In / Providers > Email** and turn it on. Keep **Confirm email** on: without it, people could claim addresses that aren't theirs.
 4. In **Authentication > Emails**, paste `supabase/templates/code.html` into both **Confirm sign up**, which goes to someone's first sign-in, and **Magic link or OTP**, which goes to every later one. Give both the subject `{{ .Token }} is your Shelves code`.
 
-Codes come from Supabase, which allows one a minute to each address and 25 emails an hour in all. Gmail addresses are sent to Google sign-in instead, because Gmail treats `j.smith` and `jsmith` as one address and Supabase would make two accounts.
+Codes come from Supabase, which allows one a minute to each address and 25 emails an hour in all. Gmail treats `j.smith` and `jsmith` as one address, but Supabase makes two accounts. If someone signs in to an empty one while their libraries are in the other, the app signs them out and asks them to use that address.
 
 ## 7. Google Books, for books Open Library doesn't have
 1. In the Google Cloud console, enable the [Books API](https://console.cloud.google.com/apis/library/books.googleapis.com), then create an API key under [Credentials](https://console.cloud.google.com/apis/credentials) that is restricted to it.
