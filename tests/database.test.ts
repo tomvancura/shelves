@@ -534,6 +534,26 @@ test("the server records what scans cost, and only the person who runs Shelves s
   await assert.rejects(as(ANNA, "select 1 from private.scan_costs"), /permission denied/);
 });
 
+test("the server counts Google searches by Google's day, and only the person who runs Shelves sees the count", async () => {
+  const usage = (who: string) => call(who, "search_usage", []);
+  assert.deepEqual(await usage(ANNA), { since: null, today: 0, month: 0, busiest: 0 });
+  const search = () => db.transaction(async tx => {
+    await tx.exec("set local role service_role");
+    await tx.query("select public.record_search()");
+  });
+  await search();
+  await search();
+  const [{ day }] = await all("select (day = (now() at time zone 'America/Los_Angeles')::date) as day from private.google_searches");
+  assert.equal(day, true);
+  await db.exec(`insert into private.google_searches select day - ago, n from private.google_searches, (values (29, 5), (30, 7)) as v (ago, n)`);
+  const { since, ...counts } = await usage(ANNA) as { since: string };
+  assert.match(since, /^\d{4}-\d\d-\d\d$/);
+  assert.deepEqual(counts, { today: 2, month: 7, busiest: 5 });
+  for (const who of [BEN, STRANGER]) await assert.rejects(usage(who), /Only the person/);
+  await assert.rejects(call(ANNA, "record_search", []), /permission denied/);
+  await assert.rejects(as(ANNA, "select 1 from private.google_searches"), /permission denied/);
+});
+
 test("deleting an account removes its rows, libraries and history", async () => {
   await db.exec(`delete from auth.users where id = '${BEN}'`);
   for (const [table, owner] of [["shelves", "user_id"], ["libraries", "owner_id"], ["shelf_changes", "owner_id"]]) {

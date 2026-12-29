@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { arrange, countBooks, entryKey, hash, leather, listed, nameOf, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
+import { byline } from "../authors.ts";
+import { arrange, countBooks, entryKey, hash, leather, listed, movedTo, nameOf, norm, plural, roomKeys, rowsIn, search, where, type Arrangement, type Entry, type Row } from "../books.ts";
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { EditBook } from "./Library.tsx";
@@ -200,7 +201,7 @@ function Catalogue({ found, only, any, by, open, onBook, ...actions }: Catalogue
                     className="flex w-full items-start gap-3 py-3 pr-4 pl-[38px] text-left hover:bg-hi">
                     <span className="min-w-0 flex-1 text-[15px]/[1.4] text-mute *:block">
                       <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{nameOf(e.book)}</b>
-                      <span>{listed(e.book.author || "Unknown author", e.book.year, shown ? e.book.category : "")}</span>
+                      <span>{listed((shown ? e.book.author : byline(e.book)) || "Unknown author", e.book.year, shown ? e.book.category : "")}</span>
                       <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}{shown && " from the left"}</span>
                       {e.book.unclear && (shown || e.book.title) && <UnclearMark className="mt-1.5 mb-0.5" />}
                       {e.library && <span className="plate mt-1.5 mb-0.5 w-fit max-w-full truncate rounded-[3px] px-2 py-0.5 text-[13px]/[1.3] font-semibold text-sepia">{e.library.owner}</span>}
@@ -233,7 +234,7 @@ function Details({ entry, onBook, onShelf, onSave }: Pick<Props, "onBook" | "onS
   return (
     <div ref={box} className="pr-4 pb-3 pl-[38px] text-[15px]/[1.4] text-mute">
       {editing
-        ? <EditBook book={book} onRemove={() => put(row.books.toSpliced(index, 1), null)} onSave={b => put(row.books.with(index, b), entryKey({ ...entry, book: b }))} />
+        ? <EditBook book={book} onRemove={() => put(row.books.toSpliced(index, 1), null)} onSave={b => put(row.books.with(index, b), entryKey(movedTo(entry, b)))} />
         : (
           <div className="flex items-start gap-4">
             <Cover of={book} className="mt-1 h-auto w-[84px] flex-none" />

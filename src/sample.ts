@@ -18,7 +18,7 @@ const library: Shelves = {
   ] },
   "study-1-2": { room: "Study", bookcase: 1, shelf: 2, photo: "", books: [
     book("The Death and Life of Great American Cities", "Jane Jacobs", "Architecture"),
-    book("A Pattern Language", "Christopher Alexander", "Architecture"),
+    book("A Pattern Language", "Christopher Alexander, Sara Ishikawa, Murray Silverstein, Max Jacobson, Ingrid Fiksdahl-King, Shlomo Angel", "Architecture"),
     book("Ways of Seeing", "John Berger", "Art"),
   ] },
   "study-1-3": { room: "Study", bookcase: 1, shelf: 3, photo: "", books: [
@@ -287,6 +287,7 @@ export const sample: Backend = {
       return { name, email, month: sum(recent), month_scans: recent.length, total: sum(own), scans: own.length };
     }),
   }),
+  loadSearches: async () => ({ since: new Date(now - 45 * 864e5).toISOString().slice(0, 10), today: 26, month: 412, busiest: 87 }),
 
   async findBooks(q) {
     await pause(500);
