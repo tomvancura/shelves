@@ -147,21 +147,23 @@ export function judge(book: Query, docs: Doc[]): Result {
 }
 
 // Google's results for one book. Its rules say they stay in its order and apart from Open Library's, so this only leaves out other books.
-// None is ever taken without asking. The subtitle is shown where the title alone isn't what was read, since it often holds a volume's years.
-export function fromGoogle(book: Query, volumes: Volume[]): Match[] {
-  const seen = new Map<string, Match>();
+// "match" follows the same rule as for Open Library, but looks at the subtitle too. The subtitle is shown where the title alone isn't what was read, since it often holds a volume's years.
+export function fromGoogle(book: Query, volumes: Volume[]): Result {
+  const seen = new Map<string, Match>(), sure = new Set<Match>();
   const found = volumes.flatMap(v => {
     const year = Number(/^\d{4}/.exec(v.date)?.[0]) || null, fits = v.id ? fit(book, v.title, v.subtitle, v.authors, year) : null;
     return fits ? [{ ...v, ...fits, year }] : [];
   });
-  for (const { id, title, subtitle, authors, year, cover, byAuthor } of narrow(book, found)) {
+  for (const { id, title, subtitle, authors, year, cover, byAuthor, same } of narrow(book, found)) {
     const full = [title, subtitle].filter(Boolean).join(": "), author = joinAuthors(authors);
     const key = [plain(full), plain(author), year].join("|");
-    const twin = seen.get(key); // Google often has a book twice, once without its cover
-    if (!twin) seen.set(key, { title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor });
+    let twin = seen.get(key); // Google often has a book twice, once without its cover
+    if (!twin) seen.set(key, twin = { title: bare(title) === bare(book.title) ? title : full, author, year, gb: id, gcover: cover, byAuthor });
     else if (cover && !twin.gcover) Object.assign(twin, { gb: id, gcover: true });
+    if (same && byAuthor && years(full) === years(book.title) && volume(full) === volume(book.title)) sure.add(twin);
   }
-  return [...seen.values()].slice(0, 3);
+  const options = [...seen.values()].slice(0, 3), [best, ...rivals] = sure;
+  return { match: best && options.includes(best) && rivals.every(o => o.year === best.year) ? best : null, options };
 }
 
 /* Asking Open Library, one request at a time */
@@ -193,7 +195,7 @@ export function covered(book: Query, options: Match[]) {
 export type Search = (q: string) => Promise<Volume[]>; // in Google Books
 const PATIENCE = 6000;
 const answers = new Map<string, Promise<Volume[]>>(); // so the same book is searched for once, until the page reloads
-async function askGoogle(search: Search, book: Query): Promise<Match[]> {
+async function askGoogle(search: Search, book: Query): Promise<Result> {
   const q = `${plain(book.title)} ${surname(book.author)}`.trim();
   if (!answers.has(q)) answers.set(q, search(q).catch(() => { answers.delete(q); return []; }));
   let timer;
@@ -204,9 +206,9 @@ async function askGoogle(search: Search, book: Query): Promise<Match[]> {
 }
 
 // Calls done(book, result) for each book. A result is { match, options } or { failed: true }. If it says "more", Google is being asked,
-// while Open Library goes on with the next book, and more(book, suggestions) follows, with none if Google fails or is slow.
+// while Open Library goes on with the next book, and more(book, result) follows, with no suggestions if Google fails or is slow.
 // wanted() is checked before every request, so a discarded scan stops asking.
-interface Tell<T> { done: (book: T, result: Result | Failed) => void; more?: (book: T, google: Match[]) => void }
+interface Tell<T> { done: (book: T, result: Result | Failed) => void; more?: (book: T, google: Result) => void }
 export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T>, wanted = () => true, search?: Search) {
   const tell = (b: T, r: Result | Failed) => {
     const ask = search && more && wanted() && plain(b.title) && !("match" in r && (r.match || covered(b, r.options)));
