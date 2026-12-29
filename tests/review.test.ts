@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asked, clean, editBook } from "../src/books.ts";
+import { arrange, asked, clean, editBook, leather, search, spoken } from "../src/books.ts";
 import type { Match } from "../src/lookup.ts";
 import * as review from "../src/review.ts";
 
@@ -44,10 +44,69 @@ test("moving on from a matched book leaves it as matched", () => {
   assert.ok(review.accept(found(draft("Dune"))).books[0].auto);
 });
 
+test("a book marked unclear keeps its place, with or without a title", () => {
+  let d = review.markUnclear(draft("", "B", "C"));
+  assert.deepEqual([d.n, review.standing(d.books[0])], [1, "unclear"]);
+  d = review.accept(review.accept(d));
+  assert.ok(d.done, "it isn’t asked about again");
+  assert.deepEqual(review.toSave(d).map(b => [b.title, b.unclear]), [["", true], ["B", undefined], ["C", undefined]]);
+  assert.equal(review.progress(d).unclear, 1);
+  assert.equal(review.toSave(review.markUnclear(draft("Dun")))[0].title, "Dun");
+  assert.equal(review.toSave(draft("")).length, 0, "an untitled book is only kept if it is marked");
+});
+
+test("an unclear book isn’t matched or given a year and cover", () => {
+  const d = found(review.markUnclear(draft("Dune")));
+  assert.deepEqual([review.standing(d.books[0]), review.progress(d).open], ["unclear", 0]);
+  assert.deepEqual([review.toSave(d)[0].year, review.toSave(d)[0].ol], [undefined, undefined]);
+});
+
+test("reading an unclear book after all takes the mark off", () => {
+  const d = review.back(review.markUnclear(draft("Dun")));
+  assert.equal(review.standing(review.accept(d).books[0]), "accepted");
+  assert.equal(review.standing(review.markReadable(d).books[0]), "open");
+  assert.equal(review.standing(review.keep(d, text("Dun")).books[0]), "unclear");
+  assert.equal(review.standing(review.keep(d, text("Dune")).books[0]), "open");
+  assert.ok(!("unclear" in review.toSave(review.accept(d))[0]));
+});
+
 test("dropping a book shows the one that takes its place", () => {
   const d = review.drop(review.goTo(draft("A", "B", "C"), 1));
   assert.deepEqual([d.books.map(b => b.title), d.n], [["A", "C"], 1]);
   assert.ok(review.drop(draft("A")).done);
+});
+
+test("a book for later is passed over until nothing else is open, then waits for a decision", () => {
+  let d = review.postpone(draft("A", "B", "C"));
+  assert.deepEqual([d.n, review.standing(d.books[0])], [1, "later"]);
+  d = review.accept(review.postpone(d));
+  assert.deepEqual([d.done, review.progress(d).left, review.forLater(d).map(b => b.title)], [true, 0, ["A", "B"]]);
+  d = review.accept(review.goTo(d, 1));
+  assert.deepEqual([d.done, review.forLater(d).map(b => b.title)], [true, ["A"]], "looking at one again comes back to the list");
+  assert.equal(review.forLater(review.postpone(review.goTo(d, 0))).length, 1, "it can be left for later again");
+  d = review.accept(review.goTo(d, 0));
+  assert.deepEqual([d.done, review.forLater(d).length], [true, 0]);
+  assert.ok(review.toSave(d).every(b => !("later" in b)));
+});
+
+test("a book tapped past is still open, and comes before those for later", () => {
+  const d = review.accept(review.goTo(review.postpone(draft("A", "B", "C")), 2));
+  assert.deepEqual([d.n, d.done], [1, false]);
+});
+
+test("books for later can be marked unclear one by one or all at once", () => {
+  const d = review.postpone(review.postpone(review.postpone(draft("A", "B", "C"))));
+  const one = review.giveUp(d, [d.books[1]]), all = review.giveUp(d);
+  assert.deepEqual([one.books.map(review.standing), one.done], [["later", "unclear", "later"], true]);
+  assert.deepEqual(all.books.map(review.standing), ["unclear", "unclear", "unclear"]);
+  assert.deepEqual(review.toSave(all).map(b => b.unclear), [true, true, true]);
+});
+
+test("a confident match that arrives after a book was left for later settles it", () => {
+  const start = draft("Dune", "B"), q = query(start);
+  const d = review.lookFinished(review.postpone(review.lookStarted(start, [q])), q, { match: dune, options: [dune] });
+  assert.equal(review.standing(d.books[0]), "accepted");
+  assert.equal(review.standing(review.keep({ ...d, n: 0 }, text("Emma")).books[0]), "open");
 });
 
 test("a confident match accepts a book, unless its spine was hard to read", () => {
@@ -115,4 +174,40 @@ test("a book chosen from Google Books is saved with its link and cover, and lose
   assert.deepEqual([saved.gb, saved.gcover, saved.year, saved.ol, saved.cover], ["abc", true, 1984, undefined, undefined]);
   const { gb, gcover } = editBook(saved, { title: "Emma", author: "Jane Austen", category: "" });
   assert.deepEqual([gb, gcover], [undefined, undefined]);
+});
+
+test("the summary counts what was identified, what needs the person and what is still being looked up", () => {
+  const start = draft("Dune", "Emma", "", "Salt");
+  start.books[3].unsure = true;
+  assert.deepEqual(review.summary(start), { found: 4, identified: 0, looking: 2, check: 2 }, "no title or a hard spine always needs the person");
+  let d = review.lookStarted(start, [query(start), query(start, 1)]);
+  assert.equal(review.summary(d).looking, 2);
+  d = found(d);
+  assert.deepEqual(review.summary(d), { found: 4, identified: 1, looking: 1, check: 2 });
+  d = review.lookFinished(d, query(d, 1), { failed: true });
+  assert.deepEqual(review.summary(d), { found: 4, identified: 1, looking: 0, check: 3 });
+  assert.equal(review.summary({ ...d, books: d.books.with(1, { ...d.books[1], later: true }) }).check, 3, "one for later still needs the person");
+});
+
+test("the check begins at the first book that needs the person, at the one tapped, or at the end if none does", () => {
+  const d = review.begin(found(draft("Dune", "Emma")));
+  assert.deepEqual([d.n, d.done, d.trail], [1, false, []]);
+  assert.equal(review.begin(found(draft("Dune", "Emma")), 0).n, 0);
+  assert.ok(review.begin(found(draft("Dune"))).done);
+});
+
+test("a saved book without a title has a name to show, sort and search by", () => {
+  const books = [{ title: "Zola" }, { title: "", unclear: true }, { title: "Dun", unclear: true }];
+  const found = search({ a: { room: "Study", bookcase: 1, shelf: 1, photo: "", books } }, "unclear");
+  assert.deepEqual(found.map(e => e.index), [1, 2]);
+  assert.deepEqual(arrange(found, "title").map(([h]) => h), ["D", "Title unknown"]);
+  assert.deepEqual(books.map(spoken), ["Zola", "Unclear book", "Dun, unclear"]);
+  assert.notEqual(leather(books[1]), leather(books[0]));
+});
+
+test("correcting an unclear book can take its mark off", () => {
+  const book = { title: "", unclear: true, x0: .1, x1: .2 }, text = { title: "Dune", author: "", category: "" };
+  assert.deepEqual(editBook(book, { ...text, unclear: false }), { ...text, x0: .1, x1: .2 });
+  assert.equal(editBook(book, { ...text, unclear: true }).unclear, true);
+  assert.ok(!("unclear" in editBook({ title: "Emma" }, text)));
 });

@@ -34,8 +34,10 @@ const library: Shelves = {
     book("The Origin of Species", "Charles Darwin", "Science"),
     book("Silent Spring", "Rachel Carson", "Science"),
     book("Cosmos", "Carl Sagan", "Science"),
+    { ...book("", "", ""), unclear: true }, // two that couldn't be made out
     book("The Selfish Gene", "Richard Dawkins", "Science"),
     book("A Brief History of Time", "Stephen Hawking", "Science"),
+    { ...book("Principles of", "", "Science"), unclear: true },
     book("Gödel, Escher, Bach", "Douglas Hofstadter", "Science"),
   ] },
   "study-1-5": { room: "Study", bookcase: 1, shelf: 5, photo: "", books: [
@@ -160,15 +162,24 @@ function sharing(): Sharing[] {
   return structuredClone(Object.values(viewers)).map(s => ({ ...s, people: s.people.map(p => ({ ...p, approved: isApproved(p.email) })) }));
 }
 
-// What "reading" any photo returns: easy books, then a misspelling, a missing author and one that Open Library lacks.
-const SPINES: Reading[] = [
+// What "reading" any photo returns: easy books, then a misspelling, a missing author, one that Open Library lacks and one that leans.
+const SPINES: Omit<Reading, "corners">[] = [
   book("Dune", "Frank Herbert", "Science fiction"),
   book("Salt", "Mark Kurlansky", "History"),
   book("The Left Hand of Darkness", "Ursula K. Le Guin", "Science fiction"),
   book("Norwegain Wood", "Haruki Murakami", "Fiction"),
   book("The Timeless Way of Building", "", "Architecture"),
   { ...book("Herzog & de Meuron 2005–2010", "", "Architecture"), unsure: true },
+  book("The Old Man and the Sea", "Ernest Hemingway", "Fiction"),
 ];
+// Leans the last book onto the one before it, so that their boxes overlap.
+function leaning(x: number, w: number, h: number): Reading {
+  const lean = Math.atan2(w * .6, h * .9), cos = Math.cos(lean), sin = Math.sin(lean), thick = w * .55, tall = Math.hypot(w * .6, h * .9) - thick * sin;
+  const [tlx, tly] = [x + w * .35, h - tall * cos - thick * sin];
+  const [trx, tr, blx, bly] = [tlx + thick * cos, tly + thick * sin, tlx - tall * sin, tly + tall * cos];
+  const [brx, bry] = [blx + thick * cos, bly + thick * sin];
+  return { x0: blx, y0: tly, x1: trx, y1: bry, corners: { tlx, tly, trx, try: tr, brx, bry, blx, bly } };
+}
 
 // Some of what Google Books says about the last of them. The real one needs a key.
 const volume = (id: string, title: string, author: string, date: string, cover = false): Volume => ({ id, title, subtitle: "", authors: author ? [author] : [], date, cover });
@@ -283,8 +294,8 @@ export const sample: Backend = {
   },
   async readRow(_, width, height) {
     await pause(WAIT);
-    const w = width / SPINES.length;
-    return SPINES.map((b, i) => ({ unsure: false, ...b, x0: i * w, x1: (i + 1) * w, y0: 0, y1: height }));
+    const w = width / SPINES.length, last = SPINES.length - 1;
+    return SPINES.map((b, i) => ({ unsure: false, ...b, ...(i < last ? { x0: i * w, x1: (i + 1) * w, y0: 0, y1: height } : leaning(i * w, w, height)) }));
   },
   async readSpines(blobs) {
     await pause(800);

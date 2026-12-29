@@ -4,7 +4,8 @@ import type { Volume } from "./lookup.ts";
 export type Direction = "down" | "up" | "across" | "over";
 
 // Where a book is in its row's photo, as shares of the photo's width and height.
-export interface Place { x0: number; y0: number; x1: number; y1: number }
+// A book that leans also has its own four corners, as x and y in turn, clockwise from its top left. The rest is then the box round them.
+export interface Place { x0: number; y0: number; x1: number; y1: number; corners?: number[] }
 
 // A saved book. Rows are stored as JSON, and older ones lack the later fields.
 export interface Book extends Partial<Place> {
@@ -18,6 +19,7 @@ export interface Book extends Partial<Place> {
   ol?: string; // in Open Library
   gb?: string; // or in Google Books, and whether it has a cover there
   gcover?: boolean;
+  unclear?: boolean; // couldn't be made out, so it is to be looked at again. Its title may be empty
 }
 
 export interface Spot { room: string; bookcase: number; shelf: number }
@@ -28,12 +30,13 @@ export type Shelves = Record<string, Shelf>;
 export interface Change { id: number; at: string; before: Shelf | null; after: Shelf | null; by?: string | null } // by: who made it, if not the owner
 
 // A book as the scan function reports it. Corners are in pixels of the photo that was sent.
-export interface Reading extends Partial<Place> {
+export interface Reading extends Partial<Omit<Place, "corners">> {
   title?: string;
   author?: string;
   category?: string;
   unsure?: boolean;
   dir?: string;
+  corners?: Partial<Record<"tlx" | "tly" | "trx" | "try" | "brx" | "bry" | "blx" | "bly", number>> | null; // only for a book that leans
 }
 
 export interface User { id: string; email?: string }

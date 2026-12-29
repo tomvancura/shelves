@@ -39,6 +39,15 @@ const base = {
   dir: { type: "string", enum: ["down", "up", "across", "over"] },
 };
 const corner = { x0: { type: "integer" }, y0: { type: "integer" }, x1: { type: "integer" }, y1: { type: "integer" } };
+// Only for a book that leans. The app ignores it if it makes no sense, and older copies of the app always do.
+const corners = {
+  corners: {
+    anyOf: [{ type: "null" }, (() => {
+      const props = Object.fromEntries(["tlx", "tly", "trx", "try", "brx", "bry", "blx", "bly"].map((k) => [k, { type: "integer" }]));
+      return { type: "object", properties: props, required: Object.keys(props), additionalProperties: false };
+    })()],
+  },
+};
 const schema = (props: Record<string, unknown>) => ({
   type: "object",
   properties: {
@@ -109,7 +118,7 @@ Deno.serve(async (req: Request) => {
 
   const prompt = split
     ? `Each of these ${images.length} images shows one book spine, possibly turned on its side. Return exactly ${images.length} books, in the same order as the images. ${DIRS} ${RULES}`
-    : `List every book in this photo of one bookshelf row, from left to right; list books lying in a pile from top to bottom at the pile's place. Each physical book is its own entry: look for the edges between spines and never merge neighbours, even volumes of one series. Give the bounding box of each spine in absolute pixel coordinates: x0,y0 is the top left corner and x1,y1 the bottom right. The image is ${w} pixels wide and ${h} pixels high. Fit each box tightly round that one spine. A book lying flat has a wide, short box covering only its own thickness, never the space above or below. ${DIRS} ${RULES}`;
+    : `List every book in this photo of one bookshelf row, from left to right; list books lying in a pile from top to bottom at the pile's place. Each physical book is its own entry: look for the edges between spines and never merge neighbours, even volumes of one series. Give the bounding box of each spine in absolute pixel coordinates: x0,y0 is the top left corner and x1,y1 the bottom right. The image is ${w} pixels wide and ${h} pixels high. Fit each box tightly round that one spine. A book lying flat has a wide, short box covering only its own thickness, never the space above or below. corners is null for a book that stands straight or lies level, which is most of them. If a book leans, so that its edges run at an angle in the photo, its box goes round the whole tilted spine and corners gives the spine's own four corners in the same pixel coordinates: tlx,tly top left, trx,try top right, brx,bry bottom right, blx,bly bottom left. Follow the edges of that spine, not the box. ${DIRS} ${RULES}`;
 
   let res: Response;
   try {
@@ -124,7 +133,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         model: MODEL,
         max_tokens: 16000,
-        output_config: { format: { type: "json_schema", schema: schema(split ? base : { ...base, ...corner }) } },
+        output_config: { format: { type: "json_schema", schema: schema(split ? base : { ...base, ...corner, ...corners }) } },
         messages: [{
           role: "user",
           content: [

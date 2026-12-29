@@ -1,5 +1,6 @@
 // Naming, sorting and colouring books and rows.
 import { plain } from "./lookup.ts";
+import { bounds, rectangle, tidyCorners } from "./shape.ts";
 import type { Book, Direction, Reading, SharedLibrary, Shelf, Shelves, Spot } from "./types.ts";
 
 // The same list is in supabase/functions/read-spines/index.ts. Older books keep any other category they have.
@@ -12,9 +13,13 @@ export const CATEGORIES = [
 
 export const norm = (s: unknown) => String(s || "").trim().toLowerCase();
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-export const listed = (...parts: (string | number | null | undefined)[]) => parts.filter(Boolean).join(", ");
+export const listed = (...parts: (string | number | boolean | null | undefined)[]) => parts.filter(Boolean).join(", ");
 export const isStale = (e: unknown) => (e as { code?: string } | null)?.code === "SH409"; // someone changed the row first
 export const reason = (e: unknown) => { const { message, code } = (e ?? {}) as { message?: string; code?: string }; return message || code; };
+
+// What to call a book. One that couldn't be made out may have no title.
+export const nameOf = (b: Book) => b.title || "Unclear book";
+export const spoken = (b: Book) => listed(nameOf(b), b.author, b.title && b.unclear && "unclear");
 
 /* Each book's colour and size come from its title, so it always looks the same */
 export const LEATHERS = ["#5b1a20", "#1e4334", "#1f2f4c", "#7b4a22", "#3b2417", "#4a4a2a", "#6d2f1a", "#2f3f45"];
@@ -23,7 +28,8 @@ export function hash(s: string) {
   for (const c of s || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h;
 }
-export const leather = (b: Book) => LEATHERS[hash((b.title || "") + (b.author || "")) % LEATHERS.length];
+const PLAIN = "#5a5248"; // for a book without a title
+export const leather = (b: Book) => !b.title ? PLAIN : LEATHERS[hash((b.title || "") + (b.author || "")) % LEATHERS.length];
 
 /* Places */
 export const hasPlace = <T extends Partial<{ x0: number; x1: number }>>(b: T) => b.x1! > b.x0!;
@@ -35,9 +41,15 @@ export function idFor(shelves: Shelves, s: Spot) {
   const row = rowsIn(shelves, norm(s.room)).find(r => r.bookcase === s.bookcase && r.shelf === s.shelf), id = rowId(s);
   return row?.id ?? (id in shelves ? crypto.randomUUID() : id);
 }
+// A book's own width and height, as shares of the photo's. For one that leans they are measured along its edges.
+export function size(b: Book) {
+  if (!b.corners) return { w: b.x1! - b.x0!, h: b.y1! - b.y0! };
+  const { w, h } = rectangle(b, b.ar || 6, 1);
+  return { w: w / (b.ar || 6), h };
+}
 // Whether a book lies flat on the shelf: its lettering runs across, and it is wider than it is tall.
 export const isFlat = (b: Book) => b.dir === "across" && hasPlace(b) && hasHeight(b)
-  && (b.x1! - b.x0!) * (b.ar || 6) > (b.y1! - b.y0!) * 1.3;
+  && size(b).w * (b.ar || 6) > size(b).h * 1.3;
 
 export type Row = Shelf & { id: string };
 export const roomKeys = (shelves: Shelves) => [...new Set(Object.values(shelves).map(s => norm(s.room)))].sort();
@@ -60,11 +72,11 @@ export function search(shelves: Shelves, text: string, library?: SharedLibrary):
   const q = norm(text);
   return Object.entries(shelves)
     .flatMap(([id, s]) => s.books.map((book, index) => ({ book, row: { ...s, id }, index, library })))
-    .filter(({ book: b }) => `${b.title} ${b.author ?? ""} ${b.category ?? ""}`.toLowerCase().includes(q));
+    .filter(({ book: b }) => `${nameOf(b)} ${b.author ?? ""} ${b.category ?? ""} ${b.unclear ? "unclear" : ""}`.toLowerCase().includes(q));
 }
 function heading({ book: b, row, library }: Entry, by: Arrangement) {
   switch (by) {
-    case "title": return (b.title.replace(/^(the|an?)\s+/i, "")[0] || "#").toUpperCase();
+    case "title": return !b.title ? "Title unknown" : (b.title.replace(/^(the|an?)\s+/i, "")[0] || "#").toUpperCase();
     case "author": return b.author || "Unknown author";
     case "category": return b.category || "Uncategorized";
     case "year": return String(b.year || "Year unknown");
@@ -79,7 +91,7 @@ export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] 
     const h = heading(e, by);
     if (groups.has(h)) groups.get(h)!.push(e); else groups.set(h, [e]);
   }
-  for (const g of groups.values()) g.sort((a, b) => a.book.title.localeCompare(b.book.title));
+  for (const g of groups.values()) g.sort((a, b) => nameOf(a.book).localeCompare(nameOf(b.book)));
   const first = (h: string) => by === "owner" && h === YOURS ? 0 : 1;
   return [...groups].sort(([a], [b]) => first(a) - first(b) || a.localeCompare(b, undefined, { numeric: true }));
 }
@@ -87,9 +99,10 @@ export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] 
 /* Changing a saved book */
 export const asked = (b: { title: string; author?: string }) => `${plain(b.title)}|${plain(b.author)}`;
 // Another title or author is another book, so what the catalogues said no longer applies.
-export function editBook(book: Book, text: Required<Pick<Book, "title" | "author" | "category">>): Book {
+export function editBook(book: Book, text: Required<Pick<Book, "title" | "author" | "category">> & Pick<Book, "unclear">): Book {
   const next = { ...book, ...text };
   if (asked(next) !== asked(book)) { delete next.year; delete next.cover; delete next.ol; delete next.gb; delete next.gcover; }
+  if (!next.unclear) delete next.unclear;
   return next;
 }
 
@@ -103,5 +116,10 @@ export function clean(o: Reading, ar: number | undefined, width = 1, height = 1)
     dir: DIRECTIONS.includes(o.dir!) ? o.dir as Direction : "down", ar,
   };
   const [x0, y0, x1, y1] = [o.x0! / width, o.y0! / height, o.x1! / width, o.y1! / height].map(v => Math.min(1, Math.max(0, v)));
-  return [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0 ? { ...b, x0, y0, x1, y1 } : b;
+  if (![x0, y0, x1, y1].every(Number.isFinite) || x1 <= x0 || y1 <= y0) return b;
+  const c = o.corners, corners = c && ar ? tidyCorners([c.tlx! / width, c.tly! / height, c.trx! / width, c.try! / height, c.brx! / width, c.bry! / height, c.blx! / width, c.bly! / height], b.dir, ar) : undefined;
+  if (!corners) return { ...b, x0, y0, x1, y1 };
+  // Corners that are somewhere else than the box belong to another book, so the box is trusted.
+  const around = bounds(corners), cx = (around.x0 + around.x1) / 2, cy = (around.y0 + around.y1) / 2;
+  return cx > x0 && cx < x1 && cy > y0 && cy < y1 ? { ...b, ...around, corners } : { ...b, x0, y0, x1, y1 };
 }

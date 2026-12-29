@@ -9,6 +9,34 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Slanted books", notes: [
+    "Books that lean now get an outline that follows their angle, so they are easier to tap.",
+    "The close-up turns a leaning book so that its title is level.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "See what was found before you start", notes: [
+    "After a scan, Shelves first shows how many books it found, how many it identified, and how many need you. You can start checking at any time, or tap a book in the row to begin there.",
+  ] },
+  { size: "new", date: "2026-12-29", title: "Leave a book for later", notes: [
+    "While you check a scan, tap Later to skip a book. It turns amber in the row.",
+    "At the end, a list shows the books you left. Look at each again, or mark it unclear.",
+    "The catalogue can show only the unclear books.",
+  ] },
+  { size: "new", date: "2026-12-29", title: "Keep books you can’t make out", notes: [
+    "If a spine can’t be read while you check a scan, choose “I can’t make it out” under “Something wrong with this book?”. The book is saved in its place and marked unclear, even without a title.",
+    "Search for “unclear” to find these books later, and use Edit details to correct them.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "Pictures stay in view while you check a scan", notes: [
+    "The row and the close-up of the book stay in place, and only the questions below them scroll. With your phone on its side, the whole page still scrolls.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "Accepted books turn green", notes: [
+    "While you check a scan, books that are already accepted are now green with a small tick in the row at the top, instead of dark.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "Capitals from your phone’s keyboard", notes: [
+    "When you type a title or an author on a phone, the keyboard starts each word with a capital. Tap shift for a small letter.",
+  ] },
+  { size: "small", date: "2026-12-29", title: "A magnifier for framing a row", notes: [
+    "While you drag a brass dot, a round lens shows the corner under your thumb, enlarged.",
+  ] },
   { size: "small", date: "2026-12-28", title: "Tidier Google suggestions", notes: [
     "While you check a scan, the suggestions now sit under the name of the catalogue they come from: Open Library or Google Books.",
     "Suggestions from Google Books now line up with the others, with the link inside each one, and more of them show a cover.",

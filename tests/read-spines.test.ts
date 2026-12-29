@@ -8,6 +8,7 @@ Object.assign(globalThis, { Deno: { env: { get: (name: string) => env[name] }, s
 const file = "../supabase/functions/read-spines/index.ts"; // in a variable, because the type checker doesn't know Deno
 await import(file);
 
+let asking: { output_config: { format: { schema: { properties: { books: { items: { properties: object; required: string[] } } } } } } };
 let answer: object, recording: () => Response, recorded: { headers: Record<string, string>; body: Record<string, unknown> }[];
 beforeEach(() => {
   answer = { stop_reason: "end_turn", content: [{ type: "text", text: '{"books":[{"title":"Dune"},{"title":"Emma"}]}' }], usage: { input_tokens: 2500, output_tokens: 1200 } };
@@ -16,7 +17,7 @@ beforeEach(() => {
 });
 globalThis.fetch = async (url, init) => {
   if (String(url).endsWith("/take_scan")) return Response.json("ok");
-  if (String(url).endsWith("/messages")) return Response.json(answer);
+  if (String(url).endsWith("/messages")) { asking = JSON.parse(String(init!.body)); return Response.json(answer); }
   assert.equal(String(url), "https://db.example/rest/v1/rpc/record_scan");
   recorded.push({ headers: init!.headers as Record<string, string>, body: JSON.parse(String(init!.body)) });
   return recording();
@@ -42,4 +43,11 @@ test("a cost that can't be recorded doesn't lose the scan", async () => {
   assert.equal((await scan()).status, 200);
   recording = () => { throw new Error("offline"); };
   assert.equal((await scan()).status, 200);
+});
+
+test("a row may have corners for books that lean, after the box that every book has", async () => {
+  await scan();
+  const { properties, required } = asking.output_config.format.schema.properties.books.items;
+  assert.deepEqual(Object.keys(properties).slice(-5), ["x0", "y0", "x1", "y1", "corners"]);
+  assert.deepEqual(required, Object.keys(properties));
 });

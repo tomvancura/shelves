@@ -1,7 +1,8 @@
 // The steps of checking a scan. Each takes the draft and returns the next one, so they can be tested without a screen.
 import { asked, clean, type Read } from "./books.ts";
+import { part, rectangle } from "./shape.ts";
 import type { Failed, Match, Result } from "./lookup.ts";
-import type { Book, Direction, Reading, Spot } from "./types.ts";
+import type { Book, Direction, Place, Reading, Spot } from "./types.ts";
 
 // What the catalogues said. It counts only while the title and author are still the ones asked about.
 export interface Look extends Partial<Omit<Result, "more">> {
@@ -17,8 +18,12 @@ export interface DraftBook extends Read {
   id: number;
   ok?: boolean;
   auto?: boolean; // accepted without being asked, because Open Library agreed
+  later?: boolean; // skipped, to come back to before the scan ends
   look?: Look;
 }
+// Where a book stands in the check. One marked unclear is also "ok", as nothing more is asked about it in this scan.
+export type Standing = "accepted" | "unclear" | "later" | "open";
+export const standing = (b: DraftBook): Standing => b.unclear ? "unclear" : b.ok ? "accepted" : b.later ? "later" : "open";
 export interface Text { title: string; author: string; category: string }
 export interface Draft {
   id: number;
@@ -33,6 +38,7 @@ export interface Draft {
   trail: number[]; // the books shown before it, for going back
   all: boolean; // go through every book, not only those still to be accepted
   done: boolean;
+  begun?: boolean; // past the summary that comes before the first book
 }
 
 let ids = 0;
@@ -41,23 +47,33 @@ export const withIds = (books: Read[]): DraftBook[] => books.map(b => ({ ...b, i
 
 const change = (d: Draft, id: number, to: (b: DraftBook) => DraftBook): Draft => ({ ...d, books: d.books.map(b => b.id === id ? to(b) : b) });
 const current = (d: Draft, to: (b: DraftBook) => DraftBook) => change(d, d.books[d.n].id, to);
+const isOpen = (b: DraftBook) => standing(b) === "open";
 function show(d: Draft, n: number): Draft {
   if (n < d.books.length) return { ...d, n, done: false };
-  const left = d.books.findIndex(b => !b.ok);
+  const left = d.books.findIndex(isOpen);
   return left >= 0 ? { ...d, n: left } : { ...d, n: d.books.length, done: true, all: false };
 }
-// Goes to the next book still to be accepted, or simply the next one after "Review again".
+// Goes to the next open book, or simply the next one after "Review again". Those for later wait for the list at the end.
 function next(d: Draft): Draft {
-  const i = d.all ? d.n + 1 : d.books.findIndex((b, j) => j > d.n && !b.ok);
+  const i = d.all ? d.n + 1 : d.books.findIndex((b, j) => j > d.n && isOpen(b));
   return show(d, i < 0 ? d.books.length : i);
 }
 const leave = (d: Draft): Draft => d.done ? d : { ...d, trail: [...d.trail, d.books[d.n].id] };
 
 export const keep = (d: Draft, text: Text): Draft => current(d, b => {
   const c = { ...b, title: text.title.trim(), author: text.author.trim(), category: text.category };
-  return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false };
+  return asked(c) === asked(b) ? c : { ...c, ok: false, auto: false, unclear: false };
 });
-export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok ? b : { ...b, unsure: false, auto: false, ok: true })));
+export const accept = (d: Draft): Draft => next(leave(current(d, b => b.ok && !b.unclear ? b : { ...b, unsure: false, auto: false, ok: true, unclear: false, later: false })));
+const unclear = (b: DraftBook): DraftBook => ({ ...b, auto: false, ok: true, unclear: true, later: false });
+// Keeps a book that can't be made out, with whatever title it has, and moves on. Nothing more is asked about it in this scan.
+export const markUnclear = (d: Draft): Draft => next(leave(current(d, unclear)));
+export const markReadable = (d: Draft): Draft => current(d, b => ({ ...b, ok: false, unclear: false }));
+// Sets the book aside and moves on.
+export const postpone = (d: Draft): Draft => next(leave(current(d, b => ({ ...b, ok: false, auto: false, unclear: false, later: true }))));
+export const forLater = (d: Draft) => d.books.filter(b => standing(b) === "later");
+// Marks those for later as unclear, or only the ones given. They stay where they are in the row.
+export const giveUp = (d: Draft, books = forLater(d)): Draft => books.reduce((e, { id }) => change(e, id, unclear), d);
 export const drop = (d: Draft): Draft => next({ ...d, books: d.books.filter((_, i) => i !== d.n), n: d.n - 1 });
 export const goTo = (d: Draft, n: number): Draft => show(leave(d), n);
 // Goes back to the book shown before, passing over any that were dropped or split since.
@@ -65,6 +81,8 @@ export function back(d: Draft): Draft {
   const trail = d.trail.filter(id => d.books.some(b => b.id === id)), id = trail.pop();
   return id === undefined ? { ...d, trail } : { ...show(d, d.books.findIndex(b => b.id === id)), trail };
 }
+// Leaves the summary for the first book still to be accepted, or for one that was tapped.
+export const begin = (d: Draft, n?: number): Draft => n === undefined ? next({ ...d, begun: true, n: -1 }) : show({ ...d, begun: true }, n);
 export const again = (d: Draft): Draft => show({ ...d, all: true, done: false }, 0);
 export const addMissed = (d: Draft): Draft => ({
   ...d, books: d.books.toSpliced(d.n, 0, { id: newId(), title: "", author: "", category: "", unsure: false, dir: "across" }),
@@ -76,10 +94,10 @@ export const turn = (d: Draft): Draft => current(d, b => ({ ...b, dir: (["across
 // Cuts are level lines across the turned picture, from 0 at the top to 1. The parts come back in shelf order.
 export function parts(b: DraftBook, cuts: number[]): Read[] {
   const edges = [0, ...cuts.toSorted((x, y) => x - y), 1], t = TURNS[b.dir];
-  const { x0, x1, y0, y1 } = b as Required<Book>;
+  const { x0, x1, y0, y1 } = b as Required<Book>, ar = b.ar || 1, lean = b.corners && rectangle(b, ar, 1);
   return edges.slice(1).map((edge, i) => {
     const [p, q] = t > 1 ? [1 - edge, 1 - edges[i]] : [edges[i], edge];
-    const place = t % 2
+    const place: Place = lean ? part(lean, t % 2 ? [p, 0, q, 1] : [0, p, 1, q], ar, 1) : t % 2
       ? { x0: x0 + (x1 - x0) * p, x1: x0 + (x1 - x0) * q, y0, y1 }
       : { x0, x1, y0: y0 + (y1 - y0) * p, y1: y0 + (y1 - y0) * q };
     return { title: "", author: "", category: "", unsure: true, dir: b.dir, ar: b.ar, ...place };
@@ -101,7 +119,7 @@ export const lookStarted = (d: Draft, queries: { id: number; title: string; auth
 export const lookFinished = (d: Draft, q: { id: number; title: string; author: string }, r: Result | Failed): Draft => change(d, q.id, b => {
   if (asked(b) !== asked(q) || b.look?.asked !== asked(q) || !b.look.wait) return b;
   const sure = "match" in r && !!r.match && !b.unsure && !b.ok;
-  return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true }) };
+  return { ...b, look: { asked: asked(q), ...r, more: r.more ? asked(q) : undefined }, ...(sure && { ok: true, auto: true, later: false }) };
 });
 // Adds what Google found, which comes later. It counts even if one of Open Library's suggestions was chosen meanwhile.
 export const googleFinished = (d: Draft, q: { id: number; title: string; author: string }, google: Match[]): Draft => change(d, q.id, b =>
@@ -110,25 +128,42 @@ export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: und
 // Takes one of the suggestions, or with null goes back to what was read.
 export const choose = (d: Draft, match: Match | null): Draft => current(d, b => {
   const look = b.look!, was = look.was ?? (match ? { title: b.title, author: b.author } : undefined);
-  const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false };
+  const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false, unclear: false };
   return { ...c, look: { ...look, was, match, kept: !match, ...(!match && { more: undefined }), // nothing may move while they type
      asked: asked(c) } };
 });
 export function progress(d: Draft) {
   const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
   return {
+    left: count(isOpen),
+    later: forLater(d).length,
     auto: count(b => b.ok && b.auto),
-    waiting: count(b => b.look?.wait),
-    open: count(({ look: l }) => l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
+    unclear: count(b => b.unclear),
+    waiting: count(b => b.look?.wait && !b.unclear),
+    open: count(({ look: l, unclear }) => !unclear && l && !l.match && !l.kept && (l.options?.length || l.google?.length)),
   };
 }
 
-// The books as they are stored.
-export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title).map(({ id: _, unsure, ok, auto, look, ar, ...b }) => {
-  const m = look?.asked === asked(b) ? look.match : null;
+// What the summary says before the first book. A book that is still being looked up may yet be identified.
+// One whose spine was hard to read is always asked about, so it needn't wait to be counted.
+export function summary(d: Draft) {
+  let identified = 0, looking = 0, check = 0;
+  for (const b of d.books) {
+    const at = standing(b);
+    if (at === "accepted") identified++;
+    else if (at === "open" && b.title && !b.unsure && (b.look?.asked !== asked(b) || b.look.wait)) looking++;
+    else if (at !== "unclear") check++;
+  }
+  return { found: d.books.length, identified, looking, check };
+}
+
+// The books as they are stored. What a catalogue says about an unclear one is left out, as it may be another book.
+export const toSave = (d: Draft): Book[] => d.books.filter(b => b.title || b.unclear).map(({ id: _, unsure, ok, auto, later, unclear, look, ar, ...b }) => {
+  const m = !unclear && look?.asked === asked(b) ? look.match : null;
   return {
     ...b,
     ...(ar && { ar: +ar.toFixed(2) }),
+    ...(unclear && { unclear }),
     ...(m && { ...(m.ol && { ol: m.ol }), ...(m.gb && { gb: m.gb }), ...(m.year && { year: m.year }), ...(m.cover && { cover: m.cover }), ...(m.gcover && { gcover: true }) }),
   };
 });
