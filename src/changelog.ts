@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-30", title: "Point at a book to see what it is", notes: [
+    "On a computer, point at any book on a bookshelf. It lights up, and a label beside the mouse shows its cover, title, author, year and category.",
+    "This works in Photos and in Drawn. Clicking a book still opens it.",
+  ] },
   { size: "small", date: "2026-12-30", title: "Photos first", notes: [
     "A library now opens with the photos of its rows. To see the books drawn as leather spines, tap Drawn.",
     "A row without a photo is drawn, so there is no gap on the bookshelf any more.",
