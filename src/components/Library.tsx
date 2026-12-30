@@ -32,6 +32,9 @@ interface Props {
   say: (text: string) => void;
 }
 
+// Whether there are photos to show: some rows have none, and an owner can keep them to themselves.
+const hasPhotos = (rows: Row[], shared?: SharedLibrary) => (!shared || shared.photos) && rows.some(r => r.photo);
+
 // The bookshelves of the open library, and the one being shown.
 function open({ room, bookcase }: LibraryState, shelves: Shelves) {
   const rows = rowsIn(shelves, room), cases = [...new Set(rows.map(s => s.bookcase))];
@@ -58,14 +61,14 @@ export function LibraryBar({ shelves, name, shared, state, photos, onState, onPh
           ))}
         </div>
       )}
-      {rows.length > 0 && (!shared || shared.photos) && <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />}
+      {hasPhotos(rows, shared) && <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />}
     </Bar>
   );
 }
 
 /* Library > bookshelf > row */
 export function Library({ shelves, shared, sharing, keep, state, photos, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "onPhotos" | "onHome">) {
-  const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = photos && (!shared || shared.photos);
+  const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = photos && hasPhotos(rows, shared);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
   // A book opened from the catalogue is brought into the middle of the screen.
   useEffect(() => {
@@ -91,7 +94,7 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
         return (
           <div key={row.id}>
             <div className="recess overflow-x-auto px-2.5 pt-4">
-              {pictured
+              {pictured && row.photo
                 ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row, i)} say={say} />
                 : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row, i)} />}
             </div>
@@ -207,7 +210,7 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
   );
 }
 
-/* The row's photo, with a frame to tap around each book */
+/* The photo of a row that has one, with a frame to tap around each book */
 function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: boolean; say: (text: string) => void }) {
   const [url, setUrl] = useState<string>();
   const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false);
@@ -220,14 +223,13 @@ function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: b
     return () => observer.disconnect();
   }, [photo]);
   useEffect(() => {
-    if (!photo || !near) return;
+    if (!near) return;
     let gone = false, copy = "";
     (shared ? api.sharedPhotoUrl(photo).then(u => copy = u) : api.photoUrl(photo)).then(u => {
       if (gone) URL.revokeObjectURL(copy); else setUrl(u);
     }, () => { if (!gone) say("Couldn’t load the photo. Check your connection."); });
     return () => { gone = true; URL.revokeObjectURL(copy); };
   }, [photo, near, shared, say]);
-  if (!photo) return <p className="h-[178px] pt-[70px] text-[#e9d9b8]">No photo was stored for this row.</p>;
   return (
     <div ref={box} className={`relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
       {/* Its shape is known before it loads, so that nothing moves when it does. */}

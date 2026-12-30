@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-30", title: "Photos first", notes: [
+    "A library now opens with the photos of its rows. To see the books drawn as leather spines, tap Drawn.",
+    "A row without a photo is drawn, so there is no gap on the bookshelf any more.",
+  ] },
   { size: "new", date: "2026-12-30", title: "Every screen has its own address", notes: [
     "Your browser’s Back and Forward buttons now move between the screens of Shelves. Before, Back left Shelves altogether.",
     "Reloading the page keeps you where you were: in the same library and bookshelf, or with the same search in the catalogue.",

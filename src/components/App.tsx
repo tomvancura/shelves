@@ -93,7 +93,7 @@ export function App() {
   const [shelves, setShelves] = useState<Shelves>({}), [{ shared, sharing, people }, setOthers] = useState<Others>({ shared: [], sharing: [], people: null });
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), unclear: false, book: null });
-  const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
+  const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(true);
   const [wanted, setPage] = useState<Page | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "1" });

@@ -65,7 +65,7 @@ flowchart LR
     L["🏛️ Library<br><i>Study</i>"] --> B["🪵 Bookshelf<br><i>1, 2, 3…</i>"] --> R["📏 Row<br><i>counted from the top</i>"] --> K["📖 Book<br><i>counted from the left</i>"]
 ```
 
-See a bookshelf **Drawn** or in the **Photos** you took. The **Catalogue** lists every book, by title, author, category, year or library.
+A bookshelf shows the **Photos** you took. Switch to **Drawn** to see its books as leather spines. A row without a photo is always drawn. The **Catalogue** lists every book, by title, author, category, year or library.
 
 ### Share a library
 
