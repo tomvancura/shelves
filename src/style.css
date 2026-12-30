@@ -1,6 +1,9 @@
 /* Layout and type are Tailwind classes in the components. The materials (stone, wood, leather, brass) are here. */
 @import "tailwindcss";
 
+/* Room for a row's photo at the full width of its bookshelf. A phone has too little, whichever way it is held. */
+@custom-variant roomy (@media (min-width: 640px) and (min-height: 501px));
+
 @theme {
   --color-*: initial;
   --color-stone: light-dark(#dbd8d0, #211d19);

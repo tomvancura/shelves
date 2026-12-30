@@ -1,6 +1,7 @@
 // Stands in for backend.ts in previews: sample books, kept in memory until the page reloads.
 // It never contacts Supabase or Claude, so a preview can't read or change a real library.
 import { norm } from "./books.ts";
+import tourShelf from "./tour/shelf.jpg";
 import { seenKey } from "./tour.ts";
 import type { Volume } from "./lookup.ts";
 import type { Backend, Book, Change, People, Reading, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
@@ -75,6 +76,29 @@ const library: Shelves = {
     book("On Food and Cooking", "Harold McGee", "Cooking"),
   ] },
 };
+
+// Three bookshelves with photos, cut from the tour's picture: where each row is in it, then each book's left edge and top.
+const CUTS: [name: string, top: number, bottom: number, foot: number, end: number, books: [number, number, string, string][]][] = [
+  ["1", 0, 372, 335, 905, [[145, 0, "Decameron", "Giovanni Boccaccio"], [212, 0, "Anna Karenina", "Leo Tolstoy"], [280, 0, "Nostromo", "Joseph Conrad"], [338, 0, "Kidnapped", "Robert Louis Stevenson"], [403, 0, "Dead Souls", "Nikolai Gogol"], [471, 0, "Great Expectations", "Charles Dickens"], [540, 0, "Tess", "Thomas Hardy"], [619, 0, "Lord Jim", "Joseph Conrad"], [692, 0, "The Histories", "Herodotus"], [763, 0, "Black Beauty", "Anna Sewell"], [828, 0, "The Moonstone", "Wilkie Collins"]]],
+  ["2", 420, 915, 877, 956, [[122, 469, "The Odyssey", "Homer"], [186, 473, "Dracula", "Bram Stoker"], [250, 473, "Middlemarch", "George Eliot"], [308, 505, "Candide", "Voltaire"], [382, 450, "Persuasion", "Jane Austen"], [435, 437, "Moby-Dick", "Herman Melville"], [488, 450, "Walden", "Henry David Thoreau"], [565, 472, "Jane Eyre", "Charlotte Brontë"], [616, 494, "Kim", "Rudyard Kipling"], [673, 479, "Frankenstein", "Mary Shelley"], [738, 463, "Hard Times", "Charles Dickens"], [805, 477, "Germinal", "Émile Zola"], [876, 436, "The Iliad", "Homer"]]],
+  ["3", 930, 1350, 1348, 927, [[152, 967, "War and Peace", "Leo Tolstoy"], [212, 1010, "Metamorphoses", "Ovid"], [274, 970, "Confessions", "Jean-Jacques Rousseau"], [333, 1013, "Bleak House", "Charles Dickens"], [396, 1029, "Sonnets", "William Shakespeare"], [467, 1043, "The Prince", "Niccolò Machiavelli"], [540, 1026, "Essays", "Michel de Montaigne"], [592, 990, "Aeneid", "Virgil"], [653, 1033, "Little Women", "Louisa May Alcott"], [729, 1026, "Treasure Island", "Robert Louis Stevenson"], [794, 995, "Meditations", "Marcus Aurelius"], [850, 998, "Ivanhoe", "Walter Scott"]]],
+];
+const LEFT = 90, WIDTH = 900;
+for (const [n, top, bottom, foot, end, books] of CUTS) library[`reading_20room-${n}-1`] = {
+  room: "Reading room", bookcase: +n, shelf: 1, photo: `cut-${n}`, books: books.map(([x, y, title, author], i) => ({
+    ...book(title, author, "Fiction"), ar: WIDTH / (bottom - top),
+    x0: (x - LEFT) / WIDTH, x1: ((books[i + 1]?.[0] ?? end) - LEFT) / WIDTH, y0: (y - top) / (bottom - top), y1: (foot - top) / (bottom - top),
+  })),
+};
+async function cut(path: string) {
+  const [, top, bottom] = CUTS.find(c => `cut-${c[0]}` === path)!, image = new Image(), canvas = document.createElement("canvas");
+  image.src = tourShelf;
+  await image.decode();
+  canvas.width = WIDTH;
+  canvas.height = bottom - top;
+  canvas.getContext("2d")!.drawImage(image, LEFT, top, WIDTH, bottom - top, 0, 0, WIDTH, bottom - top);
+  return canvas.toDataURL("image/jpeg", .9);
+}
 
 // Two changes to look at and undo.
 const now = Date.now(), poems = library["study-2-3"];
@@ -235,7 +259,7 @@ export const sample: Backend = {
     return path;
   },
   tidyPhotos: async () => {},
-  photoUrl: async path => pictures.get(path) ?? "",
+  photoUrl: async path => path.startsWith("cut-") ? cut(path) : pictures.get(path) ?? "",
   sharedPhotoUrl: async path => pictures.has(path) ? URL.createObjectURL(await (await fetch(pictures.get(path)!)).blob()) : "",
 
   loadSharing: async () => sharing(),

@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-30", title: "Bookshelves side by side", notes: [
+    "On a computer or a large tablet, a library that shows photos now has its bookshelves next to each other, two at a time. If there are more, scroll sideways or tap a bookshelf’s name at the top.",
+    "Each photo fills its shelf, so there is no longer an empty space beside it. On a phone nothing changes.",
+  ] },
   { size: "new", date: "2026-12-30", title: "Start a new library from the main screen", notes: [
     "After your libraries on the main screen there is now a dashed outline with a plus. Tap it to photograph the first row of a new library.",
     "Photograph a row fills in where you are. With a library open, the row goes into that library. From the main screen, it starts a new one. You can still choose another.",

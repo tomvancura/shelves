@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
 import { sharedRows } from "../export.ts";
@@ -37,9 +37,17 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
   return { rows, cases, bookcase: cases.includes(bookcase) ? bookcase : cases[0] };
 }
 
+// Where there is room, the bookshelves stand side by side when they show photos. Two are seen at once, and more are scrolled to.
+const broad = matchMedia("(min-width: 1000px) and (min-height: 501px)");
+const watchBroad = (changed: () => void) => { broad.addEventListener("change", changed); return () => broad.removeEventListener("change", changed); };
+function useBeside(photos: boolean, cases: number[]) {
+  const room = useSyncExternalStore(watchBroad, () => broad.matches), beside = room && photos && cases.length > 1;
+  return { beside, choice: cases.length > (beside ? 2 : 1) }; // choice: some are out of sight, so there are buttons to choose one
+}
+
 /* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
 export function LibraryBar({ shelves, name, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "keep" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
-  const { rows, cases, bookcase } = open(state, shelves);
+  const { rows, cases, bookcase } = open(state, shelves), { choice } = useBeside(photos && (!shared || shared.photos), cases);
   return (
     <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
       {/* The whole of this corner leads back, not only its small lettering. */}
@@ -49,7 +57,7 @@ export function LibraryBar({ shelves, name, shared, state, photos, onState, onPh
           : <p className="truncate text-[13px]/[17px] font-semibold text-mute">A library shared by {shared?.owner}</p>}
         <h2 className="truncate text-[20px]/[25px]">{name}</h2>
       </div>
-      {cases.length > 1 && (
+      {choice && (
         <div className="-m-1 flex gap-2 overflow-x-auto p-1 max-sm:order-1 max-sm:basis-[calc(100%+8px)]">
           {cases.map(c => (
             <Button key={c} aria-pressed={c === bookcase} onClick={() => { onState({ ...state, bookcase: c, pick: null }); toTop(); }}
@@ -64,8 +72,20 @@ export function LibraryBar({ shelves, name, shared, state, photos, onState, onPh
 
 /* Library > bookshelf > row */
 export function Library({ shelves, shared, sharing, keep, state, photos, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "onPhotos" | "onHome">) {
-  const { pick } = state, { rows, cases, bookcase } = open(state, shelves);
+  const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = photos && (!shared || shared.photos);
+  const { beside, choice } = useBeside(pictured, cases);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
+  // The chosen bookshelf is brought into sight. Scrolled out of it, the nearest one in sight is chosen instead.
+  const inSight = (el: Element) => { const s = list.current!.getBoundingClientRect(), c = el.getBoundingClientRect(); return c.left > s.left - 1 && c.right < s.right + 1; };
+  useLayoutEffect(() => {
+    const el = list.current, chosen = el?.querySelector<HTMLElement>(`[data-case="${bookcase}"]`);
+    if (el && chosen && beside && !inSight(chosen)) el.scrollLeft += chosen.getBoundingClientRect().left - el.getBoundingClientRect().left - 8;
+  }, [bookcase, beside]);
+  const scrolled = () => {
+    if (!beside || !choice) return;
+    const seen = [...list.current!.querySelectorAll<HTMLElement>("[data-case]")].filter(inSight).map(el => +el.dataset.case!);
+    if (seen.length && !seen.includes(bookcase)) onState({ ...state, bookcase: seen[0] > bookcase ? seen[0] : seen.at(-1)! });
+  };
   // A book opened from the catalogue is brought into the middle of the screen.
   useEffect(() => {
     if (!arrived.current) return;
@@ -73,13 +93,12 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
     return () => cancelAnimationFrame(frame);
   }, []);
   const fixed = !!shared && !canEdit(shared), [downloading, setDownloading] = useState(false);
-  const several = cases.length > 1; // the pressed button then names the bookshelf, so its board can scroll away
 
-  const choose = (row: string, index: number) => onState({ ...state, bookcase, pick: pick?.row === row && pick.index === index ? null : { row, index } });
+  const choose = (row: Row, index: number) => onState({ ...state, bookcase: row.bookcase, pick: pick?.row === row.id && pick.index === index ? null : { row: row.id, index } });
   const put = async (row: Row, books: Book[], after = pick) => {
     const { id, ...shelf } = row;
     const saved = await onSave(id, { ...shelf, books });
-    if (saved) onState({ ...state, bookcase, pick: after });
+    if (saved) onState({ ...state, bookcase: row.bookcase, pick: after });
     return saved;
   };
   return (
@@ -98,31 +117,35 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
           {!shared && <Button className="mt-4" onClick={onEnd}>Remove this library</Button>}
         </Panel>
       ) : (
-        <div className="case mt-3.5 rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5">
-          <div className={`cornice ${several ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {bookcase}</div>
-          <div ref={list}>
-            {rows.filter(s => s.bookcase === bookcase).map((row, i) => {
-              const chosen = pick?.row === row.id ? pick.index : -1;
-              return (
-                <div key={row.id}>
-                  <div className="recess overflow-x-auto overscroll-x-contain px-2.5 pt-4">
-                    {photos && (!shared || shared.photos)
-                      ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row.id, i)} say={say} />
-                      : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row.id, i)} />}
+        // More than two scroll sideways, with the edge of the next one showing. Then their boards can't stay in view, and the pressed button names the bookshelf.
+        <div ref={list} onScroll={scrolled}
+          className={`mt-3.5 ${beside ? "flex items-start gap-6" : ""} ${beside && choice ? "-mx-2 snap-x scroll-px-2 overflow-x-auto overscroll-x-contain px-2 pb-6" : ""}`}>
+          {(beside ? cases : [bookcase]).map(shown => (
+            <div key={beside ? shown : 0} data-case={shown} className={`case rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5 ${!beside ? pictured ? "roomy:mx-auto roomy:max-w-[640px]" : "" : choice ? "w-[calc(50%-32px)] flex-none snap-start" : "flex-1"}`}>
+              <div className={`cornice ${choice ? "name-sideways" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {shown}</div>
+              {rows.filter(s => s.bookcase === shown).map((row, i) => {
+                const chosen = pick?.row === row.id ? pick.index : -1;
+                return (
+                  <div key={row.id}>
+                    <div className="recess overflow-x-auto overscroll-x-contain px-2.5 pt-4">
+                      {pictured
+                        ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row, i)} say={say} />
+                        : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row, i)} />}
+                    </div>
+                    <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
+                      <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
+                      {!fixed && <RemoveRow onRemove={() => onRemove(row)} />}
+                    </div>
+                    {row.books[chosen] && (
+                      <Card key={chosen} fixed={fixed} row={row} index={chosen} onClose={() => choose(row, chosen)}
+                        onEdit={book => put(row, row.books.with(chosen, book))}
+                        onRemove={() => put(row, row.books.toSpliced(chosen, 1), null)} />
+                    )}
                   </div>
-                  <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
-                    <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
-                    {!fixed && <RemoveRow onRemove={() => onRemove(row)} />}
-                  </div>
-                  {row.books[chosen] && (
-                    <Card key={chosen} fixed={fixed} row={row} index={chosen} onClose={() => choose(row.id, chosen)}
-                      onEdit={book => put(row, row.books.with(chosen, book))}
-                      onRemove={() => put(row, row.books.toSpliced(chosen, 1), null)} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       )}
     </section>
@@ -204,7 +227,7 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
 /* The row's photo, with a frame to tap around each book */
 function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: boolean; say: (text: string) => void }) {
   const [url, setUrl] = useState<string>();
-  const { photo } = row;
+  const { photo } = row, ar = row.books.find(b => b.ar)?.ar;
   useEffect(() => {
     if (!photo) return;
     let gone = false, copy = "";
@@ -215,8 +238,9 @@ function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: b
   }, [photo, shared, say]);
   if (!photo) return <p className="h-[178px] pt-[70px] text-[#e9d9b8]">No photo was stored for this row.</p>;
   return (
-    <div className="relative inline-block h-[178px] align-bottom">
-      <img src={url} alt={`Photo of row ${row.shelf}`} className="h-[178px] max-w-none" />
+    <div className="relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto">
+      {/* Its shape is known before it loads, so that nothing moves when it does. */}
+      <img src={url} alt={`Photo of row ${row.shelf}`} style={{ aspectRatio: ar && `auto ${ar}` }} className="h-[178px] max-w-none roomy:h-auto roomy:w-full" />
       {row.books.map((b, i) => hasPlace(b) && (
         <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
           className="absolute rounded-[3px] border border-[#f2d79566] aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]"
