@@ -100,7 +100,6 @@
   /* Several bookshelves in a row, across the whole window. There is space at both ends, so that the first and last can be centred too. */
   .pane:has(.strip) { container-type: inline-size; } /* so that 100cqw is its width without the scroll bar */
   .strip {
-    --gap: 0px;
     position: relative;
     display: flex;
     align-items: flex-start;
@@ -116,18 +115,13 @@
     .clear { user-select: text; cursor: auto; }
   }
   .stand { position: relative; flex: none; width: var(--stand); > .case { transform-origin: top; transition: transform .3s, filter .3s; } }
-  /* On a phone one is in front, and its neighbours are darker and tucked in behind it. */
+  /* On a phone, or a tablet held upright, one is in front, and its neighbours are darker and tucked in behind it. */
   .strip:not(.wide) {
     scroll-snap-type: x mandatory;
     .stand { scroll-snap-align: center; scroll-snap-stop: always; }
     .lit { z-index: 1; }
     .stand:not(.lit) > .case { filter: brightness(.5); transform: translateX(5%) scale(.94); }
     .lit ~ .stand > .case { transform: translateX(-5%) scale(.94); }
-    /* On a tablet they all look alike, and stand apart. */
-    @media (hover: none) and (min-width: 640px) and (min-height: 501px) {
-      --gap: 24px;
-      .stand > .case { filter: none !important; transform: none !important; }
-    }
   }
   .strip.wide { cursor: grab; &:active { cursor: grabbing; } }
   /* With a mouse, the one pointed at stands out, or else the one chosen by its number. A touch screen has nothing to point with, so there they stay alike. */

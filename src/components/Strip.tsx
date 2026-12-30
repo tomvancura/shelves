@@ -94,7 +94,7 @@ export function Strip({ cases, at, jump, photos, onMove, onJump, children }: Pro
   const share = `clamp(460px, (100cqw - ${2 * MARGIN + (cases.length - 1) * GAP}px) / ${cases.length}, 640px)`;
   return (
     <>
-      <div ref={strip} className={`strip ${wide ? "wide" : ""}`} style={{ ...(wide && { "--gap": `${GAP}px` }), "--stand": wide ? share : photos ? "min(84cqw, 640px)" : "84cqw" } as CSSProperties}
+      <div ref={strip} className={`strip ${wide ? "wide" : ""}`} style={{ "--gap": `${wide ? GAP : 0}px`, "--stand": wide ? share : photos ? "min(84cqw, 640px)" : "84cqw" } as CSSProperties}
         onScroll={scrolled} onWheel={hand} onTouchStart={hand} onKeyDown={hand}
         onPointerDown={press} onPointerMove={pull} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onClickCapture={clicked}>
         {cases.map(c => <div key={c} data-case={c} className={`stand ${c === at && (!wide || jump) ? "lit" : ""}`}>{children(c)}</div>)}
