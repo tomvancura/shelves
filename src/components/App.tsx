@@ -94,7 +94,7 @@ export function App() {
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
   const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | "download" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
-  const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
+  const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "1" });
   const [touring, setTouring] = useState(false);
   // A review that was left before its row was saved. There is only ever one: reading another row replaces it.
   const [pending, setPending] = useState<Kept | null>(null), [replacing, setReplacing] = useState(false), [resuming, setResuming] = useState(false);
@@ -175,9 +175,9 @@ export function App() {
       copy = new Blob([await file.arrayBuffer()], { type: file.type }); // a phone may delete the file it gave
       image = await createImageBitmap(copy);
     } catch { say("Couldn’t open that photo. Try another."); return; }
-    if (library && !fixed) setStart({ room: name, bookcase: String(library.bookcase), library: library.from });
-    else if (!start.room || (start.library && !shared.some(l => l.id === start.library && canEdit(l)))) setStart({ room: Object.values(shelves)[0]?.room || "Living room", bookcase: "1" });
+    // The row goes into the open library, or else into a new one. Another photo for the same scan keeps what was filled in.
     if (photo) URL.revokeObjectURL(photo.url);
+    else setStart(library && !fixed ? { room: name, bookcase: String(library.bookcase), library: library.from } : { room: "", bookcase: "1" });
     setPhoto({ id: newId(), url: URL.createObjectURL(file), image, file: copy });
     say("");
   };
@@ -304,7 +304,7 @@ export function App() {
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={() => location.assign(location.pathname)} />; // starts afresh, signed in
   else if (session.at === "open") {
-    if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} start={start} onStart={setStart} onRead={d => { endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
+    if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} sharing={sharing} start={start} onStart={setStart} onRead={d => { endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
     else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} />;
@@ -338,7 +338,7 @@ export function App() {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
       body = <>
         {pending && <Unfinished review={pending} busy={resuming} onResume={resume} />}
-        <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow}
+        <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow} onPhoto={pickPhoto} onReplace={pending ? () => setReplacing(true) : undefined} busy={resuming}
           onUnclear={unclear => setHome(h => ({ ...h, unclear, book: null }))}
           onBook={next => setHome(h => ({ ...h, book: next(h.book) }))}
           onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0]?.bookcase ?? 1, pick: null }, l)}

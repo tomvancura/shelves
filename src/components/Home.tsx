@@ -4,7 +4,7 @@ import { arrange, countBooks, entryKey, hash, leather, listed, movedTo, nameOf, 
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { EditBook } from "./Library.tsx";
-import { Bar, Button, Cover, Input, RecordLink, Segments, Toggle, toTop, UnclearMark } from "./ui.tsx";
+import { Bar, Button, Cover, Input, PhotoButton, RecordLink, Segments, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
 export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; unclear: boolean; book: string | null } // all: the catalogue includes libraries shared by others. unclear: it shows only the books marked so. book: the open one, by its entryKey
 
@@ -19,6 +19,9 @@ interface Props {
   onBook: (next: (book: string | null) => string | null) => void; // opens a book in the catalogue, or closes it
   onShelf: (entry: Entry) => void; // shows it in its bookshelf
   onSave: (id: string, shelf: Shelf, library?: string) => Promise<boolean>; // false if it couldn't, having said why
+  onPhoto: (file: File) => void; // starts a new library with a photo of a row
+  onReplace?: () => void; // asks first, if a review is unfinished
+  busy: boolean; // that review is being opened
 }
 
 const isUnclear = ({ book }: Entry) => !!book.unclear;
@@ -58,7 +61,7 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
   );
 }
 
-export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, ...actions }: Omit<Props, "onState">) {
+export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, onPhoto, onReplace, busy, ...actions }: Omit<Props, "onState">) {
   const { text, by, all } = state, rooms = [...new Set([...roomKeys(shelves), ...sharing.map(s => norm(s.room))])].sort(), searching = !!text.trim(), catalogue = isCatalogue(state);
   const mine = shared.filter(canEdit), others = shared.filter(l => !canEdit(l)), inThem = (list: SharedLibrary[]) => list.flatMap(l => search(l.shelves, text, l));
   // What the user can edit counts as theirs. The switch adds what they can only look at.
@@ -67,7 +70,7 @@ export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, ...ac
   const found = only ? unclear : inView, more = !all && searching ? (only ? theirs.filter(isUnclear) : theirs).length : 0;
   const grid = (n: number) => `grid items-start gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${n > 1 ? "grid-cols-2" : ""}`;
   // Both groups use the same columns, so that their bays are of one size.
-  const columns = grid(Math.max(rooms.length + mine.length, others.length));
+  const columns = grid(Math.max(rooms.length + mine.length + 1, others.length));
   const theirBay = (l: SharedLibrary) => {
     const rows = rowsIn(l.shelves, norm(l.room));
     return (
@@ -109,7 +112,9 @@ export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, ...ac
               );
             })}
             {mine.map(theirBay)}
-            {!rooms.length && !mine.length && <div className="text-center"><Bay rows={[]} /><Plate name="Empty shelves">Photograph a row to fill them</Plate></div>}
+            {onReplace
+              ? <button type="button" disabled={busy} onClick={onReplace} className={`${newBay} disabled:opacity-45`}><NewBay /></button>
+              : <PhotoButton look="bare" className={newBay} onPhoto={onPhoto}><NewBay /></PhotoButton>}
           </div>
           {others.length > 0 && <>
             <h2 className="mt-9 mb-3 text-[19px]">Shared with you</h2>
@@ -128,6 +133,19 @@ const Plate = ({ name, children }: { name: string; children: ReactNode }) => (
     <span className="block text-[13px]/[1.25] text-balance">{children}</span>
   </span>
 );
+
+/* The place for a library that isn't there yet: the outline of a bay, which takes the photo of its first row */
+const newBay = "relative block w-full rounded-[3px] text-center text-base/[1.2] text-mute hover:text-ink";
+const NewBay = () => <>
+  <svg viewBox="0 0 340 346" aria-hidden="true" className="h-auto w-full" fill="none" stroke="currentColor">
+    <path d="M3 343V146C3 78 74 44 170 8C266 44 337 78 337 146V343Z" strokeWidth="3" strokeDasharray="12 9" />
+    <path d="M170 150V230M130 190H210" strokeWidth="7" strokeLinecap="round" />
+  </svg>
+  <span className="relative -mt-3 inline-block max-w-full rounded-[3px] border border-dashed border-current bg-paper px-3.5 py-2">
+    <b className="block font-serif text-[17px]/[1.15] sm:text-[19px]/[1.15] text-balance text-ink">New library</b>
+    <span className="block text-[13px]/[1.25] text-balance">Photograph a row</span>
+  </span>
+</>;
 
 /* A library, drawn as a stone bay holding its real books */
 const ARCH = "M22 330V150C22 92 82 62 170 30C258 62 318 92 318 150V330Z";
