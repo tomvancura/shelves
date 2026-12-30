@@ -182,6 +182,7 @@
     &::before { top: 6px; }
     &::after { bottom: 6px; }
     &:focus-visible { outline-offset: -3px; }
+    &.pointed { filter: brightness(1.3); box-shadow: 0 0 0 2px var(--color-glow); z-index: 1; } /* it stays put, or it would slip from under the mouse */
     &[aria-expanded=true] { transform: translateY(-14px); box-shadow: 0 0 0 2px var(--color-gold); z-index: 1; }
   }
   .spine.flat {

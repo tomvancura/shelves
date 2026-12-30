@@ -1,0 +1,57 @@
+// With a mouse, the book pointed at in a bookshelf is lit, and a label with its details follows the pointer.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { byline } from "../authors.ts";
+import { listed, nameOf, type Row } from "../books.ts";
+import { labelAt } from "../label.ts";
+import { bookUnder } from "./Outline.tsx";
+import { Cover, UnclearMark } from "./ui.tsx";
+
+export interface Pointed { row: string; index: number }
+
+/* Holds the rows of books, each in an element with its id as data-row, and each book in a button with its place in the row as data-book */
+export function Pointing({ rows, className, children }: { rows: Row[]; className?: string; children: (pointed: Pointed | null) => ReactNode }) {
+  const [pointed, setPointed] = useState<Pointed | null>(null), label = useRef<HTMLDivElement>(null), mouse = useRef({ x: 0, y: 0 });
+  const row = rows.find(r => r.id === pointed?.row), book = pointed && row?.books[pointed.index];
+  const place = useCallback(() => {
+    const el = label.current;
+    if (!el) return;
+    const { x, y } = labelAt(mouse.current, { w: el.offsetWidth, h: el.offsetHeight }, { w: innerWidth, h: innerHeight });
+    el.style.transform = `translate(${x}px, ${y}px)`;
+  }, []);
+  useLayoutEffect(place, [pointed, place]);
+  // What moves under a still mouse is no longer what it points at.
+  useEffect(() => {
+    if (!pointed) return;
+    const end = () => setPointed(null);
+    addEventListener("scroll", end, { capture: true, passive: true });
+    return () => removeEventListener("scroll", end, true);
+  }, [pointed]);
+
+  const look = (e: PointerEvent<HTMLElement>) => {
+    const button = e.pointerType === "mouse" && !e.buttons ? (e.target as Element).closest<HTMLElement>("[data-book]") : null;
+    const id = button?.closest<HTMLElement>("[data-row]")?.dataset.row, at = rows.find(r => r.id === id);
+    if (!button || !at) { setPointed(null); return; }
+    const index = bookUnder(button, e, at.books, Number(button.dataset.book));
+    mouse.current = { x: e.clientX, y: e.clientY };
+    place();
+    if (pointed?.row !== at.id || pointed.index !== index) setPointed({ row: at.id, index });
+  };
+  return (
+    <div className={className} onPointerMove={look} onPointerDown={look} onPointerLeave={() => setPointed(null)}>
+      {children(book ? pointed : null)}
+      {/* Outside the page's own layout, so nothing there can cut it off. A screen reader has all of it from the book itself. */}
+      {row && book && createPortal(
+        <div ref={label} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-10 flex w-max max-w-[340px] items-start gap-3 rounded-[5px] border border-line border-t-3 border-t-gold bg-paper p-3 text-sm/[1.35] text-mute shadow-[0_6px_20px_#0008]">
+          <Cover of={book} className="h-[78px] w-[52px] flex-none" />
+          <div>
+            <p className="font-serif text-base/[1.2] font-bold text-balance text-ink">{nameOf(book)}</p>
+            <p className="mt-1">{listed(byline(book) || "Unknown author", book.year)}</p>
+            {book.category && <p>{book.category}</p>}
+            <p>Row {row.shelf}, book {pointed!.index + 1} from the left</p>
+            {book.unclear && <UnclearMark className="mt-1.5 block" />}
+          </div>
+        </div>, document.body)}
+    </div>
+  );
+}

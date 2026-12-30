@@ -7,6 +7,7 @@ import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { Authors } from "./Authors.tsx";
 import { Download } from "./Download.tsx";
 import { Edges, outlined, tapped } from "./Outline.tsx";
+import { Pointing, type Pointed } from "./Pointing.tsx";
 import { Strip, useWide } from "./Strip.tsx";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
@@ -86,17 +87,17 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
     return saved;
   };
   const several = cases.length > 1; // the buttons then name them, so their boards can scroll away
-  const shelf = (shown: number) => (
+  const shelf = (shown: number, pointed: Pointed | null) => (
     <div className={`case rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5 ${pictured && !several ? "roomy:mx-auto roomy:max-w-[640px]" : ""}`}>
       <div className={`cornice ${several ? "" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {shown}</div>
       {rows.filter(s => s.bookcase === shown).map((row, i) => {
-        const chosen = pick?.row === row.id ? pick.index : -1;
+        const chosen = pick?.row === row.id ? pick.index : -1, lit = pointed?.row === row.id ? pointed.index : -1;
         return (
-          <div key={row.id}>
+          <div key={row.id} data-row={row.id}>
             <div className="recess overflow-x-auto px-2.5 pt-4">
               {pictured && row.photo
-                ? <PhotoRow shared={!!shared} row={row} chosen={chosen} onChoose={i => choose(row, i)} say={say} />
-                : <DrawnRow row={row} chosen={chosen} delay={i * 120} onChoose={i => choose(row, i)} />}
+                ? <PhotoRow shared={!!shared} row={row} chosen={chosen} lit={lit} onChoose={i => choose(row, i)} say={say} />
+                : <DrawnRow row={row} chosen={chosen} lit={lit} delay={i * 120} onChoose={i => choose(row, i)} />}
             </div>
             <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
               <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
@@ -129,9 +130,9 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
         </Panel>
       ) : (
         <div ref={list} className="mt-3.5">
-          {several
-            ? <Strip cases={cases} at={bookcase} jump={state.jump} photos={pictured} onMove={c => onState({ ...state, bookcase: c, jump: undefined })} onJump={c => onState({ ...state, bookcase: c, jump: Date.now() })}>{shelf}</Strip>
-            : shelf(bookcase)}
+          <Pointing rows={rows}>{pointed => several
+            ? <Strip cases={cases} at={bookcase} jump={state.jump} photos={pictured} onMove={c => onState({ ...state, bookcase: c, jump: undefined })} onJump={c => onState({ ...state, bookcase: c, jump: Date.now() })}>{c => shelf(c, pointed)}</Strip>
+            : shelf(bookcase, pointed)}</Pointing>
         </div>
       )}
     </section>
@@ -166,7 +167,7 @@ function Leave({ onLeave }: { onLeave: () => void }) {
   return <button type="button" className="min-h-11 flex-none font-semibold text-ink underline underline-offset-3" onClick={() => sure ? onLeave() : setSure(true)}>{sure ? "Tap again to remove" : "Remove from my list"}</button>;
 }
 
-interface RowProps { row: Row; chosen: number; onChoose: (index: number) => void }
+interface RowProps { row: Row; chosen: number; lit: number; onChoose: (index: number) => void } // lit: the book the mouse is on
 const between = (low: number, v: number, high: number) => Math.min(high, Math.max(low, v));
 
 // A title too long for one line is set on two, broken at the space nearest its middle.
@@ -178,7 +179,7 @@ function lettering(title: string) {
 }
 
 /* The row as leather spines, with books that lie flat in stacks */
-function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }) {
+function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { delay: number }) {
   const groups: { flat: boolean; items: [Book, number][] }[] = [];
   row.books.forEach((b, i) => {
     const last = groups.at(-1), below = last?.flat && last.items.at(-1)![0];
@@ -192,8 +193,8 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
       height: Math.round(hasHeight(b) ? between(126, sizeOf(b).h * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
     };
     return (
-      <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
-        className={`spine flex-none text-[#f3dfae] ${flat ? "flat w-full" : ""}`}
+      <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
+        className={`spine flex-none text-[#f3dfae] ${i === lit ? "pointed" : ""} ${flat ? "flat w-full" : ""}`}
         style={{ ...size, backgroundColor: leather(b), animationDelay: `${Math.min(1400, delay + i * 35)}ms` }}>
         <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? "text-[13px]/[1.25]" : long ? "text-[10.5px]/[1.25]" : "text-[11.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
           {lines.map((l, k) => <span key={k} className={`truncate ${flat ? "max-w-full" : "shrink-0"}`} style={flat ? undefined : { maxHeight: size.height - 28 }}>{l}</span>)}
@@ -211,7 +212,7 @@ function DrawnRow({ row, chosen, delay, onChoose }: RowProps & { delay: number }
 }
 
 /* The photo of a row that has one, with a frame to tap around each book */
-function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: boolean; say: (text: string) => void }) {
+function PhotoRow({ row, shared, chosen, lit, onChoose, say }: RowProps & { shared: boolean; say: (text: string) => void }) {
   const [url, setUrl] = useState<string>();
   const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false);
   const snug = ar && ar < 1.9 ? "max-sm:w-full max-sm:h-auto" : ""; // on a phone, one that nearly fits is made to, so that a swipe on it moves the bookshelf
@@ -231,14 +232,14 @@ function PhotoRow({ row, shared, chosen, onChoose, say }: RowProps & { shared: b
     return () => { gone = true; URL.revokeObjectURL(copy); };
   }, [photo, near, shared, say]);
   return (
-    <div ref={box} className={`relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
+    <div ref={box} data-photo className={`relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
       {/* Its shape is known before it loads, so that nothing moves when it does. */}
       <img src={url} alt={`Photo of row ${row.shelf}`} style={{ aspectRatio: ar && `auto ${ar}` }} draggable={false} className={`h-[178px] max-w-none roomy:h-auto roomy:w-full ${snug}`} />
       {row.books.map((b, i) => hasPlace(b) && (
-        <button key={i} type="button" data-book aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
-          className="absolute rounded-[3px] border border-[#f2d79566] aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]"
+        <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
+          className={`absolute rounded-[3px] border ${i === lit ? "border-glow bg-[#ffd45e3d] shadow-[0_0_0_1px_#ffd45e]" : "border-[#f2d79566]"} aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]`}
           style={outlined(b)}>
-          <Edges of={b} chosen={i === chosen} line={i === chosen ? "stroke-gold" : "stroke-[#f2d79566]"} />
+          <Edges of={b} chosen={i === chosen} lit={i === lit} line={i === chosen ? "stroke-gold" : i === lit ? "stroke-glow" : "stroke-[#f2d79566]"} />
         </button>
       ))}
     </div>

@@ -24,20 +24,23 @@ export function foot(b: Partial<Place>) {
 // The colours that go with MARKS in Review.tsx.
 export const EDGES: Record<Standing, string> = { accepted: "stroke-[#8fe0ae]", unclear: "stroke-[#f4efe5]", later: "stroke-[#f0b545]", open: "stroke-[#fff8]" };
 // The edges of a book that leans, in place of its button's border. Half of each line is cut off. "chosen" marks it like the border of any other.
-export const Edges = ({ of: b, line, chosen }: { of: Partial<Place>; line: string; chosen: boolean }) => {
+export const Edges = ({ of: b, line, chosen, lit }: { of: Partial<Place>; line: string; chosen: boolean; lit?: boolean }) => {
   if (!b.corners) return null;
   const points = inside(b).map(p => p.join()).join(" ");
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full fill-none *:[vector-effect:non-scaling-stroke]">
       {chosen && <polygon points={points} strokeWidth="9" className="stroke-black" />}
-      <polygon points={points} strokeWidth={chosen ? 6 : 2} className={`${line} in-focus-visible:stroke-gold in-focus-visible:stroke-6`} />
+      <polygon points={points} strokeWidth={chosen ? 6 : lit ? 4 : 2} className={`${line} in-focus-visible:stroke-gold in-focus-visible:stroke-6`} />
     </svg>
   );
 };
-// The book that was tapped. Outlines can overlap, and the one on top isn't always the one meant. A key press has no place, so it counts for its own button.
-export function tapped(e: MouseEvent<HTMLElement>, books: Partial<Place>[], own: number) {
-  const photo = e.currentTarget.parentElement!, r = photo.getBoundingClientRect();
-  if (!e.detail) return own;
-  const at = bookAt(books, (e.clientX - r.left - photo.clientLeft) / photo.clientWidth, (e.clientY - r.top - photo.clientTop) / photo.clientHeight);
+// The book at a point on a photo, given the button there. Outlines can overlap, and the one on top isn't always the one meant.
+export function bookUnder(button: HTMLElement, { clientX, clientY }: { clientX: number; clientY: number }, books: Partial<Place>[], own: number) {
+  const photo = button.closest("[data-photo]");
+  if (!photo) return own; // a drawn book, or one without a photo
+  const r = photo.getBoundingClientRect();
+  const at = bookAt(books, (clientX - r.left - photo.clientLeft) / photo.clientWidth, (clientY - r.top - photo.clientTop) / photo.clientHeight);
   return at < 0 ? own : at;
 }
+// The book that was tapped. A key press has no place, so it counts for its own button.
+export const tapped = (e: MouseEvent<HTMLElement>, books: Partial<Place>[], own: number) => e.detail ? bookUnder(e.currentTarget, e, books, own) : own;
