@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { covered, fromGoogle, judge, lookUp, readable, surname, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
+import { byIsbn, covered, fromGoogle, isbnIn, judge, lookUp, readable, surname, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
 
 const doc = (title: string, author: string, more: Partial<Doc> = {}): Doc => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
 
@@ -178,4 +178,29 @@ test("cleans what both catalogues send before it is compared or suggested", asyn
   } finally { globalThis.fetch = real; }
   const matches = got.flatMap(r => "match" in r && r.match ? [[r.match.title, r.match.author]] : []);
   assert.deepEqual(matches, [["Odyssey", "Homer"], ["Visions & Cants", "Joan Maragall"]]);
+});
+
+test("only a book's barcode is taken for an ISBN", () => {
+  assert.equal(isbnIn("9780141439518"), "9780141439518");
+  assert.equal(isbnIn("9791032305690"), "9791032305690");
+  for (const code of ["9780141439519", "9790260000438", "5901234123457", "978014143951", ""]) assert.equal(isbnIn(code), null, code);
+});
+
+test("an ISBN gives the edition in hand, from Google Books if Open Library doesn't have it", async () => {
+  const real = globalThis.fetch, asked: string[] = [];
+  let answer: () => Response = () => Response.json({ docs: [doc("The Trial", "Franz Kafka", { cover_i: 1, editions: { docs: [{ title: "Proces &amp; jiné", cover_i: 2 }] } })] });
+  globalThis.fetch = async url => { asked.push(new URL(String(url)).searchParams.get("q")!); return answer(); };
+  const volume: Volume = { id: "g", title: "Proces", subtitle: "", authors: ["Franz Kafka"], date: "1925-04", cover: true };
+  const search = async (q: string) => { asked.push(q); return [volume]; }, broken = async () => { throw new Error("down"); };
+  try {
+    assert.deepEqual(await byIsbn("9780141439518", search), { title: "Proces & jiné", author: "Franz Kafka", year: 1990, cover: 2, ol: "/works/The Trial", byAuthor: true });
+    assert.deepEqual(asked, ["isbn:9780141439518"], "Google isn't asked");
+    answer = () => Response.json({ docs: [] });
+    assert.deepEqual(await byIsbn("9780141439518", search), { title: "Proces", author: "Franz Kafka", year: 1925, gb: "g", gcover: true, byAuthor: true });
+    assert.equal(await byIsbn("9780141439518", async () => []), null);
+    await assert.rejects(byIsbn("9780141439518", broken), "it may be in the one that didn't answer");
+    answer = () => new Response(null, { status: 500 });
+    assert.equal((await byIsbn("9780141439518", search))?.gb, "g");
+    await assert.rejects(byIsbn("9780141439518", async () => []));
+  } finally { globalThis.fetch = real; }
 });

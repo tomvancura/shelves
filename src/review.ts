@@ -12,6 +12,7 @@ export interface Look extends Partial<Omit<Result, "more">> {
   wait?: boolean;
   failed?: boolean;
   kept?: boolean; // "None of these" was chosen, or something else was typed
+  isbn?: boolean; // found by the barcode on its back cover
   was?: { title: string; author: string }; // as read or typed, before a suggestion was chosen
 }
 export interface DraftBook extends Read {
@@ -173,6 +174,15 @@ export const choose = (d: Draft, match: Match | null): Draft => current(d, b => 
   const c = { ...b, ...(match ? { title: match.title, author: match.author } : was), ok: false, auto: false, unclear: false };
   return { ...c, look: { ...look, was, match, kept: !match, ...(!match && { more: undefined }) } }; // nothing may move while they type
 });
+// Takes the book that the barcode on its back cover stands for, whatever was read from the spine, and moves on.
+// An answer to an earlier search no longer counts.
+export function identify(d: Draft, id: number, match: Match): Draft {
+  const next = change(d, id, b => ({
+    ...b, title: match.title, author: match.author || b.author, unsure: false, ok: true, auto: false, unclear: false, later: false,
+    look: { asked: "", isbn: true, match, options: match.ol ? [match] : [], google: match.gb ? [match] : [], was: { title: b.title, author: b.author } },
+  }));
+  return next.books[next.n]?.id === id ? accept(next) : next;
+}
 export function progress(d: Draft) {
   const count = (test: (b: DraftBook) => unknown) => d.books.filter(test).length;
   return {

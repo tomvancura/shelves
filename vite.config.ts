@@ -6,13 +6,14 @@ import { defineConfig, type Plugin } from "vite";
 
 // Writes sw.js with the list of this build's files, so an installed app always holds one complete version.
 // Films are left out: they are large, and phones ask for them in pieces, which a kept copy can't answer.
+// So is the barcode reader (.wasm), which is large too, and no use without a connection to look the book up.
 function serviceWorker(): Plugin {
   return {
     name: "shelves-service-worker",
     apply: "build",
     enforce: "post",
     generateBundle(_, bundle) {
-      const built = Object.keys(bundle).filter(f => f !== "index.html" && !f.endsWith(".mp4")).sort();
+      const built = Object.keys(bundle).filter(f => f !== "index.html" && !/\.(mp4|wasm)$/.test(f)).sort();
       const copied = readdirSync("public").filter(f => !f.startsWith(".")).sort();
       const source = readFileSync("src/sw.js", "utf8");
       const version = createHash("sha256").update(source);

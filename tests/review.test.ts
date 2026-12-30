@@ -337,3 +337,20 @@ test("a review that was left comes back where it was, with new numbers and unfin
   const chosen = review.revive(found(d, dune, 2));
   assert.equal(chosen.books[2].look!.match!.ol, dune.ol, "an answer is not asked for again");
 });
+
+test("a scanned barcode decides which book it is and moves on", () => {
+  const first = draft("Dnue", "B"), q = query(first), waiting = review.lookStarted(first, [q]);
+  let d = review.identify(waiting, q.id, dune);
+  assert.deepEqual([d.n, review.standing(d.books[0]), d.books[0].title], [1, "accepted", "Dune"]);
+  const { ol, year, cover } = review.toSave(review.lookFinished(d, q, { match: null, options: [] }))[0];
+  assert.deepEqual([ol, year, cover], ["/works/1", 1965, 7], "a late answer to the search by title changes nothing");
+  assert.equal(review.progress(d).auto, 0);
+  d = review.choose(review.back(d), null);
+  assert.deepEqual([d.books[0].title, review.standing(d.books[0])], ["Dnue", "open"], "it can be undone");
+});
+
+test("a scanned barcode settles a book that was marked unclear, and keeps the author read if the catalogue has none", () => {
+  const d = review.markUnclear(draft("Dun", "B")), { id } = d.books[0];
+  const after = review.identify(d, id, { ...dune, author: "" });
+  assert.deepEqual([after.n, review.standing(after.books[0]), after.books[0].author], [1, "accepted", "Frank Herbert"]);
+});
