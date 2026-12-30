@@ -10,8 +10,8 @@ import { Cover, UnclearMark } from "./ui.tsx";
 export interface Pointed { row: string; index: number }
 
 /* Holds the rows of books, each in an element with its id as data-row, and each book in a button with its place in the row as data-book */
-export function Pointing({ rows, className, children }: { rows: Row[]; className?: string; children: (pointed: Pointed | null) => ReactNode }) {
-  const [pointed, setPointed] = useState<Pointed | null>(null), label = useRef<HTMLDivElement>(null), mouse = useRef({ x: 0, y: 0 });
+export function Pointing({ rows, children }: { rows: Row[]; children: (pointed: Pointed | null) => ReactNode }) {
+  const [pointed, setPointed] = useState<Pointed | null>(null), box = useRef<HTMLDivElement>(null), label = useRef<HTMLDivElement>(null), mouse = useRef({ x: 0, y: 0 });
   const row = rows.find(r => r.id === pointed?.row), book = pointed && row?.books[pointed.index];
   const place = useCallback(() => {
     const el = label.current;
@@ -38,9 +38,9 @@ export function Pointing({ rows, className, children }: { rows: Row[]; className
     if (pointed?.row !== at.id || pointed.index !== index) setPointed({ row: at.id, index });
   };
   return (
-    <div className={className} onPointerMove={look} onPointerDown={look} onPointerLeave={() => setPointed(null)}>
+    <div ref={box} onPointerMove={look} onPointerDown={look} onPointerLeave={() => setPointed(null)}>
       {children(book ? pointed : null)}
-      {/* Outside the page's own layout, so nothing there can cut it off. A screen reader has all of it from the book itself. */}
+      {/* Outside the page's own layout, so nothing there can cut it off, but inside an open dialog, which covers all else. A screen reader has all of it from the book itself. */}
       {row && book && createPortal(
         <div ref={label} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-10 flex w-max max-w-[340px] items-start gap-3 rounded-[5px] border border-line border-t-3 border-t-gold bg-paper p-3 text-sm/[1.35] text-mute shadow-[0_6px_20px_#0008]">
           <Cover of={book} className="h-[78px] w-[52px] flex-none" />
@@ -51,7 +51,7 @@ export function Pointing({ rows, className, children }: { rows: Row[]; className
             <p>Row {row.shelf}, book {pointed!.index + 1} from the left</p>
             {book.unclear && <UnclearMark className="mt-1.5 block" />}
           </div>
-        </div>, document.body)}
+        </div>, box.current?.closest("dialog") ?? document.body)}
     </div>
   );
 }

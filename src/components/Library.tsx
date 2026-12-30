@@ -87,6 +87,12 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
     return saved;
   };
   const several = cases.length > 1; // the buttons then name them, so their boards can scroll away
+  const [large, setLarge] = useState<string | null>(null), enlarged = pictured && rows.find(r => r.id === large && r.photo); // the row whose photo fills the screen
+  const card = (row: Row, index: number) => row.books[index] && (
+    <Card key={index} fixed={fixed} row={row} index={index} onClose={() => choose(row, index)}
+      onEdit={book => put(row, row.books.with(index, book))}
+      onRemove={() => put(row, row.books.toSpliced(index, 1), null)} />
+  );
   const shelf = (shown: number, pointed: Pointed | null) => (
     <div className={`case rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5 ${pictured && !several ? "roomy:mx-auto roomy:max-w-[640px]" : ""}`}>
       <div className={`cornice ${several ? "" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {shown}</div>
@@ -96,18 +102,14 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
           <div key={row.id} data-row={row.id}>
             <div className="recess overflow-x-auto px-2.5 pt-4">
               {pictured && row.photo
-                ? <PhotoRow shared={!!shared} row={row} chosen={chosen} lit={lit} onChoose={i => choose(row, i)} say={say} />
+                ? <PhotoRow shared={!!shared} row={row} chosen={chosen} lit={lit} onChoose={i => choose(row, i)} onEnlarge={() => setLarge(row.id)} say={say} />
                 : <DrawnRow row={row} chosen={chosen} lit={lit} delay={i * 120} onChoose={i => choose(row, i)} />}
             </div>
             <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
               <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
               {!fixed && <RemoveRow onRemove={() => onRemove(row)} />}
             </div>
-            {row.books[chosen] && (
-              <Card key={chosen} fixed={fixed} row={row} index={chosen} onClose={() => choose(row, chosen)}
-                onEdit={book => put(row, row.books.with(chosen, book))}
-                onRemove={() => put(row, row.books.toSpliced(chosen, 1), null)} />
-            )}
+            {card(row, chosen)}
           </div>
         );
       })}
@@ -135,7 +137,34 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
             : shelf(bookcase, pointed)}</Pointing>
         </div>
       )}
+      {enlarged && (
+        <Enlarged row={enlarged} onClose={() => setLarge(null)}>{pointed => {
+          const chosen = pick?.row === enlarged.id ? pick.index : -1;
+          return <>
+            <PhotoRow large shared={!!shared} row={enlarged} chosen={chosen} lit={pointed?.index ?? -1} onChoose={i => choose(enlarged, i)} say={say} />
+            <div className="mx-auto max-w-[760px]">{card(enlarged, chosen)}</div>
+          </>;
+        }}</Enlarged>
+      )}
     </section>
+  );
+}
+
+/* One row's photo over the whole window, with its books to point at and open as on the bookshelf */
+function Enlarged({ row, onClose, children }: { row: Row; onClose: () => void; children: (pointed: Pointed | null) => ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => { if (!dialog.current!.open) dialog.current!.showModal(); }, []);
+  return (
+    <dialog ref={dialog} aria-labelledby="enlarged" onClose={onClose} onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+      className="case m-auto max-h-[96dvh] w-fit max-w-[96vw] overflow-y-auto rounded-[4px] text-ink backdrop:bg-[#120a05d9]">
+      <div className="p-3.5 pt-0">
+        <div className="flex h-[52px] items-center justify-between gap-6 text-[#f3e6cd]">
+          <h2 id="enlarged" className="text-[19px]/[1.2] text-[#ecd08c]">Bookshelf {row.bookcase}, row {row.shelf}<span className="ml-3 font-sans text-[15px] font-normal text-[#f3e6cd] opacity-75">{plural(row.books.length, "book")}</span></h2>
+          <button type="button" aria-label="Close" onClick={() => dialog.current!.close()} className="-mr-2 grid size-11 place-items-center text-3xl/none">×</button>
+        </div>
+        <Pointing rows={[row]}>{pointed => <div data-row={row.id}>{children(pointed)}</div>}</Pointing>
+      </div>
+    </dialog>
   );
 }
 
@@ -211,10 +240,10 @@ function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { delay: num
   );
 }
 
-/* The photo of a row that has one, with a frame to tap around each book */
-function PhotoRow({ row, shared, chosen, lit, onChoose, say }: RowProps & { shared: boolean; say: (text: string) => void }) {
+/* The photo of a row that has one, with a frame to tap around each book. "large" is for one that has the window to itself. */
+function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }: RowProps & { shared: boolean; large?: boolean; onEnlarge?: () => void; say: (text: string) => void }) {
   const [url, setUrl] = useState<string>();
-  const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false);
+  const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false), wide = useWide();
   const snug = ar && ar < 1.9 ? "max-sm:w-full max-sm:h-auto" : ""; // on a phone, one that nearly fits is made to, so that a swipe on it moves the bookshelf
   // The photos of a bookshelf that is out of sight wait until it comes near.
   useEffect(() => {
@@ -231,10 +260,12 @@ function PhotoRow({ row, shared, chosen, lit, onChoose, say }: RowProps & { shar
     }, () => { if (!gone) say("Couldn’t load the photo. Check your connection."); });
     return () => { gone = true; URL.revokeObjectURL(copy); };
   }, [photo, near, shared, say]);
+  // As wide as the window allows, unless the photo would then be too tall for it.
+  const fill = { width: `min(96vw - 30px, (96dvh - 70px) * ${ar ?? 2})` };
   return (
-    <div ref={box} data-photo className={`relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
+    <div ref={box} data-photo style={large ? fill : undefined} className={large ? "relative mx-auto max-w-full" : `group relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
       {/* Its shape is known before it loads, so that nothing moves when it does. */}
-      <img src={url} alt={`Photo of row ${row.shelf}`} style={{ aspectRatio: ar && `auto ${ar}` }} draggable={false} className={`h-[178px] max-w-none roomy:h-auto roomy:w-full ${snug}`} />
+      <img src={url} alt={`Photo of row ${row.shelf}`} style={{ aspectRatio: ar && `auto ${ar}` }} draggable={false} className={large ? "block w-full" : `h-[178px] max-w-none roomy:h-auto roomy:w-full ${snug}`} />
       {row.books.map((b, i) => hasPlace(b) && (
         <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
           className={`absolute rounded-[3px] border ${i === lit ? "border-glow bg-[#ffd45e3d] shadow-[0_0_0_1px_#ffd45e]" : "border-[#f2d79566]"} aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]`}
@@ -242,6 +273,13 @@ function PhotoRow({ row, shared, chosen, lit, onChoose, say }: RowProps & { shar
           <Edges of={b} chosen={i === chosen} lit={i === lit} line={i === chosen ? "stroke-gold" : i === lit ? "stroke-glow" : "stroke-[#f2d79566]"} />
         </button>
       ))}
+      {/* Shown while the mouse is on the photo, and always where there is no mouse, as on a large tablet. */}
+      {wide && onEnlarge && (
+        <button type="button" aria-label={`Show row ${row.shelf} full screen`} title="Full screen" onClick={onEnlarge}
+          className="plate absolute top-2 right-2 z-2 grid size-10 place-items-center rounded-[4px] text-sepia opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[21px] fill-none stroke-current stroke-[2.2] [stroke-linecap:round] [stroke-linejoin:round]"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg>
+        </button>
+      )}
     </div>
   );
 }
