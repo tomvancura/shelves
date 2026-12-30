@@ -18,6 +18,7 @@ export interface Failed { failed: true; more?: boolean }
 export interface Doc {
   key: string; title: string; subtitle?: string; author_name?: string[];
   first_publish_year?: number; cover_i?: number; edition_count?: number;
+  editions?: { docs?: { title?: string; subtitle?: string; cover_i?: number }[] }; // the ones that fit the search, if asked for
 }
 
 // A book as the find-books function returns it.
@@ -186,11 +187,11 @@ export function fromGoogle(book: Query, volumes: Volume[]): Result {
 
 /* Asking Open Library, one request at a time */
 let turn: Promise<unknown> = Promise.resolve(), last = 0;
-function ask(q: string, limit: number): Promise<Doc[]> {
+function ask(q: string, limit: number, fields = FIELDS): Promise<Doc[]> {
   const run = turn.then(async () => {
     await new Promise(done => setTimeout(done, Math.max(0, last + GAP - Date.now())));
     last = Date.now();
-    const res = await fetch(`${API}?${new URLSearchParams({ q, fields: FIELDS, limit: String(limit) })}`, { signal: AbortSignal.timeout(20000) });
+    const res = await fetch(`${API}?${new URLSearchParams({ q, fields, limit: String(limit) })}`, { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error("Open Library " + res.status);
     const docs: Doc[] = (await res.json()).docs || [];
     return docs.map(d => ({ ...d, title: readable(d.title || ""), subtitle: readable(d.subtitle || ""), author_name: d.author_name?.map(readable) }));
@@ -261,4 +262,29 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
       tell(b, r);
     } catch { tell(b, r.options.length ? { ...r, partial: true } : { failed: true }); }
   }
+}
+
+/* Looking a book up by its ISBN, from the barcode on its back cover */
+// The ISBN in a barcode, or nothing if it is on something else. 979-0 is for sheet music.
+export function isbnIn(code: string) {
+  if (!/^97(8|9(?!0))\d{10}$/.test(code)) return null;
+  const sum = [...code].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0);
+  return sum % 10 ? null : code;
+}
+const EDITION = `${FIELDS},editions,editions.title,editions.subtitle,editions.cover_i`;
+// The book with this ISBN, or null if neither catalogue has it. Fails if it wasn't found and one of them couldn't be asked.
+// The title and cover are those of the edition in hand, as a translation has another title than the original.
+export async function byIsbn(isbn: string, search: Search): Promise<Match | null> {
+  let failed: unknown;
+  try {
+    const [d] = await ask(`isbn:${isbn}`, 1, EDITION), edition = d?.editions?.docs?.[0];
+    const title = readable(edition?.title || "") || d?.title;
+    if (title) return { title, author: joinAuthors(d.author_name || []), year: d.first_publish_year || null, cover: edition?.cover_i || d.cover_i || null, ol: d.key, byAuthor: true };
+  } catch (e) { failed = e; }
+  try {
+    const v = (await search(`isbn:${isbn}`)).find(v => v.id && v.title);
+    if (v) return { title: readable(v.title), author: joinAuthors(v.authors.map(readable)), year: Number(/^\d{4}/.exec(v.date)?.[0]) || null, gb: v.id, gcover: v.cover, byAuthor: true };
+  } catch (e) { failed ??= e; }
+  if (failed) throw failed;
+  return null;
 }

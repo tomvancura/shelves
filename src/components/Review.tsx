@@ -5,11 +5,12 @@ import { byline } from "../authors.ts";
 import { asked, hasPlace, listed, plural } from "../books.ts";
 import { googleUrl, recordUrl, sourceId, type Match } from "../lookup.ts";
 import { drawBook, toJpeg } from "../photo.ts";
-import { accept, addMissed, again, agreed, alone, back, begin, choose, drop, forLater, giveUp, goTo, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
+import { accept, addMissed, again, agreed, alone, back, begin, choose, drop, forLater, giveUp, goTo, identify, keep, label, lookAgain, markReadable, markUnclear, parts, postpone, progress, split, standing, summary, turn, type Draft, type DraftBook, type Text } from "../review.ts";
 import { isShared } from "../sharing.ts";
 import type { Sharing } from "../types.ts";
 import { Authors } from "./Authors.tsx";
 import { pointAt } from "./Crop.tsx";
+import { canScan, IsbnScanner } from "./IsbnScanner.tsx";
 import { EDGES, Edges, foot, outlined, tapped } from "./Outline.tsx";
 import { Button, CategorySelect, Cover, Field, Input, OpenLibraryLogo, PoweredByGoogle, toTop } from "./ui.tsx";
 
@@ -61,7 +62,7 @@ export function Review({ draft, onChange, say }: Props) {
   const book = draft.books[draft.n], placed = hasPlace(book);
   // What is being typed, any dividing lines and the open help belong to one book and are ignored once another is shown.
   const { typing } = draft, [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
-  const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), title = useRef<HTMLInputElement>(null);
+  const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), [scanning, setScanning] = useState(false), title = useRef<HTMLInputElement>(null);
   const text: Text = typing?.id === book.id ? typing : book, lines = cutting?.id === book.id ? cutting.lines : null;
   useLayoutEffect(() => { toTop(); }, [book.id, !lines]); // a new book, or its picture to split
 
@@ -128,6 +129,9 @@ export function Review({ draft, onChange, say }: Props) {
           <>
             <div aria-live="polite">
               <Question hint={hint}>{question}</Question>
+              {canScan && (!book.ok || book.unclear) && (
+                <Button className="mt-3 flex w-full items-center justify-center gap-2.5" onClick={() => setScanning(true)}><Barcode />Scan the barcode on its back</Button>
+              )}
               {!book.unclear && !fields && book.look?.failed && <Button look="link" onClick={() => go(lookAgain)}>Try again</Button>}
               {book.unclear && <Button look="link" onClick={() => {
                 flushSync(() => go(markReadable));
@@ -136,6 +140,7 @@ export function Review({ draft, onChange, say }: Props) {
               {waiting && <p className="mt-3 rounded-[6px] border border-line bg-paper px-3.5 py-3 text-mute"><b className="block font-serif text-lg/[1.2] text-ink">{book.title}</b>{book.author || "Unknown author"}</p>}
               {options && <Options options={options} google={google} more={more} chosen={chosen} none={!!book.look?.kept} onChoose={pick} />}
             </div>
+            {scanning && <IsbnScanner onClose={() => setScanning(false)} onFound={match => { setScanning(false); go(d => identify(d, book.id, match)); }} />}
             {fields && (
               <div className="mt-3 grid gap-2.5" onKeyDown={e => {
                 if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
@@ -166,6 +171,7 @@ export function Review({ draft, onChange, say }: Props) {
     </section>
   );
 }
+const Barcode = () => <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 flex-none fill-none stroke-current stroke-2"><path d="M3 5v14M7 5v14M10.5 5v14M15 5v14M18 5v14M21 5v14" /></svg>;
 const even = (n: number) => Array.from({ length: n }, (_, i) => (i + 1) / (n + 1));
 const pct = (v: number) => `${v * 100}%`;
 
@@ -183,6 +189,7 @@ function ask(book: DraftBook): { question: string; hint: string; options?: Match
   if (look.more && !look.options?.length) return { question: "Looking for this book…", hint: "It isn’t in Open Library, so Google Books is being checked.", waiting: true };
   if (look.options?.length || look.google?.length) {
     const { options = [], google = [], match, kept } = look;
+    if (match && look.isbn) return { question: "Matched", hint: "Found by the ISBN on its back cover.", options, google, chosen: match };
     if (match && book.auto) return { question: "Matched", hint: alone([book]) ? `No author was read, but this is the only book found, in ${agreed([book])}.` : `The title and author agree with ${agreed([book])}.`, options, google, chosen: match };
     return {
       question: "Which book is this?", options, google, more: !!look.more, chosen: match, fields: kept,

@@ -9,6 +9,11 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-30", title: "Scan a book’s barcode", notes: [
+    "When you check a scan and have to pull a book out to see what it is, tap Scan the barcode on its back and hold the barcode in front of the camera.",
+    "Shelves looks the book up by its ISBN, accepts it and moves on to the next one. If it’s the wrong book, tap Back.",
+    "Your browser asks once if Shelves may use the camera. The picture stays on your phone or computer.",
+  ] },
   { size: "small", date: "2026-12-30", title: "Book details over the photo", notes: [
     "When a row is full screen, clicking a book now opens its details on top of the photo, right where its label was. The photo no longer moves, and there is nothing to scroll.",
     "The details stay put until you close them with the × or Esc. Then you can point at other books again. You can also click another book to go straight to it.",
