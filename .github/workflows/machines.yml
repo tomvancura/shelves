@@ -1,0 +1,16 @@
+# Temporary: finds out which of GitHub's machines still start jobs for this repository.
+name: Machine test
+on:
+  push:
+    branches: [claude/project-thread-5fasle]
+permissions: {}
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm, ubuntu-slim, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - run: echo started
