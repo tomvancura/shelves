@@ -88,8 +88,9 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
   };
   const several = cases.length > 1; // the buttons then name them, so their boards can scroll away
   const [large, setLarge] = useState<string | null>(null), enlarged = pictured && rows.find(r => r.id === large && r.photo); // the row whose photo fills the screen
-  const card = (row: Row, index: number) => row.books[index] && (
-    <Card key={index} fixed={fixed} row={row} index={index} onClose={() => choose(row, index)}
+  const picked = enlarged && pick?.row === enlarged.id ? pick.index : -1;
+  const card = (row: Row, index: number, over = false) => row.books[index] && (
+    <Card key={index} over={over} fixed={fixed} row={row} index={index} onClose={() => choose(row, index)}
       onEdit={book => put(row, row.books.with(index, book))}
       onRemove={() => put(row, row.books.toSpliced(index, 1), null)} />
   );
@@ -138,31 +139,27 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
         </div>
       )}
       {enlarged && (
-        <Enlarged row={enlarged} onClose={() => setLarge(null)}>{pointed => {
-          const chosen = pick?.row === enlarged.id ? pick.index : -1;
-          return <>
-            <PhotoRow large shared={!!shared} row={enlarged} chosen={chosen} lit={pointed?.index ?? -1} onChoose={i => choose(enlarged, i)} say={say} />
-            <div className="mx-auto max-w-[760px]">{card(enlarged, chosen)}</div>
-          </>;
-        }}</Enlarged>
+        <Enlarged row={enlarged} card={card(enlarged, picked, true) || null} onBack={() => choose(enlarged, picked)} onClose={() => setLarge(null)}>{pointed =>
+          <PhotoRow large shared={!!shared} row={enlarged} chosen={picked} lit={pointed?.index ?? -1} onChoose={i => choose(enlarged, i)} say={say} />
+        }</Enlarged>
       )}
     </section>
   );
 }
 
-/* One row's photo over the whole window, with its books to point at and open as on the bookshelf */
-function Enlarged({ row, onClose, children }: { row: Row; onClose: () => void; children: (pointed: Pointed | null) => ReactNode }) {
+/* One row's photo over the whole window, with its books to point at as on the bookshelf. "card" is the opened book, which lies over the photo, and "onBack" closes only that. */
+function Enlarged({ row, card, onBack, onClose, children }: { row: Row; card: ReactNode; onBack: () => void; onClose: () => void; children: (pointed: Pointed | null) => ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => { if (!dialog.current!.open) dialog.current!.showModal(); }, []);
   return (
-    <dialog ref={dialog} aria-labelledby="enlarged" onClose={onClose} onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+    <dialog ref={dialog} aria-labelledby="enlarged" onClose={onClose} onCancel={e => { if (card) { e.preventDefault(); onBack(); } }} onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
       className="case m-auto max-h-[96dvh] w-fit max-w-[96vw] overflow-y-auto rounded-[4px] text-ink backdrop:bg-[#120a05d9]">
       <div className="p-3.5 pt-0">
         <div className="flex h-[52px] items-center justify-between gap-6 text-[#f3e6cd]">
           <h2 id="enlarged" className="text-[19px]/[1.2] text-[#ecd08c]">Bookshelf {row.bookcase}, row {row.shelf}<span className="ml-3 font-sans text-[15px] font-normal text-[#f3e6cd] opacity-75">{plural(row.books.length, "book")}</span></h2>
           <button type="button" aria-label="Close" onClick={() => dialog.current!.close()} className="-mr-2 grid size-11 place-items-center text-3xl/none">×</button>
         </div>
-        <Pointing rows={[row]}>{pointed => <div data-row={row.id}>{children(pointed)}</div>}</Pointing>
+        <Pointing rows={[row]} card={card}>{pointed => <div data-row={row.id}>{children(pointed)}</div>}</Pointing>
       </div>
     </dialog>
   );
@@ -284,25 +281,34 @@ function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }:
   );
 }
 
-/* The chosen book */
-interface CardProps { fixed: boolean; row: Row; index: number; onClose: () => void; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
-function Card({ fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
+/* The chosen book, under its row or, with "over", over the row's photo */
+interface CardProps { over: boolean; fixed: boolean; row: Row; index: number; onClose: () => void; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
+function Card({ over, fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
+  useLayoutEffect(() => {
+    if (!over) { box.current?.scrollIntoView({ block: "nearest" }); return; }
+    // It comes after all the books, so the keyboard is taken to it, and back to its book afterwards.
+    const own = box.current?.closest("dialog")?.querySelector<HTMLElement>(`[data-book="${index}"]`);
+    box.current?.focus({ preventScroll: true });
+    return () => own?.focus({ preventScroll: true });
+  }, [over, index]);
   return (
-    <div ref={box} className="relative clear my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]">
+    <div ref={box} {...over && { role: "group", tabIndex: -1, "aria-label": nameOf(book) }}
+      className={over ? "relative outline-none" : "relative clear my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]"}>
       {editing
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
         : (
-          <div className="text-mute">
-            <Cover of={book} className="float-right mb-2.5 ml-3.5 h-auto w-[84px]" />
-            <button type="button" aria-label="Close" onClick={onClose} className="absolute top-1 right-1 grid size-11 place-items-center text-2xl/none text-mute">×</button>
-            <h3 className="mb-1 pr-10 text-ink">{nameOf(book)}</h3>
-            <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
-            {book.unclear && <UnclearMark className="my-1.5 block" />}
-            <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
-            <RecordLink of={book} className="underline" />
-            {!fixed && <button type="button" className="-mb-2 block min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
+          <div className={`text-mute ${over ? "flex items-start gap-3 text-[15px]/[1.4]" : ""}`}>
+            <Cover of={book} className={over ? "h-auto w-[84px] flex-none" : "float-right mb-2.5 ml-3.5 h-auto w-[84px]"} />
+            <button type="button" aria-label="Close" onClick={onClose} className={`absolute grid size-11 place-items-center text-2xl/none text-mute ${over ? "-top-2.5 -right-2.5" : "top-1 right-1"}`}>×</button>
+            <div>
+              <h3 className="mb-1 pr-10 text-ink">{nameOf(book)}</h3>
+              <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
+              {book.unclear && <UnclearMark className="my-1.5 block" />}
+              <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
+              <RecordLink of={book} className="underline" />
+              {!fixed && <button type="button" className="-mb-2 block min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
+            </div>
           </div>
         )}
     </div>

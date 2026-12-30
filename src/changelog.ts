@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-30", title: "Book details over the photo", notes: [
+    "When a row is full screen, clicking a book now opens its details on top of the photo, right where its label was. The photo no longer moves, and there is nothing to scroll.",
+    "The details stay put until you close them with the × or Esc. Then you can point at other books again. You can also click another book to go straight to it.",
+  ] },
   { size: "small", date: "2026-12-30", title: "Calmer bookshelves on an iPad", notes: [
     "With an iPad or another tablet held sideways, all bookshelves now keep the same shade and size. Before, touching one darkened the others.",
     "Held upright, it still has one bookshelf in front, as on a phone. On a computer, pointing at a bookshelf still makes it stand out.",
