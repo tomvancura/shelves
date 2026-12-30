@@ -249,6 +249,7 @@ src/
 ├── review.ts       the steps of checking a scan
 ├── lookup.ts       finds books in Open Library and Google Books
 ├── books.ts        names and sorts books
+├── place.ts        the web address of each screen
 ├── photo.ts        cuts up the photo
 ├── export.ts       the file that Download gives, with zip.ts
 ├── changelog.ts    versions, in plain words
