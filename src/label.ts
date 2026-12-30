@@ -8,3 +8,7 @@ export function labelAt(mouse: { x: number; y: number }, size: { w: number; h: n
   };
   return { x: beside(mouse.x, size.w, screen.w), y: beside(mouse.y, size.h, screen.h) };
 }
+// The opened label is taller. It stays beside the pointer, and moves up only as far as it must to fit.
+export function openedAt(mouse: { x: number; y: number }, size: { w: number; h: number }, screen: { w: number; h: number }) {
+  return { x: labelAt(mouse, size, screen).x, y: Math.max(EDGE, Math.min(mouse.y + OFF, screen.h - EDGE - size.h)) };
+}
