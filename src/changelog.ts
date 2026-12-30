@@ -9,6 +9,10 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-30", title: "Search without the accents", notes: [
+    "You can leave out accents when you search: “capek” finds Karel Čapek, “bronte” finds Charlotte Brontë and “nesbo” finds Jo Nesbø.",
+    "It works the other way round too, so typing “Čapek” also finds a book saved as Capek.",
+  ] },
   { size: "new", date: "2026-12-29", title: "Download your books", notes: [
     "Open any library and tap Download to get one ZIP file with the photos of its rows and a list of its books. For every library at once, tap Download all books at the bottom of the main screen.",
     "The list opens in Excel, Numbers and Google Sheets. It has each book’s title, author, category and year, and where it stands.",
