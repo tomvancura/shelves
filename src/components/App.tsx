@@ -7,6 +7,7 @@ import { sharedRows } from "../export.ts";
 import { forgetReview, keepReview, keptReview } from "../kept.ts";
 import { lookUp } from "../lookup.ts";
 import { reopen } from "../photo.ts";
+import { addressOf, keepPlace, placeIn, takePlace, usePlace, type Page } from "../place.ts";
 import { isNew, tourSeen } from "../tour.ts";
 import { googleFinished, lookFinished, lookStarted, newId, forLater, pack, toLookUp, toSave, type Draft, type Kept } from "../review.ts";
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
@@ -29,7 +30,8 @@ import { BackBar, Button, PhotoButton, toTop } from "./ui.tsx";
 type Session = { at: "opening" } | { at: "signin"; text: string; email?: string } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
 
 const reload = () => location.reload();
-const leave = async () => { await api.signOut(); reload(); };
+const afresh = () => location.assign(location.pathname);
+const leave = async () => { await api.signOut(); afresh(); };
 
 // Everything about other people. It can change while the app is open.
 interface Others { shared: SharedLibrary[]; sharing: Sharing[]; people: PeopleLists | null }
@@ -92,7 +94,7 @@ export function App() {
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), unclear: false, book: null });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
-  const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | "download" | null>(null); // a page open over the library or home screen
+  const [wanted, setPage] = useState<Page | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "1" });
   const [touring, setTouring] = useState(false);
@@ -105,19 +107,37 @@ export function App() {
     return () => clearTimeout(timer);
   }, [leaving]);
 
+  // Shows the screen that an address is for. Gives what to say if it isn't there.
+  const show = (address: string, own: Shelves, { shared, sharing }: Omit<Others, "people">) => {
+    const to = placeIn(address), at = to.library, theirs = shared.find(l => l.id === at?.from), room = norm(theirs?.room ?? at?.room);
+    const rows = rowsIn(theirs?.shelves ?? own, room), first = rows[0]?.bookcase ?? 1, missing = !!at && !(at.from ? theirs : rows.length || sharingOf(sharing, room));
+    setPage(missing ? null : to.page ?? null);
+    if (at && !missing) {
+      const bookcase = rows.some(r => r.bookcase === at.bookcase) ? at.bookcase! : first;
+      setLibrary(l => l && l.from === at.from && l.room === room && (!at.bookcase || l.bookcase === bookcase) ? l
+        : { room, bookcase, pick: null, from: at.from, jump: bookcase === first ? undefined : Date.now() });
+    } else if (!to.page) {
+      setLibrary(null);
+      setHome(h => addressOf({ home: h }) === addressOf(to) ? h : { ...h, ...to.home, book: null });
+    }
+    return missing ? "That library isn’t here. It may have been removed, or is no longer shared with you." : "";
+  };
+
   const begun = useRef(false);
   useEffect(() => {
     if (begun.current) return;
     begun.current = true;
-    if (PREVIEW) document.title = "Shelves preview";
     enter().then(r => {
       let note = "";
       if ("gate" in r) setSession({ at: "gate", gate: r.gate });
-      else if ("signin" in r) setSession({ at: "signin", text: r.signin, email: r.email });
+      else if ("signin" in r) {
+        keepPlace(location.hash);
+        setSession({ at: "signin", text: r.signin, email: r.email });
+      }
       else {
-        const l = r.others.shared.find(x => x.id === r.kept);
+        const l = r.others.shared.find(x => x.id === r.kept), later = takePlace(), missing = show(location.hash || later, r.shelves, r.others);
         if (l) setLibrary({ room: norm(l.room), bookcase: rowsIn(l.shelves, norm(l.room))[0]?.bookcase ?? 1, pick: null, from: l.id });
-        note = r.note ?? (l ? `${l.owner}’s library is now in your Shelves${canEdit(l) ? "" : ", under Shared with you"}.` : "");
+        note = r.note ?? (l ? `${l.owner}’s library is now in your Shelves${canEdit(l) ? "" : ", under Shared with you"}.` : missing);
         setShelves(r.shelves);
         setOthers(r.others);
         setSession({ at: "open", user: r.user, manages: r.manages });
@@ -148,6 +168,7 @@ export function App() {
   // The open library, if it is someone else's. When it is no longer shared, the main screen says so.
   const from = shared.find(l => l.id === library?.from), lost = open && !!library?.from && !from;
   const fixed = !!from && !canEdit(from), rows = from?.shelves ?? shelves; // fixed: only to look at
+  const page = (wanted === "people" && !people) || (wanted === "costs" && !manages) || (wanted === "share" && !(library && !from && sharingOf(sharing, library.room))) ? null : wanted;
   const name = library ? from?.room ?? rowsIn(shelves, library.room)[0]?.room ?? sharingOf(sharing, library.room)?.room ?? "" : "";
   useEffect(() => {
     if (!lost) return;
@@ -167,7 +188,7 @@ export function App() {
   useLayoutEffect(() => {
     toTop();
     if (document.activeElement === document.body) pane.current?.focus({ preventScroll: true });
-  }, [screen]);
+  }, [screen, screen === "library" && (library?.from ?? library?.room)]);
 
   const pickPhoto = async (file: File) => {
     let image: ImageBitmap, copy: Blob;
@@ -286,6 +307,7 @@ export function App() {
   const closePage = () => { say(""); setPage(null); };
   const openLibrary = (at: LibraryState, l?: SharedLibrary) => {
     say("");
+    setPage(null);
     setLibrary({ ...at, from: l?.id });
     if (l?.fresh) api.openedLibrary(l.id).then(refresh).catch(() => {});
   };
@@ -302,7 +324,7 @@ export function App() {
 
   let body: ReactNode = null, bar: ReactNode = null;
   if (session.at === "gate") body = <Gate {...session.gate} />;
-  else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={() => location.assign(location.pathname)} />; // starts afresh, signed in
+  else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={afresh} />;
   else if (session.at === "open") {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} sharing={sharing} start={start} onStart={setStart} onRead={d => { endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
@@ -331,7 +353,7 @@ export function App() {
     } else if (library && !lost && !gone) {
       bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
-        <Library shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} photos={photos} onState={setLibrary} say={say}
+        <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} photos={photos} onState={setLibrary} say={say}
           onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
       );
     } else {
@@ -371,6 +393,23 @@ export function App() {
     discard();
     if (leaving === "home") goHome();
   };
+  // The browser's Back does the same: a review waits, and a photo that hasn't been read takes a second go.
+  usePlace(open ? addressOf({ scan: !!scanning, page, library, home }) : null, address => {
+    if (saving) return false;
+    if (photo && !leaving) { setLeaving("back"); return false; }
+    if (photo) discard();
+    else if (draft) {
+      setPending(pack(draft));
+      setDraft(null);
+    }
+    setLeaving(null);
+    setReplacing(false);
+    say(show(address, shelves, { shared, sharing }));
+    return true;
+  });
+  const titles: Record<Page, string> = { changes: "Recent changes", changelog: "Changelog", people: "People", costs: "Costs", download: "Download all books", share: `Sharing ${name}` };
+  const title = !open ? "" : scanning ? "New row" : page ? titles[page] : library ? name : addressOf({ home }) ? "Catalogue" : "";
+  useEffect(() => { document.title = [title, PREVIEW ? "Shelves preview" : "Shelves"].filter(Boolean).join(" · "); }, [title]);
   const photoButton = "min-h-[42px]! py-2! max-sm:px-3.5! max-[389px]:px-2.5! max-[389px]:text-sm! max-[359px]:px-1.5! max-[359px]:text-xs!";
   const action = checking || (photo && leaving)
     ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>

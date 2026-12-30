@@ -41,7 +41,7 @@ export function Strip({ cases, at, jump, photos, onMove, onJump, children }: Pro
   useEffect(() => {
     let width = strip.current!.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (strip.current!.clientWidth === width) return; // only the height changed
+      if (!strip.current || strip.current.clientWidth === width) return; // it has just gone, or only its height changed
       width = strip.current!.clientWidth;
       latest.current(false);
     });

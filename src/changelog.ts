@@ -9,6 +9,12 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-30", title: "Every screen has its own address", notes: [
+    "Your browser’s Back and Forward buttons now move between the screens of Shelves. Before, Back left Shelves altogether.",
+    "Reloading the page keeps you where you were: in the same library and bookshelf, or with the same search in the catalogue.",
+    "You can bookmark a library, or open it in a second tab. The address only opens it for people who can already see it. To show it to others, use Share.",
+    "Going back while you check a scan keeps your review, so you can resume it from the main screen.",
+  ] },
   { size: "new", date: "2026-12-30", title: "Bookshelves side by side", notes: [
     "The bookshelves of a library now stand in a row, so you can see more than one at a time.",
     "On a computer they use the width of the window. Point at a bookshelf to make it stand out, drag to move along the row, or click a bookshelf’s number to bring it to the middle.",
