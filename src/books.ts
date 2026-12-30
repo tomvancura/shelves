@@ -1,4 +1,5 @@
 // Naming, sorting and colouring books and rows.
+import deburr from "lodash/deburr.js"; // only this function, not all of lodash
 import { authorsOf } from "./authors.ts";
 import { plain } from "./lookup.ts";
 import { bounds, rectangle, tidyCorners } from "./shape.ts";
@@ -69,11 +70,14 @@ export type Arrangement = "title" | "author" | "category" | "year" | "room" | "o
 export interface Entry { book: Book; row: Row; index: number; library?: SharedLibrary; under?: string } // with a library if it is someone else's, and under one author of several
 // Names one book in the catalogue. The title is part of it, so that a change to the row can't put another book in its place.
 export const entryKey = ({ book, row, index, library, under }: Entry) => JSON.stringify([library?.id, row.id, index, book.title, under]);
+// Accents don't matter in a search: "capek" finds Čapek, and "čapek" finds Capek. Most letters come apart into a plain one and
+// its accent. deburr knows those that don't, such as ł, ø and ß, but on its own it misses many that do, such as ễ and ș.
+const unaccented = (s: string) => deburr(s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")).toLowerCase();
 export function search(shelves: Shelves, text: string, library?: SharedLibrary): Entry[] {
-  const q = norm(text);
+  const q = unaccented(text).trim();
   return Object.entries(shelves)
     .flatMap(([id, s]) => s.books.map((book, index) => ({ book, row: { ...s, id }, index, library })))
-    .filter(({ book: b }) => `${nameOf(b)} ${b.author ?? ""} ${b.category ?? ""} ${b.unclear ? "unclear" : ""}`.toLowerCase().includes(q));
+    .filter(({ book: b }) => unaccented(`${nameOf(b)} ${b.author ?? ""} ${b.category ?? ""} ${b.unclear ? "unclear" : ""}`).includes(q));
 }
 // One entry for each author, so that opening a book in one place doesn't open it in the others.
 const underEach = (e: Entry): Entry[] => {
