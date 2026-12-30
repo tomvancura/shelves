@@ -5,11 +5,10 @@ import { Button } from "./ui.tsx";
 
 export const canScan = !!navigator.mediaDevices?.getUserMedia; // only over a secure connection
 const PAUSE = 150; // between two looks at the picture, so that the phone stays cool
-const SHOWN = 1100; // how long the book that was found is shown before moving on
 
 type Step = { at: "starting" | "looking" } | { at: "asking" | "missing" | "failed"; isbn: string } | { at: "found"; match: Match } | { at: "blocked"; text: string };
 
-/* The camera over the whole screen, with a frame to hold the barcode in. A book that is found is accepted by itself. */
+/* The camera over the whole screen, with a frame to hold the barcode in. A book that is found is only taken once the person says so. */
 export function IsbnScanner({ onFound, onClose }: { onFound: (match: Match) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), video = useRef<HTMLVideoElement>(null), [step, setStep] = useState<Step>({ at: "starting" });
   useLayoutEffect(() => { if (!dialog.current!.open) dialog.current!.showModal(); }, []);
@@ -57,14 +56,6 @@ export function IsbnScanner({ onFound, onClose }: { onFound: (match: Match) => v
     return () => { over = true; };
   }, [step]);
 
-  const done = useRef(onFound);
-  useLayoutEffect(() => { done.current = onFound; });
-  useEffect(() => {
-    if (step.at !== "found") return;
-    const timer = setTimeout(() => done.current(step.match), SHOWN);
-    return () => clearTimeout(timer);
-  }, [step]);
-
   const seen = step.at === "asking" || step.at === "found";
   return (
     <dialog ref={dialog} aria-labelledby="scanner" onClose={onClose} className="m-auto h-dvh max-h-none w-screen max-w-none overflow-hidden bg-black text-[#f3e6cd] sm:h-[min(720px,94dvh)] sm:w-[min(560px,94vw)] sm:rounded-[6px] backdrop:bg-[#120a05d9]">
@@ -90,6 +81,12 @@ export function IsbnScanner({ onFound, onClose }: { onFound: (match: Match) => v
           {step.at === "missing" && <p>No book catalogue has ISBN {step.isbn}. Close this and type the title instead.</p>}
           {step.at === "failed" && <p>ISBN {step.isbn} couldn’t be looked up. Check your connection.</p>}
           {step.at === "blocked" && <p>{step.text}</p>}
+          {step.at === "found" && (
+            <div className="flex gap-2.5 *:flex-1 max-sm:*:px-3!">
+              <Button className="text-ink" onClick={() => setStep({ at: "looking" })}>Scan again</Button>
+              <Button look="go" onClick={() => onFound(step.match)}>Use this book</Button>
+            </div>
+          )}
           {step.at === "missing" && <Button look="go" onClick={() => setStep({ at: "looking" })}>Scan again</Button>}
           {step.at === "failed" && <Button look="go" onClick={() => setStep({ at: "asking", isbn: step.isbn })}>Try again</Button>}
         </div>

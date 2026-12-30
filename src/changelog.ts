@@ -11,7 +11,7 @@ export interface Release { size: Size; date: string; title: string; notes: strin
 const RELEASES: Release[] = [
   { size: "new", date: "2026-12-30", title: "Scan a book’s barcode", notes: [
     "When you check a scan and have to pull a book out to see what it is, tap Scan the barcode on its back and hold the barcode in front of the camera.",
-    "Shelves looks the book up by its ISBN, accepts it and moves on to the next one. If it’s the wrong book, tap Back.",
+    "Shelves looks the book up by its ISBN and shows you what it found. Tap Use this book to accept it and go on to the next one, or Scan again if it’s the wrong one.",
     "Your browser asks once if Shelves may use the camera. The picture stays on your phone or computer.",
   ] },
   { size: "small", date: "2026-12-30", title: "Book details over the photo", notes: [
