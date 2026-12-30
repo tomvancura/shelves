@@ -65,6 +65,15 @@ export function nextFreeRow(shelves: Shelves, room: string, bookcase: number) {
   return rows.length ? Math.max(...rows.map(s => s.shelf)) + 1 : 1;
 }
 
+// What a new library is called until it is given a name. Never one that is there already, as its rows would be replaced.
+export function newRoom(rooms: string[]) {
+  const taken = new Set(rooms.map(norm));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? "Home" : `Home ${n}`;
+    if (!taken.has(norm(name))) return name;
+  }
+}
+
 /* Catalogue */
 export type Arrangement = "title" | "author" | "category" | "year" | "room" | "owner";
 export interface Entry { book: Book; row: Row; index: number; library?: SharedLibrary; under?: string } // with a library if it is someone else's, and under one author of several

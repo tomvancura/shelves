@@ -12,6 +12,7 @@ const looks = {
   plain: `${control} font-semibold`,
   go: "leather inline-flex min-h-[46px] items-center justify-center rounded-[5px] px-5 py-2.5 text-base/[1.2] font-semibold text-cream",
   link: "min-h-[46px] py-2.5 text-base/[1.2] font-semibold underline underline-offset-3",
+  bare: "", // drawn by what is in it
 };
 
 export function Button({ look = "plain", className = "", ...rest }: ComponentProps<"button"> & { look?: keyof typeof looks }) {
