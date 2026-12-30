@@ -8,7 +8,7 @@ const finds = (text: string, title: string, author = "") =>
 test("a search finds letters with and without their accents, both ways", () => {
   for (const [accented, bare] of [
     ["Karel Čapek", "Karel Capek"], ["Charlotte Brontë", "Charlotte Bronte"], ["Antonín Dvořák", "Antonin Dvorak"], ["Stanisław Lem", "Stanislaw Lem"],
-    ["Jo Nesbø", "Jo Nesbo"], ["Đorđe", "Dorde"], ["Nguyễn Du", "Nguyen Du"], ["Günter Graß", "Gunter Grass"], ["Æsop", "Aesop"],
+    ["Jo Nesbø", "Jo Nesbo"], ["Đorđe", "Dorde"], ["Nguyễn Du", "Nguyen Du"], ["Günter Graß", "Gunter Grass"], ["Straße", "Strasse"], ["STRAẞE", "Strasse"], ["Mircea Cărtărescu, Ștefan", "Mircea Cartarescu, Stefan"], ["Æsop", "Aesop"],
     ["Halldór Þórðarson", "Halldor Thordarson"], ["Işık", "Isik"], ["İstanbul", "Istanbul"], ["Jun’ichirō Tanizaki", "Jun’ichiro Tanizaki"],
   ]) {
     for (const typed of [bare, accented, bare.toLowerCase(), accented.toUpperCase(), accented.normalize("NFD")]) {

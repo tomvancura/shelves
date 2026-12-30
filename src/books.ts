@@ -1,5 +1,5 @@
 // Naming, sorting and colouring books and rows.
-import removeAccents from "remove-accents";
+import deburr from "lodash/deburr.js"; // only this function, not all of lodash
 import { authorsOf } from "./authors.ts";
 import { plain } from "./lookup.ts";
 import { bounds, rectangle, tidyCorners } from "./shape.ts";
@@ -71,8 +71,8 @@ export interface Entry { book: Book; row: Row; index: number; library?: SharedLi
 // Names one book in the catalogue. The title is part of it, so that a change to the row can't put another book in its place.
 export const entryKey = ({ book, row, index, library, under }: Entry) => JSON.stringify([library?.id, row.id, index, book.title, under]);
 // Accents don't matter in a search: "capek" finds Čapek, and "čapek" finds Capek. Most letters come apart into a plain one and
-// its accent. remove-accents knows those that don't, such as ł and ø, except for ß.
-const unaccented = (s: string) => removeAccents(s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")).toLowerCase().replaceAll("ß", "ss");
+// its accent. deburr knows those that don't, such as ł, ø and ß, but on its own it misses many that do, such as ễ and ș.
+const unaccented = (s: string) => deburr(s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")).toLowerCase();
 export function search(shelves: Shelves, text: string, library?: SharedLibrary): Entry[] {
   const q = unaccented(text).trim();
   return Object.entries(shelves)
