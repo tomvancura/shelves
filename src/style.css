@@ -100,6 +100,7 @@
   /* Several bookshelves in a row, across the whole window. There is space at both ends, so that the first and last can be centred too. */
   .pane:has(.strip) { container-type: inline-size; } /* so that 100cqw is its width without the scroll bar */
   .strip {
+    --gap: 0px;
     position: relative;
     display: flex;
     align-items: flex-start;
@@ -122,13 +123,19 @@
     .lit { z-index: 1; }
     .stand:not(.lit) > .case { filter: brightness(.5); transform: translateX(5%) scale(.94); }
     .lit ~ .stand > .case { transform: translateX(-5%) scale(.94); }
+    /* On a tablet they all look alike, and stand apart. */
+    @media (hover: none) and (min-width: 640px) and (min-height: 501px) {
+      --gap: 24px;
+      .stand > .case { filter: none !important; transform: none !important; }
+    }
   }
-  /* With a mouse, the one pointed at stands out, or else the one chosen by its number. */
-  .strip.wide {
-    cursor: grab;
-    &:active { cursor: grabbing; }
-    &:has(.stand:hover) .stand:not(:hover) > .case, &:not(:has(.stand:hover)):has(.lit) .stand:not(.lit) > .case { filter: brightness(.55); }
-    .stand:hover > .case, &:not(:has(.stand:hover)) .lit > .case { transform: scale(1.012); box-shadow: 0 14px 34px #000a; }
+  .strip.wide { cursor: grab; &:active { cursor: grabbing; } }
+  /* With a mouse, the one pointed at stands out, or else the one chosen by its number. A touch screen has nothing to point with, so there they stay alike. */
+  @media (hover: hover) {
+    .strip.wide {
+      &:has(.stand:hover) .stand:not(:hover) > .case, &:not(:has(.stand:hover)):has(.lit) .stand:not(.lit) > .case { filter: brightness(.55); }
+      .stand:hover > .case, &:not(:has(.stand:hover)) .lit > .case { transform: scale(1.012); box-shadow: 0 14px 34px #000a; }
+    }
   }
   .cornice {
     background: var(--grain), linear-gradient(#8a5c37 0 2px, #6b4425 2px 32px, #7a4e2c 32px 34px, #3a220e);
