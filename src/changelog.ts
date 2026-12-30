@@ -9,6 +9,11 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "new", date: "2026-12-29", title: "Download your books", notes: [
+    "Open any library and tap Download to get one ZIP file with the photos of its rows and a list of its books. For every library at once, tap Download all books at the bottom of the main screen.",
+    "The list opens in Excel, Numbers and Google Sheets. It has each book’s title, author, category and year, and where it stands.",
+    "This works for libraries that others share with you too, and for public links. You get their photos only if you can see them in Shelves.",
+  ] },
   { size: "small", date: "2026-12-29", title: "Shorter sign-in codes", notes: [
     "The code we email you to sign in now has 6 digits.",
     "The email is worded so that an iPhone can more easily spot the code and offer it above the keyboard. This needs your email to be set up in Apple’s Mail app.",

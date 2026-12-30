@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, PREVIEW } from "../api.ts";
-import { asked, idFor, isStale, norm, reason, rowsIn, type Row } from "../books.ts";
+import { asked, idFor, isStale, norm, reason, roomKeys, rowsIn, type Row } from "../books.ts";
 import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
 import { rowOf } from "../changes.ts";
+import { sharedRows } from "../export.ts";
 import { forgetReview, keepReview, keptReview } from "../kept.ts";
 import { lookUp } from "../lookup.ts";
 import { reopen } from "../photo.ts";
@@ -13,6 +14,7 @@ import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
 import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
+import { Download } from "./Download.tsx";
 import { Home, HomeBar, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { People } from "./People.tsx";
@@ -90,7 +92,7 @@ export function App() {
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
   const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), unclear: false, book: null });
   const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(false);
-  const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | null>(null); // a page open over the library or home screen
+  const [page, setPage] = useState<"changes" | "changelog" | "people" | "costs" | "share" | "download" | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "" });
   const [touring, setTouring] = useState(false);
@@ -323,6 +325,9 @@ export function App() {
       const s = sharingOf(sharing, library.room)!;
       bar = <BackBar to={s.room} title="Sharing" onBack={closePage} />;
       body = <Share key={s.id} sharing={s} mine={session.user.email} onChanged={refresh} />;
+    } else if (page === "download") {
+      bar = <BackBar to="Back" title="Download all books" onBack={closePage} />;
+      body = <Download rows={[...roomKeys(shelves).flatMap(r => rowsIn(shelves, r)), ...shared.flatMap(sharedRows)]} name="Shelves" />;
     } else if (library && !lost && !gone) {
       bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
@@ -383,6 +388,7 @@ export function App() {
             <p className="flex flex-wrap gap-x-5">
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
               <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changelog")}>Changelog</Button>
+              {!library && [shelves, ...shared.map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length)) && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("download")}>Download all books</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
               {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("costs")}>Costs</Button>}
             </p>

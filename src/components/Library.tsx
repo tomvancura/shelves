@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
+import { sharedRows } from "../export.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { Authors } from "./Authors.tsx";
+import { Download } from "./Download.tsx";
 import { Edges, outlined, tapped } from "./Outline.tsx";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
@@ -70,7 +72,7 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
     const frame = requestAnimationFrame(() => list.current?.querySelector("[data-book][aria-expanded=true]")?.scrollIntoView({ block: "center", inline: "center" }));
     return () => cancelAnimationFrame(frame);
   }, []);
-  const fixed = !!shared && !canEdit(shared);
+  const fixed = !!shared && !canEdit(shared), [downloading, setDownloading] = useState(false);
   const several = cases.length > 1; // the pressed button then names the bookshelf, so its board can scroll away
 
   const choose = (row: string, index: number) => onState({ ...state, bookcase, pick: pick?.row === row && pick.index === index ? null : { row, index } });
@@ -82,10 +84,13 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
   };
   return (
     <section>
-      <div className="flex items-center justify-between gap-3 text-[15px]/[1.4] text-mute">
-        <p>{plural(countBooks(rows), "book")}. {shared ? fixed ? "You can look, not change." : "You can edit." : `${status(sharing)}.`}</p>
-        {keep ?? (shared ? <Leave onLeave={onLeave} /> : sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>)}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px]/[1.4] text-mute">
+        <p className="mr-auto">{plural(countBooks(rows), "book")}. {shared ? fixed ? "You can look, not change." : "You can edit." : `${status(sharing)}.`}</p>
+        {!shared && sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>}
+        {countBooks(rows) > 0 && <Button aria-expanded={downloading} className="h-[38px] min-h-0! flex-none py-0! text-ink aria-expanded:border-deep aria-expanded:bg-oak aria-expanded:text-ivory" onClick={() => setDownloading(!downloading)}>Download</Button>}
+        {shared && <div className="max-sm:basis-full">{keep ?? <Leave onLeave={onLeave} />}</div>}
       </div>
+      {downloading && <Download className="mt-3" rows={shared ? sharedRows(shared) : rows} name={rows[0]?.room ?? ""} />}
       {!rows.length ? (
         <Panel className="mt-3.5 text-center">
           <h3>Nothing on these shelves</h3>
