@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Tidier Google suggestions",
+  "notes": [
+    "While you check a scan, the suggestions now sit under the name of the catalogue they come from: Open Library or Google Books.",
+    "Suggestions from Google Books now line up with the others, with the link inside each one, and more of them show a cover."
+  ]
+}

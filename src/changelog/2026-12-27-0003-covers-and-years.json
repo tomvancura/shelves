@@ -1,0 +1,9 @@
+{
+  "size": "new",
+  "title": "Covers and years",
+  "notes": [
+    "After a scan, Shelves looks up each book in Open Library, a free online catalogue, and adds its cover and the year it first came out.",
+    "When it isn’t sure, it offers up to three suggestions to choose from.",
+    "Categories now come from one tidy list, and the catalogue can be arranged by year."
+  ]
+}

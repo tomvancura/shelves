@@ -1,0 +1,8 @@
+{
+  "size": "new",
+  "title": "Easier checking after a scan",
+  "notes": [
+    "Shelves now asks one simple question at a time about each book, and shows other choices only when you need them.",
+    "Go back to any book you have already checked."
+  ]
+}

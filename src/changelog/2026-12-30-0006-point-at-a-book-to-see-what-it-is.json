@@ -1,0 +1,8 @@
+{
+  "size": "new",
+  "title": "Point at a book to see what it is",
+  "notes": [
+    "On a computer, point at any book on a bookshelf. It lights up, and a label beside the mouse shows its cover, title, author, year and category.",
+    "This works in Photos and in Drawn. Clicking a book still opens it."
+  ]
+}

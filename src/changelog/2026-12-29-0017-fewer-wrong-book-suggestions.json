@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Fewer wrong book suggestions",
+  "notes": [
+    "Shelves no longer suggests books that only share a few common words with the one on your shelf.",
+    "It searches longer for the right title, and keeps volumes and years apart."
+  ]
+}

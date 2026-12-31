@@ -1,0 +1,9 @@
+{
+  "size": "new",
+  "title": "Look after a library together",
+  "notes": [
+    "Let someone edit a library you share, so they can add, change and remove books too.",
+    "Recent changes shows who changed what, and the owner can undo it.",
+    "If two people change the same row, Shelves tells you instead of quietly replacing the other person’s work."
+  ]
+}

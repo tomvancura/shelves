@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "Confirm a scanned book first",
+  "notes": [
+    "Scan book now shows you the book it found before anything changes. Tap Use this book to check it out or return it, or Scan again if it’s the wrong one."
+  ]
+}

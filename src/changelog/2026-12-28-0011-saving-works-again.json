@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "Saving works again",
+  "notes": [
+    "Fixed a problem that stopped new rows and edits from being saved."
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Search without the accents",
+  "notes": [
+    "You can leave out accents when you search: “capek” finds Karel Čapek, “bronte” finds Charlotte Brontë and “nesbo” finds Jo Nesbø.",
+    "It works the other way round too, so typing “Čapek” also finds a book saved as Capek."
+  ]
+}

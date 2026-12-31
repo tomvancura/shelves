@@ -1,0 +1,8 @@
+{
+  "size": "new",
+  "title": "More books found",
+  "notes": [
+    "When Open Library doesn’t seem to have a book you scanned, Shelves now looks in Google Books too. Its suggestions are listed below the others, and you choose.",
+    "For this, the book’s title and author are sent to Google, but nothing about you or your library."
+  ]
+}

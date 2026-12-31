@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Shorter sign-in codes",
+  "notes": [
+    "The code we email you to sign in now has 6 digits.",
+    "The email is worded so that an iPhone can more easily spot the code and offer it above the keyboard. This needs your email to be set up in Apple’s Mail app."
+  ]
+}
