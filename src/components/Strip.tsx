@@ -60,7 +60,7 @@ export function Strip({ rows, cases, at, jump, photos, onMove, onJump, children 
   // Swiped from far down a tall bookshelf to a short one, its last row is brought back into view.
   useEffect(() => {
     if (wide || !byHand.current) return;
-    const bottom = stands()[cases.indexOf(at)].getBoundingClientRect().bottom, up = { top: bottom - innerHeight + 70, behavior: "smooth" } as const;
+    const bottom = stands()[cases.indexOf(at)].getBoundingClientRect().bottom, up = { top: bottom - innerHeight + 106, behavior: "smooth" } as const;
     if (bottom < innerHeight / 2) { document.querySelector("main")?.scrollBy(up); scrollBy(up); }
   }, [at]);
 
