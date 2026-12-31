@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "The row keeps its shape",
+  "notes": [
+    "While you check a scan, the picture of the row at the top is no longer squashed if the row is tall."
+  ]
+}

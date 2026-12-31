@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "No more stray code in suggestions",
+  "notes": [
+    "Some suggested titles and authors showed bits of code, such as “Homer&nbsp;”. They now read as they should."
+  ]
+}

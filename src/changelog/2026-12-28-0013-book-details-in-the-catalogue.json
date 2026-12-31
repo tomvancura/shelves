@@ -1,0 +1,8 @@
+{
+  "size": "new",
+  "title": "Book details in the catalogue",
+  "notes": [
+    "Tap a book in the catalogue to see its details right there, without leaving the list.",
+    "From there you can edit the book, or go to its place on the bookshelf."
+  ]
+}

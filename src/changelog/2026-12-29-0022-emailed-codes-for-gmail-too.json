@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Emailed codes for Gmail too",
+  "notes": [
+    "You can now sign in with a code sent to a Gmail address. Before, Gmail addresses had to use Sign in with Google, which still works.",
+    "If you write your Gmail address with different dots than before, Shelves tells you which way to write it to find your libraries."
+  ]
+}

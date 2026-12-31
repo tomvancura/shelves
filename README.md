@@ -264,7 +264,8 @@ src/
 ├── place.ts        the web address of each screen
 ├── photo.ts        cuts up the photo
 ├── export.ts       the file that Download gives, with zip.ts
-├── changelog.ts    versions, in plain words
+├── changelog/      what changed in each version, one file each
+├── changelog.ts    puts them in order and numbers them
 ├── style.css       the stone, wood, leather and brass
 └── sw.js           keeps the app's files on the phone, to open offline
 supabase/
@@ -310,7 +311,17 @@ Each pull request from a branch of this repository gets a preview at `https://sh
 | `?dots` | Signing in to a Gmail address whose libraries are under other dots |
 | `?wait=25` | The wait while a photo is read, for 25 seconds |
 
-If people using Shelves would notice your change, add a version at the top of [`src/changelog.ts`](src/changelog.ts), in words that someone who isn't a developer understands. The app works out the number from its size: `big` for a new way of using Shelves, `new` for something new to use or see, `small` for a fix or an improvement.
+If people using Shelves would notice your change, add a file to [`src/changelog/`](src/changelog), in words that someone who isn't a developer understands. Don't edit the files that are there: with one file per change, pull requests don't conflict. Name it by the date and time now in UTC and a few words, such as `2026-12-31-1430-search-by-colour.json`:
+
+```json
+{
+  "size": "small",
+  "title": "Search by colour",
+  "notes": ["Type a colour to find books with a spine like it."]
+}
+```
+
+The newest file name is the newest version, and the app works out its number from its size: `big` for a new way of using Shelves, `new` for something new to use or see, `small` for a fix or an improvement.
 
 ### Go deeper
 

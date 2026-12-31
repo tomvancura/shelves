@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Less to check when a spine has no author",
+  "notes": [
+    "When a spine doesn’t name an author and only one book is found for its title, Shelves now accepts that book by itself and fills in the author.",
+    "If it’s the wrong book, tap it in the row and choose “None of these”. Spines that were hard to read are still always checked with you."
+  ]
+}

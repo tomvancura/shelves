@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "Accepted books turn green",
+  "notes": [
+    "While you check a scan, books that are already accepted are now green with a small tick in the row at the top, instead of dark."
+  ]
+}

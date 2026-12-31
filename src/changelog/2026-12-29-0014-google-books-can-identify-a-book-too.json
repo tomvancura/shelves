@@ -1,0 +1,8 @@
+{
+  "size": "new",
+  "title": "Google Books can identify a book too",
+  "notes": [
+    "When Open Library doesn't have a book but its title and author agree with Google Books, Shelves now accepts it by itself.",
+    "The summary and each matched book say which catalogue agreed."
+  ]
+}

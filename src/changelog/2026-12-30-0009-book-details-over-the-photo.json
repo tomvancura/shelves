@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Book details over the photo",
+  "notes": [
+    "When a row is full screen, clicking a book now opens its details on top of the photo, right where its label was. The photo no longer moves, and there is nothing to scroll.",
+    "The details stay put until you close them with the × or Esc. Then you can point at other books again. You can also click another book to go straight to it."
+  ]
+}
