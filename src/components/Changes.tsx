@@ -3,10 +3,10 @@ import { api } from "../api.ts";
 import { reason, where } from "../books.ts";
 import { describe, laterChanges, rowOf } from "../changes.ts";
 import type { Change } from "../types.ts";
+import { when } from "../when.ts";
 import { Button, Panel, toTop } from "./ui.tsx";
 
 const PAGE = 30;
-export const when = (at: string) => new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /* What was added, changed and removed in the last 30 days, newest first */
 export function Changes({ onUndo, say }: { onUndo: (change: Change) => Promise<void>; say: (text: string) => void }) {

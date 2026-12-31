@@ -6,7 +6,7 @@ import { linkIn } from "./sharing.ts";
 
 const PAGES = ["changes", "changelog", "people", "costs", "download"] as const;
 export type Page = typeof PAGES[number] | "share";
-type Looking = Pick<HomeState, "mode" | "text" | "by" | "unclear">;
+type Looking = Pick<HomeState, "mode" | "text" | "by" | "only">;
 export interface Place {
   scan?: boolean;
   page?: Page | null; // open over the library or home screen
@@ -14,7 +14,7 @@ export interface Place {
   home: Looking;
 }
 
-const HOME: Looking = { mode: "libraries", text: "", by: "title", unclear: false };
+const HOME: Looking = { mode: "libraries", text: "", by: "title", only: null };
 const SCAN = "#/scan";
 const write = (name: string) => encodeURIComponent(name).replaceAll("%20", "+");
 const read = (part: string) => { try { return decodeURIComponent(part.replaceAll("+", " ")); } catch { return ""; } };
@@ -28,7 +28,7 @@ export function addressOf({ scan, page, library: l, home }: Place): string {
   const q = new URLSearchParams();
   if (home.text) q.set("q", home.text);
   if (home.by !== "title") q.set("by", home.by);
-  if (home.unclear) q.set("unclear", "yes");
+  if (home.only) q.set(home.only, "yes");
   return `#/catalogue${q.size ? `?${q}` : ""}`;
 }
 
@@ -42,7 +42,7 @@ export function placeIn(address: string): Place {
   if (first === "shared" && name) return { library: { room: "", from: name, bookcase }, home: HOME };
   if (first !== "catalogue") return { home: HOME };
   const q = new URLSearchParams(query), by = q.get("by") ?? "";
-  return { home: { mode: "catalogue", text: q.get("q") ?? "", by: ORDERS.includes(by) ? by as HomeState["by"] : "title", unclear: q.has("unclear") } };
+  return { home: { mode: "catalogue", text: q.get("q") ?? "", by: ORDERS.includes(by) ? by as HomeState["by"] : "title", only: q.has("unclear") ? "unclear" : q.has("out") ? "out" : null } };
 }
 
 // Without what can change while a screen stays open: the bookshelf, or what is searched for.

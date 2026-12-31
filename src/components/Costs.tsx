@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { plural, reason } from "../books.ts";
 import type { Costs as Loaded, Scan, Searches } from "../types.ts";
-import { when } from "./Changes.tsx";
+import { when } from "../when.ts";
 import { Button, toTop } from "./ui.tsx";
 
 const PAGE = 30, GOOGLE_LIMIT = 1000; // searches a day

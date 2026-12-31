@@ -462,6 +462,23 @@ test("approved people can keep a library from its link, without its photos, unti
   assert.equal((await bens())!.role, "editor");
 });
 
+test("a public link shows that a book is out, but not who has it", async () => {
+  const out = { by: "Reader a", at: "2026-12-31T12:00:00Z" }, books = [{ title: "Emma", out }, { title: "Dune" }, { title: "Salt", out: "odd" }];
+  await as(ANNA, "insert into public.shelves (id, room, bookcase, shelf, books) values ('loft-1-1', 'Loft', 1, 1, $1)", [JSON.stringify(books)]);
+  await as(ANNA, "insert into public.shelves (id, room, bookcase, shelf) values ('loft-1-2', 'Loft', 1, 2)");
+  const loft = await libraryOf(ANNA, "Loft"), bens = async () => (await shared(BEN)).find(l => l.id === loft)!.rows.find(r => r.shelf === 1)!.books;
+  await call(ANNA, "publish_library", [loft, "Anna"]);
+  const { link } = await linkTo("Loft"), hidden = [{ title: "Emma", out: { at: out.at } }, ...books.slice(1)], rows = (await visit(link!))!.rows;
+  assert.deepEqual(rows.find(r => r.shelf === 1)!.books, hidden);
+  assert.deepEqual(rows.find(r => r.shelf === 2)!.books, []);
+  await call(BEN, "keep_library", [link]);
+  assert.deepEqual(await bens(), hidden, "kept from the link");
+  await call(ANNA, "share_library", [loft, ["b@example.com"]]);
+  assert.deepEqual(await bens(), books, "added by email");
+  await assert.rejects(as(BEN, "select private.without_borrowers('[]')"), /permission denied/);
+  await as(ANNA, "delete from public.shelves where room = 'Loft'");
+});
+
 test("a link ends with sharing, with its owner's approval and with the library", async () => {
   const den = await libraryOf(ANNA, "Den"), publish = async () => { await call(ANNA, "publish_library", [den, null]); return (await linkTo("Den")).link!; };
   const first = await publish();
