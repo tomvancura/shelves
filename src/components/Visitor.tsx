@@ -31,7 +31,7 @@ export function Visitor({ link }: { link: string }) {
   const library: SharedLibrary | null = visit ? { ...visit, id: link, role: "viewer", folder: "", email: "", photos: false, fresh: false } : null;
   return (
     <Shell message={message} onTitle={openShelves}
-      bar={library && place && <LibraryBar shelves={library.shelves} name={library.room} shared={library} state={place} onState={setPlace} />}>
+      bar={library && place && <LibraryBar name={library.room} shared={library} />}>
       {library && place
         ? (
           <Library shelves={library.shelves} shared={library} state={place} onState={setPlace} say={say} me="" onSave={never} onRemove={nothing} onShare={nothing} onLeave={nothing} onEnd={nothing}

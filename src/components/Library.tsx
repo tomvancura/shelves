@@ -10,7 +10,7 @@ import { Download } from "./Download.tsx";
 import { Edges, outlined, tapped } from "./Outline.tsx";
 import { Pointing, type Pointed } from "./Pointing.tsx";
 import { Strip, useWide } from "./Strip.tsx";
-import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, OutNote, Panel, RecordLink, toTop, UnclearMark } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, OutNote, Panel, RecordLink, UnclearMark } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string; jump?: number } // from: the id of a library someone shared. jump: see Strip.tsx
@@ -43,26 +43,17 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
   return { rows, cases, bookcase: cases.includes(bookcase) ? bookcase : cases[0] };
 }
 
-/* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
-export function LibraryBar({ shelves, name, shared, state, scan, onState, onHome }: Omit<Props, "sharing" | "keep" | "me" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
-  const { cases, bookcase } = open(state, shelves), wide = useWide();
+/* The way back, and what to do with the library */
+export function LibraryBar({ name, shared, scan, onHome }: { name: string; shared?: SharedLibrary; scan?: ReactNode; onHome?: () => void }) {
   return (
-    <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
+    <Bar className="flex items-center gap-x-4 pb-2.5">
       {/* The whole of this corner leads back, not only its small lettering. */}
-      <div className="relative max-sm:flex-1 sm:max-w-1/3 sm:flex-none">
+      <div className="relative flex-1">
         {onHome
           ? <button type="button" onClick={onHome} className="block max-w-full truncate text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries{shared && ` · ${shared.owner}`}</button>
           : <p className="truncate text-[13px]/[17px] font-semibold text-mute">A library shared by {shared?.owner}</p>}
         <h2 className="truncate text-[20px]/[25px]">{name}</h2>
       </div>
-      {cases.length > 1 && (
-        <div className="-m-1 flex gap-2 overflow-x-auto p-1 max-sm:order-1 max-sm:basis-[calc(100%+8px)]">
-          {cases.map(c => (
-            <Button key={c} aria-pressed={c === bookcase && (!wide || !!state.jump)} onClick={() => { onState({ ...state, bookcase: c, pick: null, jump: Date.now() }); toTop(); }}
-              className="h-[38px] min-h-0! flex-none py-0! aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">Bookshelf {c}</Button>
-          ))}
-        </div>
-      )}
       {scan}
     </Bar>
   );
@@ -87,7 +78,7 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
     if (saved) onState({ ...state, bookcase: row.bookcase, pick: after });
     return saved;
   };
-  const several = cases.length > 1; // the buttons then name them, so their boards can scroll away
+  const several = cases.length > 1; // they then stand in a strip, where their boards scroll away with them
   const [large, setLarge] = useState<string | null>(null), enlarged = pictured && rows.find(r => r.id === large && r.photo); // the row whose photo fills the screen
   const picked = enlarged && pick?.row === enlarged.id ? pick.index : -1;
   const card = (row: Row, index: number, over = false) => row.books[index] && (
@@ -136,7 +127,7 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
       ) : (
         <div ref={list} className="mt-3.5">
           <Pointing rows={rows}>{pointed => several
-            ? <Strip cases={cases} at={bookcase} jump={state.jump} photos={pictured} onMove={c => onState({ ...state, bookcase: c, jump: undefined })} onJump={c => onState({ ...state, bookcase: c, jump: Date.now() })}>{c => shelf(c, pointed)}</Strip>
+            ? <Strip rows={rows} cases={cases} at={bookcase} jump={state.jump} photos={pictured} onMove={c => onState({ ...state, bookcase: c, jump: undefined })} onJump={c => onState({ ...state, bookcase: c, jump: Date.now() })}>{c => shelf(c, pointed)}</Strip>
             : shelf(bookcase, pointed)}</Pointing>
         </div>
       )}

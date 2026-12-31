@@ -359,7 +359,7 @@ export function App() {
           onSave={({ id, ...shelf }, books) => editRow(id, { ...shelf, books }, from?.id)}
           onShow={({ row, index }) => setLibrary(at => at && { ...at, bookcase: row.bookcase, pick: { row: row.id, index }, jump: Date.now() })} />
       );
-      bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} scan={scan} onState={setLibrary} onHome={() => { say(""); setLibrary(null); }} />;
+      bar = <LibraryBar name={name} shared={from} scan={scan} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
         <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} me={me} onState={setLibrary} say={say}
           onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
