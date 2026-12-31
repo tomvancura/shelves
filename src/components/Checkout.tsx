@@ -20,7 +20,7 @@ interface Props {
   say: (text: string) => void;
 }
 
-/* The button that opens the scanner, and what follows. A book that is surely the only one is checked out or in at once. */
+/* The button that opens the scanner, and what follows. Once the person takes the book that was found, it is checked out or in, or they choose if it could be several. */
 export function ScanBook({ rows, shared, me, onSave, onShow, say }: Props) {
   const [step, setStep] = useState<Step | null>(null), close = () => setStep(null);
   const check = async ({ row, index }: Copy) => {
@@ -41,7 +41,7 @@ export function ScanBook({ rows, shared, me, onSave, onShow, say }: Props) {
   return (
     <>
       <Button className="ml-auto inline-flex h-[38px] min-h-0! flex-none items-center gap-2 py-0! text-ink" onClick={() => { say(""); setStep({ at: "scanning" }); }}><Barcode />Scan book</Button>
-      {step?.at === "scanning" && <IsbnScanner instant onFound={found} onClose={close} />}
+      {step?.at === "scanning" && <IsbnScanner instead="find the book on its bookshelf" onFound={found} onClose={close} />}
       {step?.at === "saving" && <Sheet title="Saving…" onClose={() => {}} />}
       {step?.at === "missing" && (
         <Sheet title="Not in this library" onClose={close}>
