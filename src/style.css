@@ -124,7 +124,7 @@
     .lit ~ .stand > .case { transform: translateX(-5%) scale(.94); }
   }
   .strip.wide { cursor: grab; &:active { cursor: grabbing; } }
-  /* With a mouse, the one pointed at stands out, or else the one chosen by its number. A touch screen has nothing to point with, so there they stay alike. */
+  /* With a mouse, the one pointed at stands out, or else the one asked for by its address. A touch screen has nothing to point with, so there they stay alike. */
   @media (hover: hover) {
     .strip.wide {
       &:has(.stand:hover) .stand:not(:hover) > .case, &:not(:has(.stand:hover)):has(.lit) .stand:not(.lit) > .case { filter: brightness(.55); }

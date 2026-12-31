@@ -351,7 +351,7 @@ export function App() {
       bar = <BackBar to="Back" title="Download all books" onBack={closePage} />;
       body = <Download rows={[...roomKeys(shelves).flatMap(r => rowsIn(shelves, r)), ...shared.flatMap(sharedRows)]} name="Shelves" />;
     } else if (library && !lost && !gone) {
-      bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
+      bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
         <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} photos={photos} onState={setLibrary} say={say}
           onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />

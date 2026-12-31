@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import type { Row } from "../books.ts";
+import { Dots } from "./Dots.tsx";
 
 // Whether the window has room for bookshelves side by side. Otherwise one is in front, as on a phone.
 const broad = matchMedia("(min-width: 1000px) and (min-height: 501px)");
@@ -7,9 +9,10 @@ export const useWide = () => useSyncExternalStore(watch, () => broad.matches);
 
 const MARGIN = 40, GAP = 24; // at the ends of the row of bookshelves, and between them, where there is room
 interface Props {
+  rows: Row[];
   cases: number[];
   at: number; // the bookshelf in front, or the last one chosen
-  jump?: number; // changes each time a bookshelf is asked for by its number. It is then lit until the strip is moved by hand
+  jump?: number; // changes each time a bookshelf is asked for, from the dots or by its address. It is then lit until the strip is moved by hand
   photos: boolean;
   onMove: (bookcase: number) => void; // moved by hand, to this one
   onJump: (bookcase: number) => void;
@@ -17,7 +20,7 @@ interface Props {
 }
 
 /* A library's bookshelves in a row, wider than the page. The looks are under .strip in style.css. */
-export function Strip({ cases, at, jump, photos, onMove, onJump, children }: Props) {
+export function Strip({ rows, cases, at, jump, photos, onMove, onJump, children }: Props) {
   const wide = useWide(), strip = useRef<HTMLDivElement>(null), byHand = useRef(false), all = cases.join();
   const stands = () => [...strip.current!.querySelectorAll<HTMLElement>(".stand")];
   const centre = (el: HTMLElement) => el.offsetLeft + el.offsetWidth / 2 - strip.current!.clientWidth / 2;
@@ -99,11 +102,7 @@ export function Strip({ cases, at, jump, photos, onMove, onJump, children }: Pro
         onPointerDown={press} onPointerMove={pull} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onClickCapture={clicked}>
         {cases.map(c => <div key={c} data-case={c} className={`stand ${c === at && (!wide || jump) ? "lit" : ""}`}>{children(c)}</div>)}
       </div>
-      {!wide && (
-        <div aria-hidden="true" className="pointer-events-none sticky bottom-3 z-4 mx-auto -mt-4 flex w-fit gap-2 rounded-full border border-[#b98f3d] bg-[#24150ae6] px-3 py-2">
-          {cases.map(c => <span key={c} className={`size-2 rounded-full transition-colors ${c === at ? "bg-gold" : "bg-[#f6ecd955]"}`} />)}
-        </div>
-      )}
+      {!wide && <Dots rows={rows} cases={cases} at={at} onPick={onJump} />}
     </>
   );
 }
