@@ -13,7 +13,7 @@
 
 Shelves remembers where your books are, so you don't have to.
 
-Take a photo of a row of books. Shelves reads the titles from the spines, looks each book up, and draws your bookshelf on the screen. Later, search for a book and it tells you exactly where to reach: *Study, bookshelf 1, row 2, book 7 from the left.*
+Take a photo of a row of books. Shelves reads the titles from the spines, looks each book up, and shows your bookshelf on the screen. Later, search for a book and it tells you exactly where to reach: *Study, bookshelf 1, row 2, book 7 from the left.*
 
 ```mermaid
 flowchart LR
@@ -73,7 +73,7 @@ Open a book on its bookshelf and tap **Check out** when you take it away, and **
 
 It is quicker with the barcode: open the library, tap **Scan book** and hold the back cover in front of the camera. Check that it found the right book and tap **Use this book**. The book is checked out, or returned if it was out, and you see where it goes. If you have two copies, or Shelves isn't sure, it shows each one on its bookshelf and you choose.
 
-Anyone who can change a library can check its books out. Photographing a row again keeps the books that are out.
+Anyone who can change a library can check its books out. People with only a public link see that a book is out, but not who has it. Photographing a row again keeps the books that are out.
 
 ### Share a library
 
@@ -256,6 +256,7 @@ src/
 ├── backend.ts      everything that talks to Supabase
 ├── sample.ts       its stand-in, with made-up books
 ├── review.ts       the steps of checking a scan
+├── kept.ts         keeps an unfinished check on the phone, for Resume
 ├── lookup.ts       finds books in Open Library and Google Books
 ├── barcode.ts      reads the barcode on a back cover
 ├── checkout.ts     checks books out and in
