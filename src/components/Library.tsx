@@ -305,15 +305,20 @@ function Card({ over, fixed, row, index, onClose, onCheck, onEdit, onRemove }: C
           <div className={`text-mute ${over ? "flex items-start gap-3 text-[15px]/[1.4]" : ""}`}>
             <Cover of={book} className={over ? "h-auto w-[84px] flex-none" : "float-right mb-2.5 ml-3.5 h-auto w-[84px]"} />
             <button type="button" aria-label="Close" onClick={onClose} className={`absolute grid size-11 place-items-center text-2xl/none text-mute ${over ? "-top-2.5 -right-2.5" : "top-1 right-1"}`}>×</button>
-            <div>
+            <div className={over ? "flex flex-1 flex-col self-stretch" : ""}>
               <h3 className="mb-1 pr-10 text-ink">{nameOf(book)}</h3>
               <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
               {book.unclear && <UnclearMark className="my-1.5 block" />}
               <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
               <OutNote of={book} className="mt-1" />
               <RecordLink of={book} className="underline" />
-              {!fixed && <Button look={book.out ? "go" : "plain"} disabled={busy} className={`mt-2.5 block ${book.out ? "" : "text-ink"}`} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Check out"}</Button>}
-              {!fixed && <button type="button" className="-mb-2 block min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
+              {/* Under the cover, so that the button reaches the corner. */}
+              {!fixed && (
+                <div className={`flex items-center justify-between gap-3 pt-2.5 ${over ? "mt-auto" : "clear-both"}`}>
+                  <button type="button" className="min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>
+                  <Button look={book.out ? "go" : "plain"} disabled={busy} className={book.out ? "" : "text-ink"} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Check out"}</Button>
+                </div>
+              )}
             </div>
           </div>
         )}

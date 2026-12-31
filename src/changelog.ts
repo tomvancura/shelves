@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-31", title: "Check out from the corner", notes: [
+    "The Check out and Return button is now in the bottom right corner of a book’s details, where your thumb reaches it more easily.",
+  ] },
   { size: "small", date: "2026-12-31", title: "Dots clear of the home bar", notes: [
     "The dots below a bookshelf now sit a little higher, so holding them no longer gets in the way of the bar at the bottom of an iPhone’s screen.",
   ] },
