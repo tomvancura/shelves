@@ -124,6 +124,9 @@
     .stand:not(.lit) > .case { filter: brightness(.5); transform: translateX(5%) scale(.94); }
     .lit ~ .stand > .case { transform: translateX(-5%) scale(.94); }
   }
+  /* Holding the dots: they swell for a moment, and the pictures grow out of them. */
+  .dots-held { animation: dots-held .3s ease-out; }
+  .glances { transform-origin: bottom; animation: glances .22s both cubic-bezier(.2, .9, .3, 1.25); }
   .strip.wide { cursor: grab; &:active { cursor: grabbing; } }
   /* With a mouse, the one pointed at stands out, or else the one asked for by its address. A touch screen has nothing to point with, so there they stay alike. */
   @media (hover: hover) {
@@ -306,6 +309,8 @@
   61%, 64% { transform: translateX(2px) rotateY(-76deg) translateX(1px); animation-timing-function: ease-in-out; }
   75%, 100% { transform: translateX(0) rotateY(90deg) translateX(1px); }
 }
+@keyframes dots-held { 40% { transform: scale(1.22); } }
+@keyframes glances { from { opacity: 0; transform: translateY(14px) scale(.7); } }
 @keyframes shelve { from { transform: translateY(-190px); opacity: 0; } }
 @keyframes tour-frame {
   0% { left: 5%; top: 21%; width: 90%; height: 58%; opacity: 0; }
