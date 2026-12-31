@@ -9,6 +9,9 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "small", date: "2026-12-31", title: "Confirm a scanned book first", notes: [
+    "Scan book now shows you the book it found before anything changes. Tap Use this book to check it out or return it, or Scan again if it’s the wrong one.",
+  ] },
   { size: "new", date: "2026-12-31", title: "Jump to a bookshelf from the dots", notes: [
     "On a phone, press and hold the dots below a bookshelf. A small picture of every bookshelf opens above them. Slide your finger left or right to the one you want, and let go. An Android phone also gives a short buzz when they open.",
     "You can also just tap the dots, and then tap a bookshelf.",

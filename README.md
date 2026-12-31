@@ -71,7 +71,7 @@ A bookshelf shows the photos you took. A row without a photo is drawn, with its 
 
 Open a book on its bookshelf and tap **Check out** when you take it away, and **Return** when it is back. While it is out it is red on the bookshelf, and its details say who has it and since when. **Show checked out** in the Catalogue lists every book that is out.
 
-It is quicker with the barcode: open the library, tap **Scan book** and hold the back cover in front of the camera. The book is checked out, or returned if it was out, and you see where it goes. If you have two copies, or Shelves isn't sure, it shows each one on its bookshelf and you choose.
+It is quicker with the barcode: open the library, tap **Scan book** and hold the back cover in front of the camera. Check that it found the right book and tap **Use this book**. The book is checked out, or returned if it was out, and you see where it goes. If you have two copies, or Shelves isn't sure, it shows each one on its bookshelf and you choose.
 
 Anyone who can change a library can check its books out. Photographing a row again keeps the books that are out.
 
