@@ -9,6 +9,15 @@ export type Size = "big" | "new" | "small";
 export interface Release { size: Size; date: string; title: string; notes: string[] }
 
 const RELEASES: Release[] = [
+  { size: "big", date: "2026-12-31", title: "Check books out and in", notes: [
+    "Taking a book off the shelf? Open it on its bookshelf and tap Check out. It turns red there, and its details say who has it and since when. Tap Return when you put it back.",
+    "Or let the barcode do it: open a library, tap Scan book and hold the back cover in front of the camera. The book is checked out, or returned if it was out, and Shelves shows you where to put it back.",
+    "If you have two copies, or Shelves isn’t sure which book it is, it shows you each one on its bookshelf and you choose.",
+    "To see everything that is out, open the Catalogue and tap Show checked out.",
+    "Photographing a row again keeps the books that are checked out from it, so they aren’t forgotten.",
+    "Libraries now always show your photos, so the switch between Drawn and Photos is gone. A row without a photo is still drawn. Books that aren’t in their row’s photo are listed under it.",
+    "People with only a public link see that a book is out, but not who has it.",
+  ] },
   { size: "new", date: "2026-12-30", title: "Scan a book’s barcode", notes: [
     "When you check a scan and have to pull a book out to see what it is, tap Scan the barcode on its back and hold the barcode in front of the camera.",
     "Shelves looks the book up by its ISBN and shows you what it found. Tap Use this book to accept it and go on to the next one, or Scan again if it’s the wrong one.",

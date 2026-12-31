@@ -90,6 +90,16 @@ for (const [n, top, bottom, foot, end, books] of CUTS) library[`reading_20room-$
     x0: (x - LEFT) / WIDTH, x1: ((books[i + 1]?.[0] ?? end) - LEFT) / WIDTH, y0: (y - top) / (bottom - top), y1: (foot - top) / (bottom - top),
   })),
 };
+// A row without a photo, with a second copy of Walden.
+library["reading_20room-3-2"] = { room: "Reading room", bookcase: 3, shelf: 2, photo: "", books: [
+  book("Leaves of Grass", "Walt Whitman", "Poetry & drama"),
+  book("Walden", "Henry David Thoreau", "Fiction"),
+  book("The Scarlet Letter", "Nathaniel Hawthorne", "Fiction"),
+] };
+// Two books that are checked out.
+const lend = (row: string, title: string, by: string, days: number) => { library[row].books.find(b => b.title === title)!.out = { by, at: new Date(Date.now() - days * 864e5).toISOString() }; };
+lend("reading_20room-1-1", "Dead Souls", "Anna Novak", 9);
+lend("study-1-4", "Cosmos", NAME, 2);
 async function cut(path: string) {
   const [, top, bottom] = CUTS.find(c => `cut-${c[0]}` === path)!, image = new Image(), canvas = document.createElement("canvas");
   image.src = tourShelf;
@@ -234,7 +244,7 @@ const pictures = new Map<string, string>();
 
 export const sample: Backend = {
   configured: true,
-  currentUser: async () => SIGNED_OUT ? null : { id: "sample", email: ME },
+  currentUser: async () => SIGNED_OUT ? null : { id: "sample", email: ME, name: NAME },
   signIn: async () => { throw new Error("a preview can’t reach Google"); },
   sendCode: () => pause(600),
   async useCode(_, code) {

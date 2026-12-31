@@ -65,7 +65,15 @@ flowchart LR
     L["🏛️ Library<br><i>Study</i>"] --> B["🪵 Bookshelf<br><i>1, 2, 3…</i>"] --> R["📏 Row<br><i>counted from the top</i>"] --> K["📖 Book<br><i>counted from the left</i>"]
 ```
 
-A bookshelf shows the **Photos** you took. Switch to **Drawn** to see its books as leather spines. A row without a photo is always drawn. On a computer, point at a book to see its details, or at a photo and click the button in its corner to see that row full screen. The **Catalogue** lists every book, by title, author, category, year or library.
+A bookshelf shows the photos you took. A row without a photo is drawn, with its books as leather spines. On a computer, point at a book to see its details, or at a photo and click the button in its corner to see that row full screen. The **Catalogue** lists every book, by title, author, category, year or library.
+
+### Check books out and in
+
+Open a book on its bookshelf and tap **Check out** when you take it away, and **Return** when it is back. While it is out it is red on the bookshelf, and its details say who has it and since when. **Show checked out** in the Catalogue lists every book that is out.
+
+It is quicker with the barcode: open the library, tap **Scan book** and hold the back cover in front of the camera. The book is checked out, or returned if it was out, and you see where it goes. If you have two copies, or Shelves isn't sure, it shows each one on its bookshelf and you choose.
+
+Anyone who can change a library can check its books out. Photographing a row again keeps the books that are out.
 
 ### Share a library
 
@@ -250,7 +258,9 @@ src/
 ├── review.ts       the steps of checking a scan
 ├── lookup.ts       finds books in Open Library and Google Books
 ├── barcode.ts      reads the barcode on a back cover
+├── checkout.ts     checks books out and in
 ├── books.ts        names and sorts books
+├── when.ts         writes dates
 ├── place.ts        the web address of each screen
 ├── photo.ts        cuts up the photo
 ├── export.ts       the file that Download gives, with zip.ts

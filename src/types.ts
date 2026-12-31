@@ -19,6 +19,7 @@ export interface Book extends Partial<Place> {
   ol?: string; // in Open Library
   gb?: string; // or in Google Books, and whether it has a cover there
   gcover?: boolean;
+  out?: { at: string; by?: string }; // checked out: when, and by whom. Someone with only a public link isn't told who
   unclear?: boolean; // couldn't be made out, so it is to be looked at again. Its title may be empty
 }
 
@@ -39,7 +40,7 @@ export interface Reading extends Partial<Omit<Place, "corners">> {
   corners?: Partial<Record<"tlx" | "tly" | "trx" | "try" | "brx" | "bry" | "blx" | "bly", number>> | null; // only for a book that leans
 }
 
-export interface User { id: string; email?: string }
+export interface User { id: string; email?: string; name?: string }
 
 // Whether someone may use the app: approved, invited to a library but not approved yet, or neither. "manages" may add and remove approved people.
 // "under" is set when this account is empty and the user's libraries are in another, for the same Gmail address with other dots. It is that address.

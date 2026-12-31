@@ -8,8 +8,8 @@ const PAUSE = 150; // between two looks at the picture, so that the phone stays 
 
 type Step = { at: "starting" | "looking" } | { at: "asking" | "missing" | "failed"; isbn: string } | { at: "found"; match: Match } | { at: "blocked"; text: string };
 
-/* The camera over the whole screen, with a frame to hold the barcode in. A book that is found is only taken once the person says so. */
-export function IsbnScanner({ onFound, onClose }: { onFound: (match: Match) => void; onClose: () => void }) {
+/* The camera over the whole screen, with a frame to hold the barcode in. A book that is found is only taken once the person says so, or at once if "instant". */
+export function IsbnScanner({ instant, onFound, onClose }: { instant?: boolean; onFound: (match: Match) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), video = useRef<HTMLVideoElement>(null), [step, setStep] = useState<Step>({ at: "starting" });
   useLayoutEffect(() => { if (!dialog.current!.open) dialog.current!.showModal(); }, []);
 
@@ -51,7 +51,11 @@ export function IsbnScanner({ onFound, onClose }: { onFound: (match: Match) => v
     if (step.at !== "asking") return;
     let over = false;
     byIsbn(step.isbn, api.findBooks).then(
-      match => { if (!over) setStep(match ? { at: "found", match } : { at: "missing", isbn: step.isbn }); },
+      match => {
+        if (over) return;
+        if (match && instant) onFound(match);
+        else setStep(match ? { at: "found", match } : { at: "missing", isbn: step.isbn });
+      },
       () => { if (!over) setStep({ at: "failed", isbn: step.isbn }); });
     return () => { over = true; };
   }, [step]);
@@ -78,7 +82,7 @@ export function IsbnScanner({ onFound, onClose }: { onFound: (match: Match) => v
           {step.at === "looking" && <p>Hold the barcode on the back cover inside the frame. It’s read by itself.</p>}
           {step.at === "asking" && <p>Looking up ISBN {step.isbn}…</p>}
           {step.at === "found" && <p><b className="block font-serif text-lg/[1.2] wrap-anywhere"><span className="text-[#8fe0ae]">✓</span> {step.match.title}</b>{step.match.author || "Unknown author"}</p>}
-          {step.at === "missing" && <p>No book catalogue has ISBN {step.isbn}. Close this and type the title instead.</p>}
+          {step.at === "missing" && <p>No book catalogue has ISBN {step.isbn}. {instant ? "Close this and find the book on its bookshelf instead." : "Close this and type the title instead."}</p>}
           {step.at === "failed" && <p>ISBN {step.isbn} couldn’t be looked up. Check your connection.</p>}
           {step.at === "blocked" && <p>{step.text}</p>}
           {step.at === "found" && (

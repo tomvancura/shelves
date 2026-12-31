@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, PREVIEW } from "../api.ts";
-import { asked, idFor, isStale, norm, reason, roomKeys, rowsIn, type Row } from "../books.ts";
+import { asked, idFor, isStale, norm, plural, reason, roomKeys, rowsIn, type Row } from "../books.ts";
 import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
+import { keepOut, nameFor } from "../checkout.ts";
 import { rowOf } from "../changes.ts";
 import { sharedRows } from "../export.ts";
 import { forgetReview, keepReview, keptReview } from "../kept.ts";
@@ -13,6 +14,7 @@ import { googleFinished, lookFinished, lookStarted, newId, forLater, pack, toLoo
 import type { Access, Change, People as PeopleLists, RowRef, SharedLibrary, Sharing, Shelf, Shelves, User } from "../types.ts";
 import { Changelog } from "./Changelog.tsx";
 import { Changes } from "./Changes.tsx";
+import { ScanBook } from "./Checkout.tsx";
 import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Download } from "./Download.tsx";
@@ -92,8 +94,8 @@ export function App() {
   const [message, say] = useState("Opening your library…"), [session, setSession] = useState<Session>({ at: "opening" });
   const [shelves, setShelves] = useState<Shelves>({}), [{ shared, sharing, people }, setOthers] = useState<Others>({ shared: [], sharing: [], people: null });
   // Where the person is. A scan covers the library or home screen, which is still there when the scan ends.
-  const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), unclear: false, book: null });
-  const [library, setLibrary] = useState<LibraryState | null>(null), [photos, setPhotos] = useState(true);
+  const [home, setHome] = useState<HomeState>({ mode: "libraries", text: "", by: "title", all: wantsAll(), only: null, book: null });
+  const [library, setLibrary] = useState<LibraryState | null>(null);
   const [wanted, setPage] = useState<Page | null>(null); // a page open over the library or home screen
   const [photo, setPhoto] = useState<Photo | null>(null), [draft, setDraft] = useState<Draft | null>(null), [saving, setSaving] = useState(false);
   const [start, setStart] = useState<{ room: string; bookcase: string; library?: string }>({ room: "", bookcase: "1" });
@@ -254,12 +256,13 @@ export function App() {
   const saveDraft = async (d: Draft) => {
     const l = shared.find(x => x.id === d.library), there = l?.shelves ?? shelves, id = idFor(there, d.spot), old = there[id];
     if (d.library && !(l && canEdit(l))) { say("You can no longer change that library, so this row can’t be saved there."); return; }
-    let stored = "", note = "";
+    const scanned = toSave(d), books = keepOut(old?.books ?? [], scanned), away = books.length - scanned.length;
+    let stored = "", note = away ? ` ${plural(away, "checked-out book")} kept in it.` : "";
     setSaving(true);
     say("Saving…");
-    try { stored = await api.savePhoto(d.blob, l?.folder); } catch { note = " The photo couldn’t be stored."; }
+    try { stored = await api.savePhoto(d.blob, l?.folder); } catch { note += " The photo couldn’t be stored."; }
     try {
-      await saveShelf({ library: d.library, id, version: d.seen ? d.seen.version : old?.version }, { ...d.spot, photo: stored || old?.photo || "", books: toSave(d) });
+      await saveShelf({ library: d.library, id, version: d.seen ? d.seen.version : old?.version }, { ...d.spot, photo: stored || old?.photo || "", books });
       forgetReview(me);
       setDraft(null);
       setPage(null);
@@ -351,9 +354,14 @@ export function App() {
       bar = <BackBar to="Back" title="Download all books" onBack={closePage} />;
       body = <Download rows={[...roomKeys(shelves).flatMap(r => rowsIn(shelves, r)), ...shared.flatMap(sharedRows)]} name="Shelves" />;
     } else if (library && !lost && !gone) {
-      bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} photos={photos} onState={setLibrary} onPhotos={setPhotos} onHome={() => { say(""); setLibrary(null); }} />;
+      const me = nameFor(session.user), scan = !fixed && (
+        <ScanBook key={library.from ?? library.room} rows={rowsIn(rows, library.room)} shared={from} me={me} say={say}
+          onSave={({ id, ...shelf }, books) => editRow(id, { ...shelf, books }, from?.id)}
+          onShow={({ row, index }) => setLibrary(at => at && { ...at, bookcase: row.bookcase, pick: { row: row.id, index }, jump: Date.now() })} />
+      );
+      bar = <LibraryBar shelves={rows} name={name} shared={from} state={library} scan={scan} onState={setLibrary} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
-        <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} photos={photos} onState={setLibrary} say={say}
+        <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} me={me} onState={setLibrary} say={say}
           onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
       );
     } else {
@@ -361,7 +369,7 @@ export function App() {
       body = <>
         {pending && <Unfinished review={pending} busy={resuming} onResume={resume} />}
         <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow} onPhoto={pickPhoto} onReplace={pending ? () => setReplacing(true) : undefined} busy={resuming}
-          onUnclear={unclear => setHome(h => ({ ...h, unclear, book: null }))}
+          onOnly={only => setHome(h => ({ ...h, only, book: null }))}
           onBook={next => setHome(h => ({ ...h, book: next(h.book) }))}
           onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0]?.bookcase ?? 1, pick: null }, l)}
           onShelf={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
@@ -374,7 +382,7 @@ export function App() {
     say("");
     setPage(null);
     setLibrary(null);
-    setHome(h => ({ ...h, mode: "libraries", text: "", unclear: false, book: null }));
+    setHome(h => ({ ...h, mode: "libraries", text: "", only: null, book: null }));
     toTop();
   };
   // The way to the main screen leaves a review for another time.

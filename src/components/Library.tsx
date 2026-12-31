@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
+import { toggled } from "../checkout.ts";
 import { sharedRows } from "../export.ts";
 import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
@@ -9,7 +10,7 @@ import { Download } from "./Download.tsx";
 import { Edges, outlined, tapped } from "./Outline.tsx";
 import { Pointing, type Pointed } from "./Pointing.tsx";
 import { Strip, useWide } from "./Strip.tsx";
-import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, Panel, RecordLink, Toggle, toTop, UnclearMark } from "./ui.tsx";
+import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, OutNote, Panel, RecordLink, toTop, UnclearMark } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
 export interface LibraryState { room: string; bookcase: number; pick: Pick | null; from?: string; jump?: number } // from: the id of a library someone shared. jump: see Strip.tsx
@@ -21,10 +22,10 @@ interface Props {
   keep?: ReactNode; // for a visitor with a public link: what they can do with the library
   sharing?: Sharing;
   state: LibraryState;
-  photos: boolean;
   onState: (state: LibraryState) => void;
-  onPhotos: (photos: boolean) => void;
+  scan?: ReactNode; // checks a book out or in by its barcode
   onHome?: () => void; // a visitor has nowhere to go back to
+  me: string; // who a book is checked out by
   onSave: (id: string, shelf: Shelf) => Promise<boolean>; // false if it couldn't, having said why
   onRemove: (row: Row) => void;
   onShare: () => void;
@@ -43,8 +44,8 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
 }
 
 /* The way back, and what to show. The bookshelves have a row of their own on a phone, and sit beside the name where there is room. */
-export function LibraryBar({ shelves, name, shared, state, photos, onState, onPhotos, onHome }: Omit<Props, "sharing" | "keep" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
-  const { rows, cases, bookcase } = open(state, shelves), wide = useWide();
+export function LibraryBar({ shelves, name, shared, state, scan, onState, onHome }: Omit<Props, "sharing" | "keep" | "me" | "onSave" | "onRemove" | "onShare" | "onLeave" | "onEnd" | "say">) {
+  const { cases, bookcase } = open(state, shelves), wide = useWide();
   return (
     <Bar className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 sm:flex-nowrap sm:gap-x-7">
       {/* The whole of this corner leads back, not only its small lettering. */}
@@ -62,14 +63,14 @@ export function LibraryBar({ shelves, name, shared, state, photos, onState, onPh
           ))}
         </div>
       )}
-      {hasPhotos(rows, shared) && <Toggle value={photos ? "photos" : "drawn"} options={{ drawn: "Drawn", photos: "Photos" }} onPick={v => onPhotos(v === "photos")} />}
+      {scan}
     </Bar>
   );
 }
 
 /* Library > bookshelf > row */
-export function Library({ shelves, shared, sharing, keep, state, photos, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "onPhotos" | "onHome">) {
-  const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = photos && hasPhotos(rows, shared);
+export function Library({ shelves, shared, sharing, keep, state, me, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "scan" | "onHome">) {
+  const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = hasPhotos(rows, shared);
   const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
   // A book opened from the catalogue is brought into the middle of the screen.
   useEffect(() => {
@@ -91,6 +92,7 @@ export function Library({ shelves, shared, sharing, keep, state, photos, onState
   const picked = enlarged && pick?.row === enlarged.id ? pick.index : -1;
   const card = (row: Row, index: number, over = false) => row.books[index] && (
     <Card key={index} over={over} fixed={fixed} row={row} index={index} onClose={() => choose(row, index)}
+      onCheck={() => put(row, row.books.with(index, toggled(row.books[index], me)))}
       onEdit={book => put(row, row.books.with(index, book))}
       onRemove={() => put(row, row.books.toSpliced(index, 1), null)} />
   );
@@ -205,7 +207,7 @@ function lettering(title: string) {
 }
 
 /* The row as leather spines, with books that lie flat in stacks */
-function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { delay: number }) {
+export function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { delay: number }) {
   const groups: { flat: boolean; items: [Book, number][] }[] = [];
   row.books.forEach((b, i) => {
     const last = groups.at(-1), below = last?.flat && last.items.at(-1)![0];
@@ -222,6 +224,7 @@ function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { delay: num
       <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
         className={`spine flex-none text-[#f3dfae] ${i === lit ? "pointed" : ""} ${flat ? "flat w-full" : ""}`}
         style={{ ...size, backgroundColor: leather(b), animationDelay: `${Math.min(1400, delay + i * 35)}ms` }}>
+        {b.out && <span className="absolute inset-0 bg-(--color-out)" />}
         <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? "text-[13px]/[1.25]" : long ? "text-[10.5px]/[1.25]" : "text-[11.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
           {lines.map((l, k) => <span key={k} className={`truncate ${flat ? "max-w-full" : "shrink-0"}`} style={flat ? undefined : { maxHeight: size.height - 28 }}>{l}</span>)}
         </span>
@@ -238,7 +241,7 @@ function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { delay: num
 }
 
 /* The photo of a row that has one, with a frame to tap around each book. "large" is for one that has the window to itself. */
-function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }: RowProps & { shared: boolean; large?: boolean; onEnlarge?: () => void; say: (text: string) => void }) {
+export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }: RowProps & { shared: boolean; large?: boolean; onEnlarge?: () => void; say: (text: string) => void }) {
   const [url, setUrl] = useState<string>();
   const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false), wide = useWide();
   const snug = ar && ar < 1.9 ? "max-sm:w-full max-sm:h-auto" : ""; // on a phone, one that nearly fits is made to, so that a swipe on it moves the bookshelf
@@ -259,13 +262,14 @@ function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }:
   }, [photo, near, shared, say]);
   // As wide as the window allows, unless the photo would then be too tall for it.
   const fill = { width: `min(96vw - 30px, (96dvh - 70px) * ${ar ?? 2})` };
-  return (
+  const unplaced = row.books.some(b => !hasPlace(b));
+  return <>
     <div ref={box} data-photo style={large ? fill : undefined} className={large ? "relative mx-auto max-w-full" : `group relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
       {/* Its shape is known before it loads, so that nothing moves when it does. */}
       <img src={url} alt={`Photo of row ${row.shelf}`} style={{ aspectRatio: ar && `auto ${ar}` }} draggable={false} className={large ? "block w-full" : `h-[178px] max-w-none roomy:h-auto roomy:w-full ${snug}`} />
       {row.books.map((b, i) => hasPlace(b) && (
         <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
-          className={`absolute rounded-[3px] border ${i === lit ? "border-glow bg-[#ffd45e3d] shadow-[0_0_0_1px_#ffd45e]" : "border-[#f2d79566]"} aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]`}
+          className={`absolute rounded-[3px] border ${i === lit ? "border-glow bg-[#ffd45e3d] shadow-[0_0_0_1px_#ffd45e]" : `border-[#f2d79566] ${b.out ? "bg-(--color-out)" : ""}`} aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]`}
           style={outlined(b)}>
           <Edges of={b} chosen={i === chosen} lit={i === lit} line={i === chosen ? "stroke-gold" : i === lit ? "stroke-glow" : "stroke-[#f2d79566]"} />
         </button>
@@ -278,13 +282,22 @@ function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }:
         </button>
       )}
     </div>
-  );
+    {unplaced && (
+      <div className={`flex flex-wrap items-center gap-2 py-2 text-sm text-[#f3e6cd] ${large ? "" : "sticky left-0"}`}>
+        Not in the photo:
+        {row.books.map((b, i) => !hasPlace(b) && (
+          <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
+            className={`max-w-full truncate rounded-[3px] border px-2.5 py-1.5 font-serif font-bold ${i === lit ? "border-glow" : "border-[#f2d79566]"} ${b.out ? "bg-(--color-out)" : ""} aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#d3ad5a]`}>{nameOf(b)}</button>
+        ))}
+      </div>
+    )}
+  </>;
 }
 
 /* The chosen book, under its row or, with "over", over the row's photo */
-interface CardProps { over: boolean; fixed: boolean; row: Row; index: number; onClose: () => void; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
-function Card({ over, fixed, row, index, onClose, onEdit, onRemove }: CardProps) {
-  const book = row.books[index], [editing, setEditing] = useState(false), box = useRef<HTMLDivElement>(null);
+interface CardProps { over: boolean; fixed: boolean; row: Row; index: number; onClose: () => void; onCheck: () => Promise<boolean>; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
+function Card({ over, fixed, row, index, onClose, onCheck, onEdit, onRemove }: CardProps) {
+  const book = row.books[index], [editing, setEditing] = useState(false), [busy, setBusy] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!over) { box.current?.scrollIntoView({ block: "nearest" }); return; }
     // It comes after all the books, so the keyboard is taken to it, and back to its book afterwards.
@@ -306,7 +319,9 @@ function Card({ over, fixed, row, index, onClose, onEdit, onRemove }: CardProps)
               <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
               {book.unclear && <UnclearMark className="my-1.5 block" />}
               <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
+              <OutNote of={book} className="mt-1" />
               <RecordLink of={book} className="underline" />
+              {!fixed && <Button look={book.out ? "go" : "plain"} disabled={busy} className={`mt-2.5 block ${book.out ? "" : "text-ink"}`} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Check out"}</Button>}
               {!fixed && <button type="button" className="-mb-2 block min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>}
             </div>
           </div>

@@ -21,7 +21,7 @@ export const reason = (e: unknown) => { const { message, code } = (e ?? {}) as {
 
 // What to call a book. One that couldn't be made out may have no title.
 export const nameOf = (b: Book) => b.title || "Unclear book";
-export const spoken = (b: Book) => listed(nameOf(b), b.author, b.title && b.unclear && "unclear");
+export const spoken = (b: Book) => listed(nameOf(b), b.author, b.title && b.unclear && "unclear", b.out && "checked out");
 
 /* Each book's colour and size come from its title, so it always looks the same */
 export const LEATHERS = ["#5b1a20", "#1e4334", "#1f2f4c", "#7b4a22", "#3b2417", "#4a4a2a", "#6d2f1a", "#2f3f45"];

@@ -1,7 +1,7 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Access, Backend, Costs, People, Reading, Searches, SharedLibrary, Sharing, Shelf, Shelves, Visit } from "./types.ts";
+import type { Access, Backend, Costs, People, Reading, Searches, SharedLibrary, Sharing, Shelf, Shelves, User, Visit } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -17,7 +17,10 @@ const base64 = (blob: Blob) => new Promise<string>((ok, no) => {
   r.readAsDataURL(blob);
 });
 
-const currentUser = async () => must(await sb.auth.getSession()).session?.user ?? null;
+async function currentUser(): Promise<User | null> {
+  const user = must(await sb.auth.getSession()).session?.user;
+  return user ? { id: user.id, email: user.email, name: user.user_metadata.full_name ?? user.user_metadata.name } : null;
+}
 const urls = new Map<string, { url: string; until: number }>(); // links last an hour; reuse them for 50 minutes
 
 type Rows = (Shelf & { id: string })[];

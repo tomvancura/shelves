@@ -27,6 +27,8 @@ export function describe({ before, after }: Change) {
   if (come.length) return `Added ${quoted(come)}`;
   if (gone.length) return `Removed ${quoted(gone)}`;
   const edited = after.books.filter((b, i) => text(b) !== text(before.books[i]));
+  const [book] = edited, was = before.books.find((b, i) => text(b) !== text(after.books[i]));
+  if (edited.length === 1 && !!book.out !== !!was!.out && text({ ...book, out: 0 }) === text({ ...was, out: 0 })) return `${book.out ? "Checked out" : "Returned"} ${quoted(edited)}`;
   return edited.length ? `Changed the details of ${quoted(edited)}` : "Changed the row";
 }
 

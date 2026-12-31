@@ -5,7 +5,7 @@ import { byline } from "../authors.ts";
 import { listed, nameOf, type Row } from "../books.ts";
 import { labelAt, openedAt } from "../label.ts";
 import { bookUnder } from "./Outline.tsx";
-import { Cover, UnclearMark } from "./ui.tsx";
+import { Cover, OutNote, UnclearMark } from "./ui.tsx";
 
 export interface Pointed { row: string; index: number }
 
@@ -75,6 +75,7 @@ export function Pointing({ rows, card, children }: { rows: Row[]; card?: ReactNo
             <p className="mt-1">{listed(byline(book) || "Unknown author", book.year)}</p>
             {book.category && <p>{book.category}</p>}
             <p>Row {row.shelf}, book {pointed!.index + 1} from the left</p>
+            <OutNote of={book} className="mt-1" />
             {book.unclear && <UnclearMark className="mt-1.5 block" />}
           </div>
         </div>, host)}
