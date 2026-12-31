@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addressOf, moveTo, placeIn, type Place } from "../src/place.ts";
 
-const home: Place["home"] = { mode: "libraries", text: "", by: "title", unclear: false };
+const home: Place["home"] = { mode: "libraries", text: "", by: "title", only: null };
 
 test("every screen's address leads back to it", () => {
   const places: [string, Place][] = [
     ["", { home }],
     ["#/catalogue", { home: { ...home, mode: "catalogue" } }],
-    ["#/catalogue?q=%C4%8Dapek+%26+co&by=author&unclear=yes", { home: { mode: "catalogue", text: "čapek & co", by: "author", unclear: true } }],
+    ["#/catalogue?q=%C4%8Dapek+%26+co&by=author&unclear=yes", { home: { mode: "catalogue", text: "čapek & co", by: "author", only: "unclear" } }],
+    ["#/catalogue?out=yes", { home: { ...home, mode: "catalogue", only: "out" } }],
     ["#/library/living+room/2", { library: { room: "living room", bookcase: 2 }, page: null, home }],
     ["#/library/a%2Fb+%2B+%C4%8D/1", { library: { room: "a/b + č", bookcase: 1 }, page: null, home }],
     ["#/library/study/sharing", { library: { room: "study", bookcase: undefined }, page: "share", home }],

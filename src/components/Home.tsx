@@ -4,9 +4,10 @@ import { arrange, countBooks, entryKey, hash, leather, listed, movedTo, nameOf, 
 import { canEdit, isShared, sharingOf, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { EditBook } from "./Library.tsx";
-import { Bar, Button, Cover, Input, PhotoButton, RecordLink, Segments, Toggle, toTop, UnclearMark } from "./ui.tsx";
+import { Bar, Button, Cover, Input, OutNote, PhotoButton, RecordLink, Segments, Toggle, toTop, UnclearMark } from "./ui.tsx";
 
-export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; unclear: boolean; book: string | null } // all: the catalogue includes libraries shared by others. unclear: it shows only the books marked so. book: the open one, by its entryKey
+export type Only = "unclear" | "out";
+export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; only: Only | null; book: string | null } // all: the catalogue includes libraries shared by others. only: it shows just the books that are marked unclear, or checked out. book: the open one, by its entryKey
 
 interface Props {
   shelves: Shelves;
@@ -15,7 +16,7 @@ interface Props {
   state: HomeState;
   onState: (state: HomeState) => void;
   onOpen: (room: string, library?: SharedLibrary) => void;
-  onUnclear: (unclear: boolean) => void;
+  onOnly: (only: Only | null) => void;
   onBook: (next: (book: string | null) => string | null) => void; // opens a book in the catalogue, or closes it
   onShelf: (entry: Entry) => void; // shows it in its bookshelf
   onSave: (id: string, shelf: Shelf, library?: string) => Promise<boolean>; // false if it couldn't, having said why
@@ -24,7 +25,7 @@ interface Props {
   busy: boolean; // that review is being opened
 }
 
-const isUnclear = ({ book }: Entry) => !!book.unclear;
+const KINDS: Record<Only, string> = { unclear: "unclear", out: "checked-out" };
 const isCatalogue = ({ mode, text }: HomeState) => mode === "catalogue" || !!text.trim();
 
 /* Search, and what to look through. Two rows on a phone, one where there is room, with the tabs reaching the line below them. */
@@ -33,7 +34,7 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
   // What a change shows starts at the top, however far down the page it was made.
   const change = (to: Partial<HomeState>) => {
     const next = { ...state, ...to, book: null };
-    onState({ ...next, unclear: next.unclear && isCatalogue(next) });
+    onState({ ...next, only: isCatalogue(next) ? next.only : null });
     toTop();
   };
   return (
@@ -61,13 +62,13 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
   );
 }
 
-export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, onPhoto, onReplace, busy, ...actions }: Omit<Props, "onState">) {
+export function Home({ shelves, shared, sharing, state, onOnly, onOpen, onPhoto, onReplace, busy, ...actions }: Omit<Props, "onState">) {
   const { text, by, all } = state, rooms = [...new Set([...roomKeys(shelves), ...sharing.map(s => norm(s.room))])].sort(), searching = !!text.trim(), catalogue = isCatalogue(state);
   const mine = shared.filter(canEdit), others = shared.filter(l => !canEdit(l)), inThem = (list: SharedLibrary[]) => list.flatMap(l => search(l.shelves, text, l));
   // What the user can edit counts as theirs. The switch adds what they can only look at.
   const own = [...search(shelves, text), ...inThem(mine)], theirs = inThem(others);
-  const inView = all && catalogue ? [...own, ...theirs] : own, unclear = inView.filter(isUnclear), only = catalogue && state.unclear;
-  const found = only ? unclear : inView, more = !all && searching ? (only ? theirs.filter(isUnclear) : theirs).length : 0;
+  const inView = all && catalogue ? [...own, ...theirs] : own, only = catalogue ? state.only : null, just = (list: Entry[], kind: Only | null) => kind ? list.filter(e => e.book[kind]) : list;
+  const found = just(inView, only), more = !all && searching ? just(theirs, only).length : 0;
   const grid = (n: number) => `grid items-start gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] sm:gap-x-9 ${n > 1 ? "grid-cols-2" : ""}`;
   // Both groups use the same columns, so that their bays are of one size.
   const columns = grid(Math.max(rooms.length + mine.length + 1, others.length));
@@ -87,11 +88,17 @@ export function Home({ shelves, shared, sharing, state, onUnclear, onOpen, onPho
     <section>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4">
         <h2 className="font-sans text-[15px] font-normal text-mute">
-          {only ? plural(found.length, "unclear book") : searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
+          {only ? plural(found.length, `${KINDS[only]} book`) : searching ? `${plural(found.length, "book")} found` : `${plural(found.length, "book")} in ${plural(rooms.length + mine.length + (all && catalogue ? others.length : 0), "library", "libraries")}`}
           {more > 0 && `. ${more} more shared with you`}
         </h2>
-        {catalogue && (only || unclear.length > 0) && (
-          <Button look="link" className="text-[15px]! py-1!" onClick={() => onUnclear(!only)}>{only ? "Show every book" : `Show ${unclear.length} unclear`}</Button>
+        {catalogue && (
+          <div className="flex flex-wrap gap-x-5">
+            {only
+              ? <Button look="link" className="text-[15px]! py-1!" onClick={() => onOnly(null)}>Show every book</Button>
+              : (["out", "unclear"] as const).map(kind => ({ kind, n: just(inView, kind).length })).filter(({ n }) => n).map(({ kind, n }) => (
+                <Button key={kind} look="link" className="text-[15px]! py-1!" onClick={() => onOnly(kind)}>Show {n} {KINDS[kind].replace("-", " ")}</Button>
+              ))}
+          </div>
         )}
       </div>
       {catalogue
@@ -196,7 +203,7 @@ function fit(books: Row["books"], x: number, end: number) {
   return placed;
 }
 
-type CatalogueProps = Pick<Props, "onBook" | "onShelf" | "onSave"> & { found: Entry[]; only: boolean; any: boolean; by: Arrangement; open: string | null };
+type CatalogueProps = Pick<Props, "onBook" | "onShelf" | "onSave"> & { found: Entry[]; only: Only | null; any: boolean; by: Arrangement; open: string | null };
 function Catalogue({ found, only, any, by, open, onBook, ...actions }: CatalogueProps) {
   const list = useRef<HTMLDivElement>(null);
   // Coming back from the bookshelf, the book that was open is still open, and in the middle of the screen.
@@ -221,6 +228,7 @@ function Catalogue({ found, only, any, by, open, onBook, ...actions }: Catalogue
                       <b className="mb-0.5 font-serif text-[17px]/[1.2] text-balance text-ink">{nameOf(e.book)}</b>
                       <span>{listed((shown ? e.book.author : byline(e.book)) || "Unknown author", e.book.year, shown ? e.book.category : "")}</span>
                       <span className="text-sm/[1.4]">{where(e.row)}, book {e.index + 1}{shown && " from the left"}</span>
+                      <OutNote of={e.book} className="text-sm/[1.4]" />
                       {e.book.unclear && (shown || e.book.title) && <UnclearMark className="mt-1.5 mb-0.5" />}
                       {e.library && <span className="plate mt-1.5 mb-0.5 w-fit max-w-full truncate rounded-[3px] px-2 py-0.5 text-[13px]/[1.3] font-semibold text-sepia">{e.library.owner}</span>}
                     </span>
@@ -233,7 +241,7 @@ function Catalogue({ found, only, any, by, open, onBook, ...actions }: Catalogue
           </div>
         ))}
       </div>
-      {!found.length && <p>{only ? "No unclear books here." : any ? "No book matches that search. Try part of the title or the author’s surname." : "The catalogue fills up as you save rows."}</p>}
+      {!found.length && <p>{only ? `No ${KINDS[only]} books here.` : any ? "No book matches that search. Try part of the title or the author’s surname." : "The catalogue fills up as you save rows."}</p>}
     </div>
   );
 }

@@ -132,6 +132,15 @@ function fit(book: Query, title: string, subtitle: string | undefined, authors: 
   // Someone else's book needs more of the title, unless no author was read. An editor or a publisher may have been read as the author.
   return (other ? (all || inside) && (span || (all && w.length > 2)) : (all && w.length > 1) || inside || (several && close >= .7)) ? result : null;
 }
+// Whether a saved book is the one that a catalogue gave for a barcode: surely, perhaps, or not. Its title may be shorter or longer than the edition's.
+export function agreement(book: Source & { title: string; author?: string; year?: number }, match: Match): "same" | "maybe" | null {
+  if ((book.ol && book.ol === match.ol) || (book.gb && book.gb === match.gb)) return "same";
+  const saved = { title: book.title, author: book.author ?? "" };
+  if (!bare(saved.title) || !bare(match.title)) return null;
+  const fits = [fit(saved, match.title, undefined, authorsOf(match), match.year), fit(match, saved.title, undefined, authorsOf(saved), book.year ?? null)].filter(f => f !== null);
+  if (fits.some(f => f.same && f.byAuthor)) return "same";
+  return fits.some(f => !f.other) ? "maybe" : null;
+}
 // Leaves only the books with the title that was read, by its author, if there are any.
 function narrow<T extends Fit>(book: Query, found: T[]) {
   const best = found.filter(o => o.whole && !o.other);

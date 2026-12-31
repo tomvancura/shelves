@@ -31,10 +31,10 @@ export function Visitor({ link }: { link: string }) {
   const library: SharedLibrary | null = visit ? { ...visit, id: link, role: "viewer", folder: "", email: "", photos: false, fresh: false } : null;
   return (
     <Shell message={message} onTitle={openShelves}
-      bar={library && place && <LibraryBar shelves={library.shelves} name={library.room} shared={library} state={place} photos={false} onPhotos={nothing} />}>
+      bar={library && place && <LibraryBar name={library.room} shared={library} />}>
       {library && place
         ? (
-          <Library shelves={library.shelves} shared={library} state={place} photos={false} onState={setPlace} say={say} onSave={never} onRemove={nothing} onShare={nothing} onLeave={nothing} onEnd={nothing}
+          <Library shelves={library.shelves} shared={library} state={place} onState={setPlace} say={say} me="" onSave={never} onRemove={nothing} onShare={nothing} onLeave={nothing} onEnd={nothing}
             keep={<button type="button" className="min-h-11 flex-none font-semibold text-ink underline underline-offset-3" onClick={visit!.mine ? openShelves : keep}>{visit!.mine ? "Open my Shelves" : "Keep in my Shelves"}</button>} />
         )
         : failed ? <Gate title="Couldn’t open the library" text="Check your connection and try again." button="Try again" act={() => location.reload()} />

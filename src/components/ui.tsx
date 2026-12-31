@@ -1,8 +1,10 @@
 // The controls every screen shares.
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { CATEGORIES } from "../books.ts";
+import { when } from "../when.ts";
 import { coverUrl, googleUrl, recordUrl, type Source } from "../lookup.ts";
 import openLibrary from "../open-library.svg";
+import type { Book } from "../types.ts";
 
 // Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
 export const toTop = () => { document.querySelector("main")?.scrollTo(0, 0); scrollTo(0, 0); };
@@ -104,6 +106,9 @@ export const OpenLibraryLogo = () => <img src={openLibrary} alt="" className="bo
 export const UnclearMark = ({ className = "" }: { className?: string }) => (
   <span className={`w-fit rounded-[3px] border border-dashed border-current px-2 py-0.5 text-[13px]/[1.3] font-semibold text-mute ${className}`}>Marked unclear</span>
 );
+// On a book that is checked out. Someone with only a public link isn't told by whom.
+export const OutNote = ({ of: { out }, className = "" }: { of: Pick<Book, "out">; className?: string }) => out
+  ? <span className={`block font-semibold text-warn ${className}`}>Checked out{out.by && ` by ${out.by}`}, {when(out.at)}</span> : null;
 // A link to where a saved book was found, if it was.
 export function RecordLink({ of: { ol, gb }, className }: { of: Source; className: string }) {
   if (ol) return <span className="flex flex-wrap items-center gap-x-3"><a href={recordUrl(ol)} target="_blank" rel="noopener" className={className}>Open Library record</a><OpenLibraryLogo /></span>;

@@ -18,6 +18,7 @@
   --color-deep: #24150a;
   --color-gold: #d3ad5a;
   --color-green: #1e4334;
+  --color-out: #e01028a6; /* over a book that is checked out */
   --color-glow: #ffd45e; /* marks a book in a photo */
   --color-cream: #f8eed8; /* lettering on green */
   --color-ivory: #f6ecd9; /* lettering on wood */
