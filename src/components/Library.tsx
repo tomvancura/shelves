@@ -316,7 +316,7 @@ function Card({ over, fixed, row, index, onClose, onCheck, onEdit, onRemove }: C
               {!fixed && (
                 <div className={`flex items-center justify-between gap-3 pt-2.5 ${over ? "mt-auto" : "clear-both"}`}>
                   <button type="button" className="min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>
-                  <Button look={book.out ? "go" : "plain"} disabled={busy} className={book.out ? "" : "text-ink"} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Check out"}</Button>
+                  <Button look={book.out ? "go" : "plain"} disabled={busy} className={book.out ? "" : "text-ink"} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Borrow"}</Button>
                 </div>
               )}
             </div>

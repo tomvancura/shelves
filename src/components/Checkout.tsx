@@ -45,7 +45,7 @@ export function ScanBook({ rows, shared, me, onSave, onShow, say }: Props) {
       {step?.at === "saving" && <Sheet title="Saving…" onClose={() => {}} />}
       {step?.at === "missing" && (
         <Sheet title="Not in this library" onClose={close}>
-          <p>The barcode is for <b>{step.match.title}</b>{step.match.author && ` by ${step.match.author}`}. If it’s here under another title, find it on its bookshelf and check it out there.</p>
+          <p>The barcode is for <b>{step.match.title}</b>{step.match.author && ` by ${step.match.author}`}. If it’s here under another title, find it on its bookshelf and borrow it there.</p>
           <div className="mt-4 grid gap-2.5">{again}<Button onClick={close}>Close</Button></div>
         </Sheet>
       )}
@@ -61,7 +61,7 @@ export function ScanBook({ rows, shared, me, onSave, onShow, say }: Props) {
                   <p className="text-[15px]/[1.4] text-mute">{listed(book.author || "Unknown author", book.year)}. {placeOf(copy)}</p>
                   <OutNote of={book} />
                   {spot(copy)}
-                  <Button look="go" className="mt-2.5 w-full" onClick={() => check(copy)}>{book.out ? "Return this one" : "Check out this one"}</Button>
+                  <Button look="go" className="mt-2.5 w-full" onClick={() => check(copy)}>{book.out ? "Return this one" : "Borrow this one"}</Button>
                 </li>
               );
             })}
