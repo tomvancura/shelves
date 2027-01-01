@@ -149,6 +149,47 @@ test("asks Google only about books that Open Library doesn't have, after giving 
   assert.deepEqual(got.Lost[1], { match: null, options: [], partial: true }, "no answer isn’t the same as no books");
 });
 
+test("books that aren't found share looser searches, and only a short title needs all of its author's books", { timeout: 15000 }, async () => {
+  const real = globalThis.fetch, asked: string[] = [], got = new Map<string, Result | Failed>();
+  globalThis.fetch = async url => {
+    const q = new URL(String(url)).searchParams.get("q")!;
+    asked.push(q);
+    return Response.json({ docs: q === '(author:"gibson")' ? [doc("Neuromancer", "William Gibson")] : [] });
+  };
+  const long = ["One Red Apple", "Two Green Pears", "Three Blue Plums", "Four Black Figs", "Five White Limes"].map(title => ({ title, author: "Ann Lee" }));
+  try {
+    await lookUp([...long, { title: "Neuromancr", author: "William Gibson" }], { done: (b, r) => { got.set(b.title, r); } });
+  } finally { globalThis.fetch = real; }
+  assert.equal(asked.length, 6, "one exact search, two of each looser kind, and one for the short title");
+  assert.equal(asked.at(-1)!.replace(/[()]/g, ""), 'author:"gibson"');
+  assert.equal((got.get("Neuromancr") as Result).options[0].title, "Neuromancer");
+  assert.equal(got.size, 6);
+});
+
+test("searches start without waiting for answers, and a discarded scan stops asking", { timeout: 15000 }, async () => {
+  const real = globalThis.fetch, starts: number[] = [], told: string[] = [];
+  let wanted = true, answer = () => {};
+  const held = new Promise<void>(done => { answer = done; });
+  globalThis.fetch = async () => {
+    starts.push(Date.now());
+    if (starts.length === 2) { wanted = false; answer(); }
+    await held;
+    return Response.json({ docs: [] });
+  };
+  const books = Array.from({ length: 30 }, (_, i) => ({ title: `Book about ${i}`, author: "Ann Lee" }));
+  try { await lookUp(books, { done: b => { told.push(b.title); } }, () => wanted); } finally { globalThis.fetch = real; }
+  assert.equal(starts.length, 2, "the second started while the first had no answer, and the third never did");
+  assert.ok(starts[1] - starts[0] >= 1000, "at most one a second");
+  assert.deepEqual(told, []);
+});
+
+test("when a shared search fails, each of its books says so", async () => {
+  const real = globalThis.fetch, got: (Result | Failed)[] = [];
+  globalThis.fetch = async () => new Response("", { status: 503 });
+  try { await lookUp([{ title: "Dune", author: "Frank Herbert" }, { title: "Emma", author: "" }], { done: (_, r) => { got.push(r); } }); } finally { globalThis.fetch = real; }
+  assert.deepEqual(got, [{ failed: true }, { failed: true }]);
+});
+
 test("a suggestion counts as found when title, years and author agree", () => {
   const option = (title: string, byAuthor = true): Match => ({ title, author: "", year: null, byAuthor });
   assert.ok(covered({ title: "The Hobbit", author: "Tolkien" }, [option("Hobbit")]));

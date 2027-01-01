@@ -1,5 +1,5 @@
 // Finds books in Open Library (openlibrary.org), straight from the phone. It needs no key.
-// Books are searched ten at a time, then one by one with looser searches for those not found.
+// Books are searched ten at a time, then those not found five at a time, with looser searches.
 // Google Books is asked, through the find-books function, only about books that Open Library doesn't seem to have.
 import { authorsOf, joinAuthors } from "./authors.ts";
 
@@ -194,23 +194,30 @@ export function fromGoogle(book: Query, volumes: Volume[]): Result {
   return { match: best && options.includes(best) && rivals.every(o => o.year === best.year) ? best : null, options };
 }
 
-/* Asking Open Library, one request at a time */
+/* Asking Open Library. Searches start one at a time, but don't wait for each other's answers, which take a second or more. */
 let turn: Promise<unknown> = Promise.resolve(), last = 0;
-function ask(q: string, limit: number, fields = FIELDS): Promise<Doc[]> {
-  const run = turn.then(async () => {
+function ask(q: string, limit: number, fields = FIELDS, wanted = () => true): Promise<Doc[]> {
+  const start = turn.then(async () => {
     await new Promise(done => setTimeout(done, Math.max(0, last + GAP - Date.now())));
+    if (!wanted()) throw new Error("No longer wanted");
     last = Date.now();
+  });
+  turn = start.catch(() => {});
+  return start.then(async () => {
     const res = await fetch(`${API}?${new URLSearchParams({ q, fields, limit: String(limit) })}`, { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error("Open Library " + res.status);
     const docs: Doc[] = (await res.json()).docs || [];
     return docs.map(d => ({ ...d, title: readable(d.title || ""), subtitle: readable(d.subtitle || ""), author_name: d.author_name?.map(readable) }));
   });
-  turn = run.catch(() => {});
-  return run;
 }
 const quoted = (s: string) => `"${String(s).replace(/["\\]/g, " ").trim()}"`;
 const anyOf = (names: string[]) => names.length > 1 ? `(${names.map(quoted).join(" OR ")})` : quoted(names[0]);
-const exact = (b: Query) => { const a = surnames(b.author); return `(title:${quoted(b.title)}${a.length ? ` AND author:${anyOf(a)}` : ""})`; };
+// Looser searches for a book that the exact one didn't find: every word anywhere in the record, then any word of the title by the same author.
+const anywhere = (b: Query) => [...words(b.title), surname(b.author)].filter(Boolean).map(quoted).join(" AND ");
+const sameAuthor = (b: Query) => surname(b.author) && `author:${anyOf(surnames(b.author))} AND title:(${words(b.title).map(quoted).join(" OR ")})`;
+// Everything by that author, for a title so short that misread letters may leave no word to search for. A longer one has others.
+const shortTitle = (b: Query) => surname(b.author) && telling(b.title).length <= 2 && `author:${anyOf(surnames(b.author))}`;
+const exact = (b: Query) => { const a = surnames(b.author); return `title:${quoted(b.title)}${a.length ? ` AND author:${anyOf(a)}` : ""}`; };
 
 // Whether Open Library's suggestions already hold the book, so that Google has little to add: the title agrees, with any years in it,
 // and so does the author if one was read. Google allows 1,000 searches a day for everyone together.
@@ -245,32 +252,33 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
     done(b, ask ? { ...r, more: true } : r);
     if (ask) void askGoogle(search, b).then(found => more(b, found));
   };
-  const later: [T, Doc[]][] = [];
-  for (let i = 0; i < books.length; i += 10) {
-    if (!wanted()) return;
-    const group = books.slice(i, i + 10);
-    try {
-      const docs = await ask(group.map(exact).join(" OR "), 100);
+  const pools = new Map<T, Doc[]>(books.map(b => [b, []])); // the books still being looked for, and all that was found for each
+  const finish = (b: T, r: Result | Failed) => { pools.delete(b); tell(b, r); };
+  // Several books share each search. Those it finds are given at once, and the rest stay for the next, looser one.
+  const together = async (query: (b: T) => string | false, size: number) => {
+    const left = [...pools.keys()].filter(query);
+    const groups = Array.from({ length: Math.ceil(left.length / size) }, (_, i) => left.slice(i * size, (i + 1) * size));
+    await Promise.all(groups.map(async group => {
+      const docs = await ask(group.map(b => `(${query(b)})`).join(" OR "), 100, FIELDS, wanted).catch(() => null);
+      if (!wanted()) return;
       for (const b of group) {
-        const r = judge(b, docs);
-        if (r.match) tell(b, r); else later.push([b, docs]);
+        const pool = pools.get(b)!;
+        if (docs) pool.push(...docs);
+        const r = judge(b, pool);
+        if (!docs) finish(b, r.options.length ? { ...r, partial: true } : { failed: true });
+        else if (r.match || covered(b, r.options)) finish(b, r);
       }
-    } catch { for (const b of group) tell(b, { failed: true }); }
-  }
-  for (const [b, docs] of later) {
-    const name = surname(b.author), by = name && anyOf(surnames(b.author)), pool = [...docs], tries: [string, number][] = [[`${plain(b.title)} ${name}`.trim(), 10]];
-    if (name) tries.push([`author:${by} AND title:(${words(b.title).join(" OR ")})`, 20], [`author:${by}`, 100]);
-    let r = judge(b, pool);
-    try {
-      for (const [q, limit] of tries) {
-        if (r.match || covered(b, r.options)) break;
-        if (!wanted()) return;
-        pool.push(...await ask(q, limit));
-        r = judge(b, pool);
-      }
-      tell(b, r);
-    } catch { tell(b, r.options.length ? { ...r, partial: true } : { failed: true }); }
-  }
+    }));
+  };
+  await together(exact, 10);
+  await together(b => plain(b.title) && anywhere(b), 5);
+  await together(b => plain(b.title) && sameAuthor(b), 5);
+  const give = (which: (r: Result) => boolean) => {
+    if (wanted()) for (const [b, pool] of pools) { const r = judge(b, pool); if (which(r)) finish(b, r); }
+  };
+  give(r => r.options.length > 0);
+  await together(b => plain(b.title) && shortTitle(b), 1);
+  give(() => true);
 }
 
 /* Looking a book up by its ISBN, from the barcode on its back cover */
