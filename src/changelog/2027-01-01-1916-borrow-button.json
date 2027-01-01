@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "Check out is now Borrow",
+  "notes": [
+    "The button in a book’s details now says Borrow, to match Borrow/Return at the top of the library. It works as before, and Return still puts the book back."
+  ]
+}
