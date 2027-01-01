@@ -1,7 +1,8 @@
 // Everything that talks to Supabase.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
-import type { Access, Backend, Costs, People, Reading, Searches, SharedLibrary, Sharing, Shelf, Shelves, User, Visit } from "./types.ts";
+import { deviceFor } from "./notices.ts";
+import type { Access, Backend, Costs, People, Reading, RowState, Searches, SharedLibrary, Sharing, Shelf, Shelves, User, Visit } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
 // The answer, or its error thrown.
@@ -27,11 +28,12 @@ type Rows = (Shelf & { id: string })[];
 const byId = (rows: Rows): Shelves => Object.fromEntries(rows.map(({ id, ...s }) => [id, s]));
 const call = async <T>(name: string, args?: object) => must(await sb.rpc(name, args)) as T;
 
-async function read(body: object): Promise<Reading[]> {
+// The books, or nothing if they are still being read. An error from the server itself is marked "told".
+async function read(body: object): Promise<Reading[] | null> {
   const { data, error } = await sb.functions.invoke("read-spines", { body });
-  if (!error) return data.books;
+  if (!error) return data.books ?? null;
   const told = await error.context?.json?.().catch(() => null);
-  throw new Error(told?.error || "The photo reader couldn’t be reached.");
+  throw Object.assign(new Error(told?.error || "The photo reader couldn’t be reached."), { told: !!told?.error });
 }
 
 export const backend: Backend = {
@@ -106,6 +108,12 @@ export const backend: Backend = {
     if (error) throw error;
     return data.volumes;
   },
-  readRow: async (blob, width, height) => read({ kind: "row", width, height, images: [await base64(blob)] }),
-  readSpines: async blobs => read({ kind: "split", images: await Promise.all(blobs.map(base64)) }),
+  startRow: async (scan, blob, width, height) => read({ kind: "row", scan, width, height, images: [await base64(blob)], push: await deviceFor().catch(() => null) }),
+  rowState: scan => call<RowState>("my_reading", { scan }),
+  cancelRow: scan => call("cancel_reading", { scan }),
+  async notifyRow(scan) {
+    const push = await deviceFor(() => call<string | null>("notify_reading"));
+    if (push) await call("notify_reading", { scan, push });
+  },
+  readSpines: async blobs => (await read({ kind: "split", images: await Promise.all(blobs.map(base64)) }))!,
 };

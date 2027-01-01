@@ -66,6 +66,9 @@ export interface Costs { since: string | null; unpriced: number; people: Spender
 // How many searches Shelves has sent to Google Books, by its own count. "month" is the last 30 days and "busiest" the most in one of them.
 export interface Searches { since: string | null; today: number; month: number; busiest: number }
 
+// How reading a photo is going, or "unknown" if it never arrived.
+export type RowState = { state: "unknown" | "reading" } | { state: "done"; books: Reading[] } | { state: "failed"; error: string };
+
 // Which row to change: in the user's own libraries unless one is named, and only if it is still at the version they saw.
 export interface RowRef { library?: string; id?: string; version?: string }
 
@@ -107,6 +110,10 @@ export interface Backend {
   loadSearches(): Promise<Searches>;
 
   findBooks(q: string): Promise<Volume[]>; // in Google Books
-  readRow(photo: Blob, width: number, height: number): Promise<Reading[]>;
+  // Sends a photo to be read, under an id of the app's choosing. The same id is read only once. Gives the books only if the server couldn't go on by itself.
+  startRow(scan: string, photo: Blob, width: number, height: number): Promise<Reading[] | null>;
+  rowState(scan: string): Promise<RowState>;
+  cancelRow(scan: string): Promise<unknown>;
+  notifyRow(scan: string): Promise<unknown>; // sends this device a notification when it is done, unless the app is open
   readSpines(photos: Blob[]): Promise<Reading[]>;
 }

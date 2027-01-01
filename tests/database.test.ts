@@ -601,3 +601,35 @@ test("someone who writes their Gmail address with other dots is told where their
   await db.exec(`delete from public.shelves where user_id = '${GOOGLE}'`);
   assert.equal((await under(GOOGLE, "oauth")).under, "jsmith@gmail.com");
 });
+
+test("a photo being read is its own person's, and is read and told once", async () => {
+  const ONE = "00000000-0000-0000-0000-0000000000f1", TWO = "00000000-0000-0000-0000-0000000000f2", PUSH = { endpoint: "https://web.push.apple.com/a" };
+  const server = async (sql: string) => (await all(`select ${sql} as answer`))[0].answer;
+  const state = async (who: string, scan: string) => (await as(who, "select public.my_reading($1) as answer", [scan]))[0].answer;
+  assert.equal(await server(`public.begin_reading('${ANNA}', '${ONE}', null)`), true);
+  assert.equal(await server(`public.begin_reading('${ANNA}', '${ONE}', null)`), false);
+  assert.deepEqual([await state(ANNA, ONE), await state(CARA, ONE), await state(ANNA, TWO)], [{ state: "reading" }, { state: "unknown" }, { state: "unknown" }]);
+  // The first pair of keys stays, and only its public half reaches the app.
+  for (const n of [1, 2]) assert.deepEqual(await server(`public.push_keys('{"public":"p${n}","private":{"d":"${n}"}}')`), { public: "p1", private: { d: "1" } });
+  await as(ANNA, "select public.cancel_reading($1)", [TWO]);
+  assert.equal((await as(ANNA, "select public.notify_reading($1, $2) as answer", [ONE, JSON.stringify(PUSH)]))[0].answer, "p1");
+  assert.equal(await server(`public.reading_to_notify('${ONE}')`), null, "not done yet");
+  await server(`public.finish_reading('${ONE}', '[{"title":"Dune"}]', null)`);
+  assert.deepEqual(await server(`public.reading_to_notify('${ONE}')`), PUSH);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await state(ANNA, ONE), { state: "done", books: [{ title: "Dune" }] });
+  assert.equal(await server(`public.reading_to_notify('${ONE}')`), null, "already seen");
+  // One that failed, one that was cut off, and one that is cancelled.
+  await server(`public.begin_reading('${ANNA}', '${TWO}', null)`);
+  await db.exec(`update private.readings set at = now() - interval '4 minutes' where scan = '${TWO}'`);
+  assert.deepEqual(await state(ANNA, TWO), { state: "failed", error: "Reading was cut off." });
+  await server(`public.finish_reading('${TWO}', null, 'Too blurred.')`);
+  assert.deepEqual(await state(ANNA, TWO), { state: "failed", error: "Too blurred." });
+  await as(CARA, "select public.cancel_reading($1)", [TWO]);
+  assert.equal((await all("select 1 from private.readings")).length, 2, "someone else's can't be cancelled");
+  await as(ANNA, "select public.cancel_reading($1)", [TWO]);
+  await db.exec("update private.readings set at = now() - interval '8 days'");
+  await server(`public.begin_reading('${ANNA}', '${TWO}', null)`);
+  assert.deepEqual((await all("select scan from private.readings")).map(r => r.scan), [TWO], "old ones go");
+  for (const sql of ["public.finish_reading(null, null, null)", "public.push_keys('{}')", "public.reading_to_notify(null)", `public.begin_reading('${CARA}', '${ONE}', null)`]) await assert.rejects(as(ANNA, `select ${sql}`), /permission denied/);
+  for (const table of ["readings", "push_keys"]) await assert.rejects(as(ANNA, `select 1 from private.${table}`), /permission denied/);
+});
