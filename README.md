@@ -336,6 +336,7 @@ Each pull request from a branch of this repository gets a preview at `https://sh
 | `?signin` | The sign-in screen. Any code works except all zeros |
 | `?dots` | Signing in to a Gmail address whose libraries are under other dots |
 | `?wait=25` | The wait while a photo is read, for 25 seconds |
+| `?missed` | A scan that leaves out the third book, to outline it by hand |
 
 If people using Shelves would notice your change, add a file to [`src/changelog/`](src/changelog), in words that someone who isn't a developer understands. Don't edit the files that are there: with one file per change, pull requests don't conflict. Name it by the date and time now in UTC and a few words, such as `2026-12-31-1430-search-by-colour.json`:
 

@@ -227,6 +227,8 @@ const GOOGLE: Record<string, Volume[]> = {
 
 // Reading is quick here. Add ?wait=25 to the address to wait as long as a real photo takes, in seconds.
 const WAIT = (Number(new URLSearchParams(location.search).get("wait")) || .8) * 1000;
+// Add ?missed for a scan that leaves out the third book, to outline it by hand.
+const MISSED = new URLSearchParams(location.search).has("missed");
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 // Add ?new to see Shelves as someone who has just joined: no books yet, and the tour opens by itself.
 const NEW = new URLSearchParams(location.search).has("new");
@@ -337,7 +339,7 @@ export const sample: Backend = {
     if (readings.has(scan)) return null;
     readings.set(scan, { state: "reading" });
     const w = width / SPINES.length, last = SPINES.length - 1;
-    const books = SPINES.map((b, i) => ({ unsure: false, ...b, ...(i < last ? { x0: i * w, x1: (i + 1) * w, y0: 0, y1: height } : leaning(i * w, w, height)) }));
+    const books = SPINES.map((b, i) => ({ unsure: false, ...b, ...(i < last ? { x0: i * w, x1: (i + 1) * w, y0: 0, y1: height } : leaning(i * w, w, height)) })).filter((_, i) => !MISSED || i !== 2);
     setTimeout(() => {
       if (!readings.has(scan)) return;
       readings.set(scan, { state: "done", books });

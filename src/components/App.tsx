@@ -359,8 +359,8 @@ export function App() {
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} sharing={sharing} start={start} onStart={setStart} onSend={row => { reading.current = row; return keepRow(me, row); }} onFailed={() => stopReading(false)}
       onRead={d => { reading.current = null; endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
-    else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
-    else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} />;
+    else if (draft?.done) body = <Done draft={draft} saving={saving} say={say} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
+    else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} say={say} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
     else if (page === "changes") {
       bar = <BackBar to="Back" title="Recent changes" onBack={closePage} />;
