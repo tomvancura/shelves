@@ -273,12 +273,20 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
   }
 }
 
-/* Looking a book up by its ISBN, from the barcode on its back cover */
+/* Looking a book up by its ISBN, from the barcode on its back cover or typed by hand */
 // The ISBN in a barcode, or nothing if it is on something else. 979-0 is for sheet music.
 export function isbnIn(code: string) {
   if (!/^97(8|9(?!0))\d{10}$/.test(code)) return null;
   const sum = [...code].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0);
   return sum % 10 ? null : code;
+}
+// The same for a number typed by hand. Books from before 2007 have a shorter one, of nine digits and a check digit that can be X for ten.
+export function typedIsbn(text: string) {
+  const code = text.replace(/[\s-]/g, "").toUpperCase();
+  if (!/^\d{9}[\dX]$/.test(code)) return isbnIn(code);
+  if ([...code].reduce((n, d, i) => n + (d === "X" ? 10 : Number(d)) * (10 - i), 0) % 11) return null;
+  const start = "978" + code.slice(0, 9);
+  return [..."0123456789"].map(d => isbnIn(start + d)).find(isbn => isbn) ?? null;
 }
 const EDITION = `${FIELDS},editions,editions.title,editions.subtitle,editions.cover_i`;
 // The book with this ISBN, or null if neither catalogue has it. Fails if it wasn't found and one of them couldn't be asked.

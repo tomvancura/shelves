@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byIsbn, covered, fromGoogle, isbnIn, judge, lookUp, readable, surname, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
+import { byIsbn, covered, fromGoogle, isbnIn, judge, lookUp, readable, surname, typedIsbn, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
 
 const doc = (title: string, author: string, more: Partial<Doc> = {}): Doc => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
 
@@ -184,6 +184,14 @@ test("only a book's barcode is taken for an ISBN", () => {
   assert.equal(isbnIn("9780141439518"), "9780141439518");
   assert.equal(isbnIn("9791032305690"), "9791032305690");
   for (const code of ["9780141439519", "9790260000438", "5901234123457", "978014143951", ""]) assert.equal(isbnIn(code), null, code);
+});
+
+test("a typed ISBN can be the older, shorter kind, which may end in X", () => {
+  assert.equal(typedIsbn("978-0-14-143951-8"), "9780141439518");
+  assert.equal(typedIsbn("0-14-143951-3"), "9780141439518");
+  assert.equal(typedIsbn("080442957X"), "9780804429573");
+  assert.equal(typedIsbn("080442957x"), "9780804429573");
+  for (const text of ["0141439514", "0804429570", "080442957", "X804429570", "9780141439519", "978014143951X", "5901234123457", ""]) assert.equal(typedIsbn(text), null, text);
 });
 
 test("an ISBN gives the edition in hand, from Google Books if Open Library doesn't have it", async () => {
