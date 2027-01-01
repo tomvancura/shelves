@@ -196,7 +196,7 @@ A book is accepted by itself only when **the whole title and the author agree** 
 <details>
 <summary><b>More about the book lookup</b></summary>
 
-- **Open Library** gets one request a second at most, as it asks. A match adds the year, a cover and a link. If you change a title or author, or add a book by hand, it is searched for only when you ask. Books already saved are never looked up.
+- **Open Library** gets one request a second at most, as it asks. Books are searched for ten at a time, and those not found again with looser searches, five at a time. A match adds the year, a cover and a link. If you change a title or author, or add a book by hand, it is searched for only when you ask. Books already saved are never looked up.
 - **Google Books** is asked in the background, so Open Library's suggestions never wait for it. If the title, any years in it and the author agree, the book is accepted by itself, unless you were already asked to choose.
 - **No author on the spine:** the only suggestion is accepted, and its author filled in. If a catalogue that was asked doesn't answer, you choose.
 - **By ISBN:** the barcode is read on the phone, with [zxing-wasm](https://github.com/Sec-ant/zxing-wasm), and only its number is sent. Open Library is asked first, then Google Books. Once you confirm the book, it is accepted whatever was read from the spine.
