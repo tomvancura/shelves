@@ -1,7 +1,7 @@
 // The steps of checking a scan. Each takes the draft and returns the next one, so they can be tested without a screen.
 import { asked, clean, type Read } from "./books.ts";
 import { part, rectangle } from "./shape.ts";
-import type { Failed, Match, Result } from "./lookup.ts";
+import type { Failed, Looked, Match, Result } from "./lookup.ts";
 import type { Book, Direction, Place, Reading, Spot } from "./types.ts";
 
 // What the catalogues said about the title and author asked about. If those were changed by hand since, it is only a list to choose from.
@@ -166,6 +166,13 @@ export const googleFinished = (d: Draft, q: { id: number; title: string; author:
   if (!match || look.match || choosing || b.unsure || b.ok) return { ...b, look };
   return settle(b, look, match);
 });
+// Puts in what was looked up while the app was closed, for books that are still as they were read. The app looks up the rest.
+export const lookedUp = (d: Draft, looks: (Looked | null)[] = []): Draft => d.books.reduce((e, b, i) => {
+  const l = looks[i];
+  if (!l || !b.title) return e;
+  const done = lookFinished(lookStarted(e, [b]), b, { ...l.result, more: !!l.google });
+  return l.google ? googleFinished(done, b, l.google) : done;
+}, d);
 // Searches for the book as it is now. That opens it again, as there may be something to choose.
 export const lookAgain = (d: Draft): Draft => current(d, b => ({ ...b, look: undefined, ok: false, auto: false }));
 // Takes one of the suggestions, or with null goes back to what was there before.

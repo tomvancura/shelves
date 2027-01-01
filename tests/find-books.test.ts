@@ -24,6 +24,7 @@ globalThis.fetch = async (url, init) => {
     assert.equal(init!.body, "{}", "nothing about the search is kept");
     return counting();
   }
+  if (String(url).startsWith("https://openlibrary.org/")) return Response.json({ docs: [{ key: "/works/1", title: "Emma", author_name: ["Jane Austen"] }] });
   sent.push({ url: new URL(String(url)), key: (init!.headers as Record<string, string>)["X-Goog-Api-Key"] });
   return answers.shift()!;
 };
@@ -65,4 +66,14 @@ test("a search that can't be counted still gives its books", async () => {
   answers = [book];
   counting = () => { throw new Error("offline"); };
   assert.equal((await find()).status, 200);
+});
+
+test("looks up a row's books in both catalogues, for approved people only", { timeout: 15000 }, async () => {
+  const books = [{ title: "Emma", author: "Jane Austen" }, { title: "Dune", author: "Frank Herbert" }];
+  const { looks } = await (await find({ books })).json();
+  assert.deepEqual([looks[0].result.match.ol, looks[1].google.match.gb], ["/works/1", "a"]);
+  assert.deepEqual(sent.map(s => s.url.searchParams.get("q")), ["dune herbert"]);
+  for (const wrong of [[{ title: 5, author: "" }], [null], Array(121).fill(books[0])]) assert.equal((await find({ books: wrong })).status, 400);
+  access = "no";
+  assert.equal((await find({ books })).status, 403);
 });

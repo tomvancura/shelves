@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "Notified when everything is ready",
+  "notes": [
+    "If you close Shelves while it reads a row, it now looks the books up too before it notifies you. When you open it, there is usually nothing left to wait for."
+  ]
+}

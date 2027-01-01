@@ -1,4 +1,5 @@
 // Has a row read. The reading goes on by itself once the photo has arrived, so the app can be closed meanwhile and ask again later.
+import type { Looked } from "./lookup.ts";
 import type { Backend, Reading, Spot } from "./types.ts";
 
 // A row being read, as it is kept on this device until its books are there.
@@ -44,7 +45,7 @@ interface Options {
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 const SENDS = 4;
 
-export async function readRow({ scan, blob, width, height }: Pick<Sent, "scan" | "blob" | "width" | "height">, api: Pick<Backend, "startRow" | "rowState">, { again = false, stop, onStarted, onOffline, pause = wait, view = screen }: Options): Promise<Reading[]> {
+export async function readRow({ scan, blob, width, height }: Pick<Sent, "scan" | "blob" | "width" | "height">, api: Pick<Backend, "startRow" | "rowState">, { again = false, stop, onStarted, onOffline, pause = wait, view = screen }: Options): Promise<{ books: Reading[]; looks?: (Looked | null)[] }> {
   let sent = again, sends = 0;
   for (;;) {
     await view.shown(); // an answer that is fetched counts as seen, and then no notification is sent
@@ -58,7 +59,7 @@ export async function readRow({ scan, blob, width, height }: Pick<Sent, "scan" |
         continue;
       }
       onOffline(false);
-      if (now.state === "done") return now.books;
+      if (now.state === "done") return { books: now.books, looks: now.looks ?? undefined };
       if (now.state === "failed") throw new Error(now.error);
       if (now.state === "reading") {
         onStarted();
@@ -75,6 +76,6 @@ export async function readRow({ scan, blob, width, height }: Pick<Sent, "scan" |
       return pause(1000);
     });
     stop.throwIfAborted();
-    if (Array.isArray(books)) return books;
+    if (Array.isArray(books)) return { books };
   }
 }

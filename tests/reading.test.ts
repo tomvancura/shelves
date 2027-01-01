@@ -24,26 +24,26 @@ const reading: RowState = { state: "reading" }, unknown: RowState = { state: "un
 
 test("a photo is sent once, and its books fetched when they are there", async () => {
   const { done, log } = run([null], [reading, finished]);
-  assert.deepEqual(await done, books);
+  assert.deepEqual((await done).books, books);
   assert.deepEqual(log, ["start", "state", "started", "state"]);
 });
 
 test("after the app was closed, a reading goes on without sending the photo again", async () => {
   const { done, log } = run([], [new Error("offline"), reading, finished], { again: true });
-  assert.deepEqual(await done, books);
+  assert.deepEqual((await done).books, books);
   assert.deepEqual(log, ["state", "offline", "state", "started", "state"]);
 });
 
 test("a photo that never arrived is sent again, but not for ever", async () => {
   const { done, log } = run([null], [unknown, finished], { again: true });
-  assert.deepEqual(await done, books);
+  assert.deepEqual((await done).books, books);
   assert.deepEqual(log, ["state", "start", "state"]);
   await assert.rejects(run(Array(9).fill(new Error("cut off")), Array(9).fill(unknown)).done, /couldn’t be sent/);
 });
 
 test("a request that the phone stopped is not waited for", async () => {
   const view: Screen = { shown: async () => {}, left: async () => {} };
-  assert.deepEqual(await run([new Promise<null>(() => {})], [finished], { view }).done, books);
+  assert.deepEqual(await run([new Promise<null>(() => {})], [finished], { view }).done.then(r => r.books), books);
 });
 
 test("what the server itself refuses, or couldn't read, is said at once", async () => {
@@ -52,7 +52,7 @@ test("what the server itself refuses, or couldn't read, is said at once", async 
 });
 
 test("the books may come in the reply, and nothing is asked once it is cancelled", async () => {
-  assert.deepEqual(await run([books], []).done, books);
+  assert.deepEqual(await run([books], []).done, { books });
   const { done, log } = run([], [], { stop: AbortSignal.abort() });
   await assert.rejects(done);
   assert.deepEqual(log, []);

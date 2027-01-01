@@ -1,4 +1,4 @@
-import type { Volume } from "./lookup.ts";
+import type { Looked, Volume } from "./lookup.ts";
 
 // Which way the lettering on a spine runs in the photo.
 export type Direction = "down" | "up" | "across" | "over";
@@ -66,8 +66,8 @@ export interface Costs { since: string | null; unpriced: number; people: Spender
 // How many searches Shelves has sent to Google Books, by its own count. "month" is the last 30 days and "busiest" the most in one of them.
 export interface Searches { since: string | null; today: number; month: number; busiest: number }
 
-// How reading a photo is going, or "unknown" if it never arrived.
-export type RowState = { state: "unknown" | "reading" } | { state: "done"; books: Reading[] } | { state: "failed"; error: string };
+// How reading a photo is going, or "unknown" if it never arrived. "looks" is there if the books were looked up while the app was closed.
+export type RowState = { state: "unknown" | "reading" } | { state: "done"; books: Reading[]; looks?: (Looked | null)[] | null } | { state: "failed"; error: string };
 
 // Which row to change: in the user's own libraries unless one is named, and only if it is still at the version they saw.
 export interface RowRef { library?: string; id?: string; version?: string }

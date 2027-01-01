@@ -1,7 +1,7 @@
 // Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byIsbn, covered, fromGoogle, isbnIn, judge, lookUp, readable, surname, typedIsbn, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
+import { byIsbn, covered, fromGoogle, isbnIn, judge, lookUp, lookUpAll, readable, surname, typedIsbn, type Doc, type Failed, type Match, type Result, type Volume } from "../src/lookup.ts";
 
 const doc = (title: string, author: string, more: Partial<Doc> = {}): Doc => ({ key: "/works/" + title, title, author_name: author ? [author] : [], first_publish_year: 1990, ...more });
 
@@ -251,5 +251,22 @@ test("an ISBN gives the edition in hand, from Google Books if Open Library doesn
     answer = () => new Response(null, { status: 500 });
     assert.equal((await byIsbn("9780141439518", search))?.gb, "g");
     await assert.rejects(byIsbn("9780141439518", async () => []));
+  } finally { globalThis.fetch = real; }
+});
+
+test("looks up a whole row at once, and leaves out what it couldn't ask or hadn't finished", { timeout: 15000 }, async () => {
+  const real = globalThis.fetch, books = [["Dune", "Frank Herbert"], ["Collected Works", "Ann Lee"], ["", ""]].map(([title, author]) => ({ title, author }));
+  globalThis.fetch = async () => Response.json({ docs: [doc("Dune", "Frank Herbert")] });
+  try {
+    const [dune, works, empty] = await lookUpAll(books, async () => [volume("c", "Collected Works")], 9000);
+    assert.equal(dune?.result.match?.title, "Dune");
+    assert.equal(works?.google?.options[0].gb, "c");
+    assert.deepEqual(empty?.result.options, []);
+    assert.deepEqual((await lookUpAll([books[0], { title: "Selected Works", author: "Ann Lee" }], () => new Promise(() => {}), 4500)).map(Boolean), [true, false], "Google was still being asked");
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    assert.deepEqual(await lookUpAll(books.slice(0, 1), async () => [], 3000), [null]);
+    let calls = 0;
+    globalThis.fetch = async () => { if (!calls++) throw new Error("dropped"); return Response.json({ docs: [doc("Dune", "Frank Herbert")] }); };
+    assert.equal((await lookUpAll(books.slice(0, 1), async () => [], 9000))[0]?.result.match?.title, "Dune", "asked a second time");
   } finally { globalThis.fetch = real; }
 });

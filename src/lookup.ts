@@ -1,4 +1,4 @@
-// Finds books in Open Library (openlibrary.org), straight from the phone. It needs no key.
+// Finds books in Open Library (openlibrary.org), straight from the phone, or in the find-books function while the app is closed. It needs no key.
 // Books are searched ten at a time, then those not found five at a time, with looser searches.
 // Google Books is asked, through the find-books function, only about books that Open Library doesn't seem to have.
 import { authorsOf, joinAuthors } from "./authors.ts";
@@ -279,6 +279,34 @@ export async function lookUp<T extends Query>(books: T[], { done, more }: Tell<T
   give(r => r.options.length > 0);
   await together(b => plain(b.title) && shortTitle(b), 1);
   give(() => true);
+}
+
+// Looks all the books up and gives the answers together, in the same order. There is none for a book that couldn't be
+// looked up, or not in time. For use while nobody is watching, by the find-books function.
+export interface Looked { result: Result; google?: Result }
+// Open Library drops a request now and then, so books that got no answer are tried a second time.
+export async function lookUpAll(books: Query[], search: Search, within: number, again = true): Promise<(Looked | null)[]> {
+  const list = books.map(b => ({ ...b })), until = Date.now() + within;
+  const found = new Map<Query, Looked>(), waits: Promise<void>[] = [], arrived = new Map<Query, () => void>();
+  const all = lookUp(list, {
+    done: (b, r) => {
+      if ("match" in r && !r.partial) found.set(b, { result: r });
+      if (r.more) waits.push(new Promise(ok => arrived.set(b, ok)));
+    },
+    more: (b, google) => {
+      const f = found.get(b);
+      if (f) f.google = google;
+      arrived.get(b)!();
+    },
+  }, () => Date.now() < until, search).then(() => Promise.all(waits));
+  let timer;
+  await Promise.race([all, new Promise(ok => { timer = setTimeout(ok, within); })]);
+  clearTimeout(timer);
+  const looks = list.map(b => { const f = found.get(b); return f && (!f.result.more || f.google) ? f : null; });
+  const missed = books.filter((_, i) => !looks[i]), left = until - Date.now();
+  if (!again || !missed.length || left < GAP) return looks;
+  const second = await lookUpAll(missed, search, left, false);
+  return looks.map(l => l ?? second.shift()!);
 }
 
 /* Looking a book up by its ISBN, from the barcode on its back cover or typed by hand */

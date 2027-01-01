@@ -57,7 +57,7 @@ Codes come from Supabase, which allows one a minute to each address and 25 email
 ## 7. Google Books, for books Open Library doesn't have
 1. In the Google Cloud console, enable the [Books API](https://console.cloud.google.com/apis/library/books.googleapis.com), then create an API key under [Credentials](https://console.cloud.google.com/apis/credentials) that is restricted to it.
 2. In Supabase, open **Edge Functions > Secrets** and add it as `GOOGLE_BOOKS_KEY`. Never commit it.
-3. In **Edge Functions**, create a function named exactly `find-books`, paste in `supabase/functions/find-books/index.ts` and deploy. Leave JWT verification on.
+3. In **Edge Functions**, create a function named exactly `find-books`, paste in `supabase/functions/find-books/index.ts`, add `lookup.ts` and `authors.ts` from `src/` as further files, change `../../../src/lookup.ts` at the top to `./lookup.ts`, and deploy. Leave JWT verification on.
 
 Without this the app works as before, with suggestions from Open Library only.
 

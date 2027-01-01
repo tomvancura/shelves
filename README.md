@@ -168,7 +168,7 @@ flowchart TB
     app --> find --> gb
 ```
 
-The two functions exist to keep the Claude and Google Books keys off the phone. Open Library needs no key, so the app asks it directly.
+The two functions exist to keep the Claude and Google Books keys off the phone. Open Library needs no key, so the app asks it directly, except when a row is read while the app is closed.
 
 ### What happens in a scan
 
@@ -192,6 +192,7 @@ sequenceDiagram
     App->>DB: Is it there yet?
     DB-->>App: The list of books
     opt Nobody came for it
+        RS->>GB: Look up every book, in both catalogues
         RS->>You: A notification, if you asked for one
     end
     App->>OL: Look up the titles and authors
@@ -210,6 +211,7 @@ A book is accepted by itself only when **the whole title and the author agree** 
 
 - **The app makes up an id** for each photo and keeps the photo on the phone until its books are there. When it opens again it asks about that id in `private.readings`, and sends the photo again only if it never arrived. The same id is read only once.
 - **Notifications** are standard Web Push, straight from `read-spines` to the browser's own push service, encrypted for that phone. The keys that sign them are made the first time and kept in `private.push_keys`. On an iPhone they work only once Shelves is on the Home Screen.
+- **Looked up before you are told:** if the app hasn't come for the books within a few seconds, `read-spines` has `find-books` look them all up, with the same code as the app (`src/lookup.ts`), and only then sends the notification. If that fails or takes too long, you are told anyway and the app looks up the rest.
 - **Nobody is told twice:** an open app fetches the books within a few seconds, and then no notification is sent.
 - Supabase's Free plan stops a function after 150 seconds. A reading without an answer after three minutes counts as failed.
 </details>
