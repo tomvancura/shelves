@@ -6,7 +6,7 @@ import { LENS, lensAt, ZOOM } from "../lens.ts";
 import { askToNotify, notices } from "../notices.ts";
 import { cropRow, drawn, toJpeg, type Frame } from "../photo.ts";
 import { readRow, type Sent } from "../reading.ts";
-import { newId, withIds, type Draft } from "../review.ts";
+import { lookedUp, newId, withIds, type Draft } from "../review.ts";
 import { canEdit } from "../sharing.ts";
 import type { SharedLibrary, Sharing, Shelves, Spot } from "../types.ts";
 import { Shelving } from "./Shelving.tsx";
@@ -66,7 +66,7 @@ export function Crop({ photo, shelves, shared, sharing, start, onStart, onSend, 
     say("");
     try {
       if (!again) await onSend(row);
-      const found = await readRow(row, api, {
+      const { books: found, looks } = await readRow(row, api, {
         again, stop: signal,
         onStarted: () => setReading(r => r && { ...r, started: true }),
         onOffline: offline => setReading(r => r && { ...r, offline }),
@@ -77,7 +77,7 @@ export function Crop({ photo, shelves, shared, sharing, start, onStart, onSend, 
         setFound(true);
         await new Promise(done => setTimeout(done, 250)); // the books fade out
         signal.throwIfAborted();
-        onRead({ id: newId(), scan, spot, library, seen, blob, row: canvas, photo: photo.image, file, frame, books, n: 0, trail: [], all: false, done: false });
+        onRead(lookedUp({ id: newId(), scan, spot, library, seen, blob, row: canvas, photo: photo.image, file, frame, books, n: 0, trail: [], all: false, done: false }, looks));
         return;
       }
       say("No spines found. Adjust the frame and try again.");

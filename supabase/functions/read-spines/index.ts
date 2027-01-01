@@ -1,6 +1,7 @@
 // Reads book spines from a photo with Claude. Runs on Supabase, so the API key stays off the phone.
 // Secrets: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (optional). Supabase itself adds SUPABASE_SECRET_KEYS, used to note the cost and the answer.
 // A photo sent with a "scan" id is read in the background: the app gets a reply at once, and fetches the books when they are there.
+// If it doesn't come for them, they are looked up as well, and then the phone is told.
 import { isSubscription, makeKeys, push, type Keys } from "./push.ts";
 
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
@@ -95,13 +96,31 @@ async function record(auth: string, kind: "row" | "split", books: number | null,
 
 type Answer = { books: unknown[] } | { error: string; status: number };
 const OPEN = 4000; // an open app has the answer within this many milliseconds
+const LIMIT = 135_000; // Supabase stops the function after 150 seconds, and the notification has to be sent before that
+// Has the find-books function look the books up, as it has the key for Google Books and a processor allowance of its own.
+async function lookUp(scan: string, books: unknown[], headers: Record<string, string>, within: number) {
+  const said = (s: unknown) => typeof s === "string" ? s.trim() : "";
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/find-books`, {
+    method: "POST",
+    signal: AbortSignal.timeout(within),
+    headers,
+    body: JSON.stringify({ within: within - 3000, books: (books as { title?: unknown; author?: unknown }[]).map((b) => ({ title: said(b.title), author: said(b.author) })) }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  await server("save_looks", { scan, looks: (await res.json()).looks });
+}
 // Reads the photo, keeps the answer for the app, and sends a notification if the app doesn't come for it.
-async function inBackground(scan: string, keys: Keys | null, read: () => Promise<Answer>) {
+async function inBackground(scan: string, keys: Keys | null, headers: Record<string, string>, read: () => Promise<Answer>) {
+  const began = Date.now();
   try {
     const answer = await read().catch((e): Answer => { console.error("Reading failed", e); return { error: "Claude couldn’t read the photo just now.", status: 502 }; });
     const books = "books" in answer ? answer.books : null;
     await server("finish_reading", { scan, books, error: "error" in answer ? answer.error : null });
     await new Promise((done) => setTimeout(done, OPEN));
+    if (books?.length && await server("reading_waits", { scan }).catch(() => false)) {
+      const left = Math.min(60_000, LIMIT - (Date.now() - began));
+      if (left > 0) await lookUp(scan, books, headers, left).catch((e) => console.error("Books not looked up", e)); // the app then does it
+    }
     const to = await server("reading_to_notify", { scan });
     if (!to || !keys || !isSubscription(to)) return;
     await push(to, books?.length
@@ -156,7 +175,7 @@ Deno.serve(async (req: Request) => {
       const fresh = await server("begin_reading", { person: caller(auth), scan: input.scan, push: isSubscription(input.push) ? input.push : null });
       if (fresh) {
         const keys = await makeKeys().then((made) => server("push_keys", { made })).catch((e) => { console.error("No notifications", e); return null; });
-        EdgeRuntime.waitUntil(inBackground(input.scan, keys, read));
+        EdgeRuntime.waitUntil(inBackground(input.scan, keys, { apikey: req.headers.get("apikey") ?? "", Authorization: auth, "Content-Type": "application/json" }, read));
       }
       return reply({ reading: true });
     } catch (e) {

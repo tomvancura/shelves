@@ -12,10 +12,11 @@ await import(file);
 let asking: { output_config: { format: { schema: { properties: { books: { items: { properties: object; required: string[] } } } } } } };
 let answer: object, recording: () => Response, recorded: { headers: Record<string, string>; body: Record<string, unknown> }[];
 // The functions for reading in the background. Without them, the scan function is ahead of the database.
-let database: Record<string, (args: Record<string, unknown>) => unknown> = {}, pushed: RequestInit[] = [], background: Promise<unknown>[] = [];
+let database: Record<string, (args: Record<string, unknown>) => unknown> = {}, pushed: RequestInit[] = [], background: Promise<unknown>[] = [], looking: RequestInit[] = [], lookedUp = () => Response.json({ looks: [null, null] });
 Object.assign(globalThis, { EdgeRuntime: { waitUntil: (work: Promise<unknown>) => { background.push(work); } } });
 beforeEach(() => {
-  [database, pushed, background] = [{}, [], []];
+  [database, pushed, background, looking] = [{}, [], [], []];
+  lookedUp = () => Response.json({ looks: [null, null] });
   answer = { stop_reason: "end_turn", content: [{ type: "text", text: '{"books":[{"title":"Dune"},{"title":"Emma"}]}' }], usage: { input_tokens: 2500, output_tokens: 1200 } };
   recording = () => new Response(null, { status: 204 });
   recorded = [];
@@ -24,6 +25,7 @@ globalThis.fetch = async (url, init) => {
   if (String(url).endsWith("/take_scan")) return Response.json("ok");
   const name = String(url).split("/rpc/")[1];
   if (name in database) return Response.json(database[name](JSON.parse(String(init!.body))) ?? null);
+  if (String(url).endsWith("/functions/v1/find-books")) { looking.push(init!); return lookedUp(); }
   if (String(url).startsWith("https://web.push.apple.com/")) { pushed.push(init!); return new Response(null, { status: 201 }); }
   if (String(url).endsWith("/messages")) { asking = JSON.parse(String(init!.body)); return Response.json(answer); }
   assert.equal(String(url), "https://db.example/rest/v1/rpc/record_scan");
@@ -86,6 +88,8 @@ function holding(fresh = true) {
     begin_reading: args => { if (fresh) Object.assign(row, args); return fresh; },
     push_keys: ({ made }) => keys ??= made,
     finish_reading: args => { Object.assign(row, args); },
+    reading_waits: () => !row.seen,
+    save_looks: ({ looks }) => { assert.equal(pushed.length, 0, "told before the books were looked up"); row.looks = looks; },
     reading_to_notify: () => row.seen ? null : row.push,
   };
   return { row, key: () => (keys as { public: string }).public };
@@ -99,6 +103,9 @@ test("a photo is read in the background, and the phone is told", async t => {
   assert.deepEqual([res.status, await res.json()], [200, { reading: true }]);
   await Promise.all(background);
   assert.deepEqual([row.person, row.scan, (row.books as unknown[]).length, row.error], ["anna", SCAN, 2, null]);
+  assert.deepEqual(JSON.parse(String(looking[0].body)).books, [{ title: "Dune", author: "" }, { title: "Emma", author: "" }]);
+  assert.equal((looking[0].headers as Record<string, string>).Authorization.startsWith("Bearer x."), true);
+  assert.deepEqual(row.looks, [null, null]);
   assert.equal(recorded.length, 1);
   assert.equal(pushed.length, 1);
   assert.deepEqual(await open(Buffer.from(pushed[0].body as Uint8Array)), { title: "Your books are ready to check", body: "2 books found in your photo." });
@@ -116,6 +123,7 @@ test("nobody is told if the app has the answer, or if the address isn't a push s
   await scan({ scan: SCAN, push });
   await Promise.all(background);
   assert.ok(row.books);
+  assert.equal(looking.length, 0, "the app looks them up itself");
   for (const endpoint of ["https://evil.example/", "http://web.push.apple.com/a", "https://web.push.apple.com.evil.example/"]) {
     const { row } = holding();
     await scan({ scan: SCAN, push: { ...push, endpoint } });
@@ -123,6 +131,15 @@ test("nobody is told if the app has the answer, or if the address isn't a push s
   }
   await Promise.all(background);
   assert.equal(pushed.length, 0);
+});
+
+test("the phone is told even if the books can't be looked up", async t => {
+  t.mock.method(globalThis, "setTimeout", (f: () => void) => setImmediate(f));
+  const { push } = await phone(), { row } = holding();
+  lookedUp = () => Response.json({ error: "no" }, { status: 502 });
+  await scan({ scan: SCAN, push });
+  await Promise.all(background);
+  assert.deepEqual([pushed.length, row.looks], [1, undefined]);
 });
 
 test("a failed reading is kept and told too", async t => {

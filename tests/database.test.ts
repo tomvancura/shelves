@@ -616,7 +616,10 @@ test("a photo being read is its own person's, and is read and told once", async 
   assert.equal(await server(`public.reading_to_notify('${ONE}')`), null, "not done yet");
   await server(`public.finish_reading('${ONE}', '[{"title":"Dune"}]', null)`);
   assert.deepEqual(await server(`public.reading_to_notify('${ONE}')`), PUSH);
-  for (let i = 0; i < 2; i++) assert.deepEqual(await state(ANNA, ONE), { state: "done", books: [{ title: "Dune" }] });
+  assert.equal(await server(`public.reading_waits('${ONE}')`), true);
+  await server(`public.save_looks('${ONE}', '[null]')`);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await state(ANNA, ONE), { state: "done", books: [{ title: "Dune" }], looks: [null] });
+  assert.equal(await server(`public.reading_waits('${ONE}')`), false);
   assert.equal(await server(`public.reading_to_notify('${ONE}')`), null, "already seen");
   // One that failed, one that was cut off, and one that is cancelled.
   await server(`public.begin_reading('${ANNA}', '${TWO}', null)`);
@@ -630,6 +633,6 @@ test("a photo being read is its own person's, and is read and told once", async 
   await db.exec("update private.readings set at = now() - interval '8 days'");
   await server(`public.begin_reading('${ANNA}', '${TWO}', null)`);
   assert.deepEqual((await all("select scan from private.readings")).map(r => r.scan), [TWO], "old ones go");
-  for (const sql of ["public.finish_reading(null, null, null)", "public.push_keys('{}')", "public.reading_to_notify(null)", `public.begin_reading('${CARA}', '${ONE}', null)`]) await assert.rejects(as(ANNA, `select ${sql}`), /permission denied/);
+  for (const sql of ["public.finish_reading(null, null, null)", "public.push_keys('{}')", "public.reading_to_notify(null)", "public.reading_waits(null)", "public.save_looks(null, null)", `public.begin_reading('${CARA}', '${ONE}', null)`]) await assert.rejects(as(ANNA, `select ${sql}`), /permission denied/);
   for (const table of ["readings", "push_keys"]) await assert.rejects(as(ANNA, `select 1 from private.${table}`), /permission denied/);
 });

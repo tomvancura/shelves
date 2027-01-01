@@ -354,3 +354,15 @@ test("a scanned barcode settles a book that was marked unclear, and keeps the au
   const after = review.identify(d, id, { ...dune, author: "" });
   assert.deepEqual([after.n, review.standing(after.books[0]), after.books[0].author], [1, "accepted", "Frank Herbert"]);
 });
+
+test("what was looked up while the app was closed is put in as if it had just arrived", () => {
+  const google: Match = { ...dune, ol: undefined, cover: undefined, gb: "g" };
+  const d = review.lookedUp(draft("Dune", "Emma", "Ubik", "Solaris"), [
+    { result: { match: dune, options: [dune] } }, null, { result: { match: null, options: [], more: true }, google: { match: google, options: [google] } }, { result: { match: null, options: [] } },
+  ]);
+  assert.deepEqual(d.books.map(review.standing), ["accepted", "open", "accepted", "open"]);
+  assert.deepEqual(review.toLookUp(d).map(b => b.title), ["Emma"], "only the rest is looked up");
+  assert.equal(review.summary(d).looking, 1);
+  const before = draft("Dune");
+  assert.equal(review.lookedUp(before, undefined), before);
+});
