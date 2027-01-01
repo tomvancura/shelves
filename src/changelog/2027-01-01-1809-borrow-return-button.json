@@ -1,0 +1,7 @@
+{
+  "size": "small",
+  "title": "Scan book is now Borrow/Return",
+  "notes": [
+    "The button at the top of a library now says what it’s for. It works as before: tap Borrow/Return and hold the back cover in front of the camera to check a book out or return it."
+  ]
+}
