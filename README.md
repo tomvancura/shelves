@@ -103,6 +103,12 @@ Tap **Something wrong with this book?** and then **I can't make it out**. The bo
 </details>
 
 <details>
+<summary><b>Do I have to wait while a photo is read?</b></summary>
+
+No. Once it says you can close Shelves, the reading goes on without your phone. Open Shelves again and you are back at that row. Tap **Notify me when it's done** to be told. On an iPhone, that button is there only if you added Shelves to your Home Screen.
+</details>
+
+<details>
 <summary><b>I moved some books. How do I update a row?</b></summary>
 
 Photograph the row again and give it the same library, bookshelf and row number. Saving replaces what was there.
@@ -179,9 +185,15 @@ sequenceDiagram
     You->>App: Photo, framed to one row
     App->>RS: The framed part
     RS->>DB: Approved, and under the daily limit?
+    RS-->>App: It has arrived, you can close the app
     RS->>Claude: Read every spine
     Claude-->>RS: Titles, authors, categories, positions
-    RS-->>App: The list of books
+    RS->>DB: The list of books
+    App->>DB: Is it there yet?
+    DB-->>App: The list of books
+    opt Nobody came for it
+        RS->>You: A notification, if you asked for one
+    end
     App->>OL: Look up the titles and authors
     opt Not found there
         App->>GB: Look up this one
@@ -192,6 +204,15 @@ sequenceDiagram
 ```
 
 A book is accepted by itself only when **the whole title and the author agree** with a catalogue, or when no author was read and the two catalogues suggest **only one book** between them. Otherwise you choose. The rules are in [`src/lookup.ts`](src/lookup.ts) and [`src/review.ts`](src/review.ts), and `npm test` checks them.
+
+<details>
+<summary><b>More about reading in the background</b></summary>
+
+- **The app makes up an id** for each photo and keeps the photo on the phone until its books are there. When it opens again it asks about that id in `private.readings`, and sends the photo again only if it never arrived. The same id is read only once.
+- **Notifications** are standard Web Push, straight from `read-spines` to the browser's own push service, encrypted for that phone. The keys that sign them are made the first time and kept in `private.push_keys`. On an iPhone they work only once Shelves is on the Home Screen.
+- **Nobody is told twice:** an open app fetches the books within a few seconds, and then no notification is sent.
+- Supabase's Free plan stops a function after 150 seconds. A reading without an answer after three minutes counts as failed.
+</details>
 
 <details>
 <summary><b>More about the book lookup</b></summary>
@@ -256,7 +277,9 @@ src/
 ├── backend.ts      everything that talks to Supabase
 ├── sample.ts       its stand-in, with made-up books
 ├── review.ts       the steps of checking a scan
-├── kept.ts         keeps an unfinished check on the phone, for Resume
+├── reading.ts      has a photo read, also while the app is closed
+├── notices.ts      notifications on this device
+├── kept.ts         keeps a photo being read, or an unfinished check, on the phone
 ├── lookup.ts       finds books in Open Library and Google Books
 ├── barcode.ts      reads the barcode on a back cover
 ├── checkout.ts     checks books out and in
@@ -268,7 +291,7 @@ src/
 ├── changelog/      what changed in each version, one file each
 ├── changelog.ts    puts them in order and numbers them
 ├── style.css       the stone, wood, leather and brass
-└── sw.js           keeps the app's files on the phone, to open offline
+└── sw.js           keeps the app's files on the phone, to open offline, and shows notifications
 supabase/
 ├── functions/      read-spines and find-books
 ├── migrations/     every database change, in order

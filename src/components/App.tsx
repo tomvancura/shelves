@@ -5,9 +5,11 @@ import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../shar
 import { keepOut, nameFor } from "../checkout.ts";
 import { rowOf } from "../changes.ts";
 import { sharedRows } from "../export.ts";
-import { forgetReview, keepReview, keptReview } from "../kept.ts";
+import { forgetReview, forgetRow, keepReview, keepRow, keptReview, keptRow } from "../kept.ts";
 import { lookUp } from "../lookup.ts";
+import { clearNotices } from "../notices.ts";
 import { reopen } from "../photo.ts";
+import type { Sent } from "../reading.ts";
 import { addressOf, keepPlace, placeIn, takePlace, usePlace, type Page } from "../place.ts";
 import { isNew, tourSeen } from "../tour.ts";
 import { googleFinished, lookFinished, lookStarted, newId, forLater, pack, toLookUp, toSave, type Draft, type Kept } from "../review.ts";
@@ -125,6 +127,22 @@ export function App() {
     return missing ? "That library isn’t here. It may have been removed, or is no longer shared with you." : "";
   };
 
+  // The row that is being read. If the app is closed meanwhile, it opens on that row again.
+  const reading = useRef<Sent>(null);
+  const readOn = async (user: string) => {
+    void clearNotices();
+    const row = await keptRow(user);
+    if (!row) return;
+    try {
+      const image = await createImageBitmap(row.file);
+      reading.current = row;
+      setStart({ room: row.spot.room, bookcase: String(row.spot.bookcase), library: row.library });
+      setPhoto(p => p ?? { id: newId(), url: URL.createObjectURL(row.file), image, file: row.file, row });
+    } catch {
+      forgetRow(user);
+      say("Couldn’t open the photo that was being read. Photograph the row again.");
+    }
+  };
   const begun = useRef(false);
   useEffect(() => {
     if (begun.current) return;
@@ -145,6 +163,7 @@ export function App() {
         setSession({ at: "open", user: r.user, manages: r.manages });
         if (isNew(r.user.id, r.shelves)) setTouring(true);
         keptReview(r.user.id).then(setPending); // the library needn't wait for it
+        void readOn(r.user.id);
         api.tidyPhotos().catch(() => {}); // it can wait for another day
       }
       say(note);
@@ -163,7 +182,7 @@ export function App() {
   // Coming back to the app shows what others have changed, shared or stopped since. If that fails, what was there stays.
   useEffect(() => {
     if (!open) return;
-    const back = () => { if (document.visibilityState === "visible") refresh().catch(() => {}); };
+    const back = () => { if (document.visibilityState === "visible") { refresh().catch(() => {}); void clearNotices(); } };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [open, refresh]);
@@ -192,6 +211,12 @@ export function App() {
     if (document.activeElement === document.body) pane.current?.focus({ preventScroll: true });
   }, [screen, screen === "library" && (library?.from ?? library?.room)]);
 
+  const stopReading = (cancel = true) => {
+    if (!reading.current) return;
+    if (cancel) api.cancelRow(reading.current.scan).catch(() => {});
+    forgetRow(me);
+    reading.current = null;
+  };
   const pickPhoto = async (file: File) => {
     let image: ImageBitmap, copy: Blob;
     try {
@@ -199,6 +224,7 @@ export function App() {
       image = await createImageBitmap(copy);
     } catch { say("Couldn’t open that photo. Try another."); return; }
     // The row goes into the open library, or else into a new one. Another photo for the same scan keeps what was filled in.
+    stopReading();
     if (photo) URL.revokeObjectURL(photo.url);
     else setStart(library && !fixed ? { room: name, bookcase: String(library.bookcase), library: library.from } : { room: "", bookcase: "1" });
     setPhoto({ id: newId(), url: URL.createObjectURL(file), image, file: copy });
@@ -209,6 +235,7 @@ export function App() {
     setPhoto(null);
   };
   const discard = () => {
+    stopReading();
     endScan();
     if (draft) forgetReview(me);
     setDraft(null);
@@ -329,7 +356,8 @@ export function App() {
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={afresh} />;
   else if (session.at === "open") {
-    if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} sharing={sharing} start={start} onStart={setStart} onRead={d => { endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
+    if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} sharing={sharing} start={start} onStart={setStart} onSend={row => { reading.current = row; return keepRow(me, row); }} onFailed={() => stopReading(false)}
+      onRead={d => { reading.current = null; endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
     else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} />;

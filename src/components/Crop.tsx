@@ -3,14 +3,16 @@ import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { clean, countBooks, newRoom, nextFreeRow, norm, plural, idFor, reason, roomKeys, rowsIn } from "../books.ts";
 import { LENS, lensAt, ZOOM } from "../lens.ts";
-import { cropRow, toJpeg, type Frame } from "../photo.ts";
+import { askToNotify, notices } from "../notices.ts";
+import { cropRow, drawn, toJpeg, type Frame } from "../photo.ts";
+import { readRow, type Sent } from "../reading.ts";
 import { newId, withIds, type Draft } from "../review.ts";
 import { canEdit } from "../sharing.ts";
 import type { SharedLibrary, Sharing, Shelves, Spot } from "../types.ts";
 import { Shelving } from "./Shelving.tsx";
 import { Button, Buttons, Field, Input, Panel, Select, toTop } from "./ui.tsx";
 
-export interface Photo { id: number; url: string; image: ImageBitmap; file: Blob }
+export interface Photo { id: number; url: string; image: ImageBitmap; file: Blob; row?: Sent } // row: one that was being read when the app was closed
 
 interface Props {
   photo: Photo;
@@ -19,23 +21,31 @@ interface Props {
   sharing: Sharing[]; // the user's own libraries, with those that have no rows left
   start: { room: string; bookcase: string; library?: string }; // library: a shared one, if the row goes there
   onStart: (start: Props["start"]) => void; // kept if another photo is picked for this scan
+  onSend: (row: Sent) => Promise<unknown>; // keeps it, as the app can be closed from here on
+  onFailed: () => void;
   onRead: (draft: Draft) => void;
   onCancel: () => void;
   say: (text: string) => void;
 }
 
-export function Crop({ photo, shelves, shared, sharing, start, onStart, onRead, onCancel, say }: Props) {
-  const [box, setBox] = useState<Frame>({ l: .05, t: .35, r: .95, b: .65 });
+export function Crop({ photo, shelves, shared, sharing, start, onStart, onSend, onFailed, onRead, onCancel, say }: Props) {
+  const [box, setBox] = useState<Frame>(() => {
+    const { row, image } = photo;
+    return row ? { l: row.frame.x / image.width, t: row.frame.y / image.height, r: (row.frame.x + row.frame.w) / image.width, b: (row.frame.y + row.frame.h) / image.height } : { l: .05, t: .35, r: .95, b: .65 };
+  });
   const editable = shared.filter(canEdit), rowsOf = (library?: string) => editable.find(l => l.id === library)?.shelves ?? shelves;
   const nextRow = (at: Props["start"]) => String(nextFreeRow(rowsOf(at.library), at.room, +at.bookcase));
-  const [shelf, setShelf] = useState(() => nextRow(start));
-  const [reading, setReading] = useState(false), [found, setFound] = useState(false), here = useRef(true), heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const [shelf, setShelf] = useState(() => photo.row ? String(photo.row.spot.shelf) : nextRow(start));
+  const [reading, setReading] = useState<{ scan: string; started: boolean; offline: boolean } | null>(() => photo.row ? { scan: photo.row.scan, started: false, offline: false } : null), [found, setFound] = useState(false), stop = useRef<AbortController>(null), heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (photo.row) void follow(photo.row, true);
+    return () => stop.current?.abort();
+  }, []);
   // The button pressed is far down the page, and what replaces it starts at the top.
   useLayoutEffect(() => {
     toTop();
     if (reading) heading.current?.focus({ preventScroll: true });
-  }, [reading]);
+  }, [!reading]);
 
   const move = (to: Props["start"]) => { onStart(to); setShelf(nextRow(to)); };
   const filled = roomKeys(shelves), own = [...filled.map(r => rowsIn(shelves, r)[0].room), ...sharing.map(s => s.room).filter(r => !filled.includes(norm(r)))];
@@ -49,34 +59,50 @@ export function Crop({ photo, shelves, shared, sharing, start, onStart, onRead, 
   const [naming, setNaming] = useState(false), known = targets.findIndex(t => t.to.library === start.library && norm(t.to.room) === norm(start.room));
   const target = naming ? -1 : known;
 
-  const read = async () => {
-    setReading(true);
+  // Has a row read and goes on to check its books. "again" if it was being read when the app was closed.
+  const follow = async (row: Sent, again: boolean) => {
+    const { signal } = stop.current = new AbortController(), { scan, spot, library, seen, blob, file, frame } = row;
+    setReading({ scan, started: false, offline: false });
     say("");
     try {
-      const { row, frame } = cropRow(photo.image, box), blob = await toJpeg(row);
-      const found = await api.readRow(blob, row.width, row.height);
-      if (!here.current) return;
-      if (Array.isArray(found) && found.length) {
-        const books = withIds(found.map(o => clean(o, frame.w / frame.h, row.width, row.height)));
+      if (!again) await onSend(row);
+      const found = await readRow(row, api, {
+        again, stop: signal,
+        onStarted: () => setReading(r => r && { ...r, started: true }),
+        onOffline: offline => setReading(r => r && { ...r, offline }),
+      });
+      if (found.length) {
+        const books = withIds(found.map(o => clean(o, frame.w / frame.h, row.width, row.height))), canvas = await drawn(blob);
+        signal.throwIfAborted();
         setFound(true);
         await new Promise(done => setTimeout(done, 250)); // the books fade out
-        if (!here.current) return;
-        onRead({ id: newId(), scan: crypto.randomUUID(), spot, library: start.library, seen: { version: taken?.version }, blob, row, photo: photo.image, file: photo.file, frame, books, n: 0, trail: [], all: false, done: false });
+        signal.throwIfAborted();
+        onRead({ id: newId(), scan, spot, library, seen, blob, row: canvas, photo: photo.image, file, frame, books, n: 0, trail: [], all: false, done: false });
         return;
       }
       say("No spines found. Adjust the frame and try again.");
     } catch (e) {
-      if (here.current) say(`Couldn’t read the photo (${reason(e)}). Try again.`);
+      if (signal.aborted) return;
+      say(`Couldn’t read the photo (${reason(e)}). Try again.`);
     }
-    setReading(false);
+    onFailed();
+    setReading(null);
+  };
+  const send = async () => {
+    try {
+      const { row, frame } = cropRow(photo.image, box), blob = await toJpeg(row);
+      await follow({ scan: crypto.randomUUID(), spot, library: start.library, seen: { version: taken?.version }, frame, width: row.width, height: row.height, blob, file: photo.file }, false);
+    } catch (e) { say(`Couldn’t read the photo (${reason(e)}). Try again.`); }
   };
   if (reading) {
+    const { scan, started, offline } = reading;
     return (
       <section>
         <Panel className={`text-center transition-opacity duration-250 ${found ? "opacity-0" : ""}`}>
           <h2 ref={heading} tabIndex={-1} className="outline-none">Reading the spines…</h2>
-          <p className="mt-1 text-mute">This usually takes about half a minute.</p>
+          <p className="mt-1 text-mute">{offline ? "No connection. Still trying…" : started ? "This usually takes about half a minute. You can close Shelves meanwhile." : "Sending the photo. Keep Shelves open for a moment."}</p>
           <Shelving />
+          {started && <Notify scan={scan} />}
           <Button className="mt-4 min-w-[130px]" onClick={onCancel}>Cancel</Button>
         </Panel>
       </section>
@@ -102,10 +128,23 @@ export function Crop({ photo, shelves, shared, sharing, start, onStart, onRead, 
         <p className="font-semibold text-warn">{taken && `This row already holds ${plural(countBooks([taken]), "book")}. Saving replaces them.`}</p>
         <Buttons>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button look="go" onClick={read}>Read this row</Button>
+          <Button look="go" onClick={send}>Read this row</Button>
         </Buttons>
       </Panel>
     </section>
+  );
+}
+
+// Offers a notification for when the row is read, where this device can show one and hasn't been asked before.
+function Notify({ scan }: { scan: string }) {
+  const [state, setState] = useState(notices);
+  useEffect(() => { if (state === "on") api.notifyRow(scan).catch(() => setState("failed")); }, [state, scan]);
+  if (state === "off") return null;
+  return (
+    <div className="mt-4">
+      {state === "ask" ? <Button look="go" onClick={async () => setState(await askToNotify())}>Notify me when it’s done</Button>
+        : <p role="status">{state === "on" ? "You’ll get a notification when it’s done." : "Notifications couldn’t be turned on. Open Shelves again in a minute to see the books."}</p>}
+    </div>
   );
 }
 

@@ -31,4 +31,18 @@ self.addEventListener("fetch", e => {
   else if (path.startsWith("assets/")) e.respondWith(kept(u.href).then(r => r.ok ? r : fetch(e.request)));
   else e.respondWith(fetch(e.request).catch(() => kept(u.href)));
 });
+
+// A photo has been read while the app was closed or out of sight. Phones insist that every message is shown.
+self.addEventListener("push", e => {
+  const { title, body } = e.data?.json() ?? { title: "Shelves", body: "Your photo has been read." };
+  e.waitUntil(self.registration.showNotification(title, { body, icon: "icon-192.png", tag: "reading" }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const open = (await clients.matchAll({ type: "window", includeUncontrolled: true })).filter(c => c.url.startsWith(HOME) && !c.url.slice(HOME.length).startsWith("preview/"));
+    await (open[0] ? open[0].focus() : clients.openWindow(HOME));
+  })());
+});
+
 const kept = async url => (await (await caches.open(CACHE)).match(url)) || Response.error();

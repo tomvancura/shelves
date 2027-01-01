@@ -1,5 +1,9 @@
 // Reads book spines from a photo with Claude. Runs on Supabase, so the API key stays off the phone.
-// Secrets: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (optional). Supabase itself adds SUPABASE_SECRET_KEYS, used to note the cost.
+// Secrets: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (optional). Supabase itself adds SUPABASE_SECRET_KEYS, used to note the cost and the answer.
+// A photo sent with a "scan" id is read in the background: the app gets a reply at once, and fetches the books when they are there.
+import { isSubscription, makeKeys, push, type Keys } from "./push.ts";
+
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
 
 const MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-5-6";
 // Dollars per million tokens in and out, from https://platform.claude.com/docs/en/about-claude/pricing.
@@ -61,24 +65,50 @@ const schema = (props: Record<string, unknown>) => ({
 });
 
 interface Usage { input_tokens: number; output_tokens: number }
+// Calls one of the database functions that only the server may use.
+async function server(name: string, args: object) {
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    signal: AbortSignal.timeout(5000),
+    headers: { apikey: JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const said = await res.text();
+  if (!res.ok) throw new Error(`${name}: ${res.status} ${said}`);
+  return said ? JSON.parse(said) : null;
+}
+// take_scan() has already had this token checked, so what it says can be trusted.
+const caller = (auth: string): string => JSON.parse(atob(auth.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).sub;
+
 // Notes who asked and what it cost, for the Costs page. If that fails, the person still gets their books.
 async function record(auth: string, kind: "row" | "split", books: number | null, usage: Usage) {
   try {
-    // take_scan() has already had this token checked, so what it says can be trusted.
-    const { sub } = JSON.parse(atob(auth.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
     const price = PRICES[MODEL], { input_tokens, output_tokens } = usage;
-    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/record_scan`, {
-      method: "POST",
-      signal: AbortSignal.timeout(5000),
-      headers: { apikey: JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        person: sub, kind, books, model: MODEL, input_tokens, output_tokens,
-        dollars: price ? (input_tokens * price[0] + output_tokens * price[1]) / 1e6 : null,
-      }),
+    await server("record_scan", {
+      person: caller(auth), kind, books, model: MODEL, input_tokens, output_tokens,
+      dollars: price ? (input_tokens * price[0] + output_tokens * price[1]) / 1e6 : null,
     });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   } catch (e) {
     console.error("Cost not recorded", e);
+  }
+}
+
+type Answer = { books: unknown[] } | { error: string; status: number };
+const OPEN = 4000; // an open app has the answer within this many milliseconds
+// Reads the photo, keeps the answer for the app, and sends a notification if the app doesn't come for it.
+async function inBackground(scan: string, keys: Keys | null, read: () => Promise<Answer>) {
+  try {
+    const answer = await read().catch((e): Answer => { console.error("Reading failed", e); return { error: "Claude couldn’t read the photo just now.", status: 502 }; });
+    const books = "books" in answer ? answer.books : null;
+    await server("finish_reading", { scan, books, error: "error" in answer ? answer.error : null });
+    await new Promise((done) => setTimeout(done, OPEN));
+    const to = await server("reading_to_notify", { scan });
+    if (!to || !keys || !isSubscription(to)) return;
+    await push(to, books?.length
+      ? { title: "Your books are ready to check", body: `${books.length} ${books.length === 1 ? "book" : "books"} found in your photo.` }
+      : { title: "That photo couldn’t be read", body: "Open Shelves to try again." }, keys, Deno.env.get("SUPABASE_URL")!);
+  } catch (e) {
+    console.error("Background reading", e);
   }
 }
 
@@ -101,7 +131,7 @@ Deno.serve(async (req: Request) => {
   if (verdict === "limit") return reply({ error: "You’ve reached today’s limit for reading photos." }, 429);
   if (verdict !== "ok") return reply({ error: "This account isn’t approved." }, 403);
 
-  let input: { kind?: string; width?: number; height?: number; images?: string[] };
+  let input: { kind?: string; width?: number; height?: number; images?: string[]; scan?: string; push?: unknown };
   try {
     input = await req.json();
   } catch {
@@ -120,11 +150,29 @@ Deno.serve(async (req: Request) => {
     ? `Each of these ${images.length} images shows one book spine, possibly turned on its side. Return exactly ${images.length} books, in the same order as the images. ${DIRS} ${RULES}`
     : `List every book in this photo of one bookshelf row, from left to right; list books lying in a pile from top to bottom at the pile's place. Each physical book is its own entry: look for the edges between spines and never merge neighbours, even volumes of one series. Give the bounding box of each spine in absolute pixel coordinates: x0,y0 is the top left corner and x1,y1 the bottom right. The image is ${w} pixels wide and ${h} pixels high. Fit each box tightly round that one spine. A book lying flat has a wide, short box covering only its own thickness, never the space above or below. corners is null for a book that stands straight or lies level, which is most of them. If a book leans, so that its edges run at an angle in the photo, its box goes round the whole tilted spine and corners gives the spine's own four corners in the same pixel coordinates: tlx,tly top left, trx,try top right, brx,bry bottom right, blx,bly bottom left. Follow the edges of that spine, not the box. ${DIRS} ${RULES}`;
 
+  const auth = req.headers.get("Authorization") ?? "", read = () => ask(auth, split, images, prompt);
+  if (input.scan) {
+    try {
+      const fresh = await server("begin_reading", { person: caller(auth), scan: input.scan, push: isSubscription(input.push) ? input.push : null });
+      if (fresh) {
+        const keys = await makeKeys().then((made) => server("push_keys", { made })).catch((e) => { console.error("No notifications", e); return null; });
+        EdgeRuntime.waitUntil(inBackground(input.scan, keys, read));
+      }
+      return reply({ reading: true });
+    } catch (e) {
+      console.error("Can’t read in the background", e); // the app then waits for the books, as it used to
+    }
+  }
+  const answer = await read();
+  return "books" in answer ? reply(answer) : reply({ error: answer.error }, answer.status);
+});
+
+async function ask(auth: string, split: boolean, images: string[], prompt: string): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      signal: AbortSignal.timeout(140_000),
+      signal: AbortSignal.timeout(130_000),
       headers: {
         "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "",
         "anthropic-version": "2026-10-21",
@@ -144,11 +192,11 @@ Deno.serve(async (req: Request) => {
       }),
     });
   } catch {
-    return reply({ error: "Reading took too long. Try a smaller section." }, 504);
+    return { error: "Reading took too long. Try a smaller section.", status: 504 };
   }
   if (!res.ok) {
     console.error("Claude API", res.status, await res.text());
-    return reply({ error: "Claude couldn’t read the photo just now." }, 502);
+    return { error: "Claude couldn’t read the photo just now.", status: 502 };
   }
   const msg = await res.json();
   let books: unknown[] | null = null;
@@ -159,9 +207,9 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     console.error("Unusable answer", e);
   }
-  await record(req.headers.get("Authorization") ?? "", split ? "split" : "row", books?.length ?? null, msg.usage);
+  await record(auth, split ? "split" : "row", books?.length ?? null, msg.usage);
   if (!books) {
-    return reply({ error: "Claude’s answer was incomplete. Try a smaller section." }, 502);
+    return { error: "Claude’s answer was incomplete. Try a smaller section.", status: 502 };
   }
-  return reply({ books });
-});
+  return { books };
+}

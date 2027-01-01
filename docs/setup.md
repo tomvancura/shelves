@@ -13,7 +13,7 @@ Everything here can be done in a browser. It takes seven steps, and the last two
 ## 2. Claude API key
 1. In the Claude Console, create an API key, add a little credit and set a monthly spending limit.
 2. In Supabase, open **Edge Functions > Secrets** and add `ANTHROPIC_API_KEY`.
-3. In **Edge Functions**, create a function named exactly `read-spines`, paste in `supabase/functions/read-spines/index.ts` and deploy. Leave JWT verification on.
+3. In **Edge Functions**, create a function named exactly `read-spines`, paste in `index.ts` from `supabase/functions/read-spines/`, add `push.ts` from the same folder as a second file, and deploy. Leave JWT verification on.
 
 ## 3. GitHub Pages
 1. In Supabase, open **Project Settings > API Keys** and copy the project URL and **publishable** key into `src/config.ts`. Both are safe to publish. Never commit the Claude key or a Supabase secret key.

@@ -4,7 +4,7 @@ import { norm } from "./books.ts";
 import tourShelf from "./tour/shelf.jpg";
 import { seenKey } from "./tour.ts";
 import type { Volume } from "./lookup.ts";
-import type { Backend, Book, Change, People, Reading, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
+import type { Backend, Book, Change, People, Reading, RowState, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com", NAME = "Sam Reader";
 // A few have what a catalogue adds.
@@ -241,6 +241,9 @@ const SIGNED_OUT = new URLSearchParams(location.search).has("signin");
 // Add ?dots to see what someone sees whose libraries are under their Gmail address written with other dots.
 const DOTS = new URLSearchParams(location.search).has("dots");
 const pictures = new Map<string, string>();
+// Photos being "read", forgotten when the page closes. A preview then starts again, as the real app does if a photo never arrived.
+// A notification comes only if the page is still open behind something else.
+const readings = new Map<string, RowState>(), notify = new Set<string>();
 
 export const sample: Backend = {
   configured: true,
@@ -329,11 +332,22 @@ export const sample: Backend = {
     await pause(500);
     return GOOGLE[q] ?? [];
   },
-  async readRow(_, width, height) {
-    await pause(WAIT);
+  async startRow(scan, _, width, height) {
+    await pause(Math.min(WAIT / 2, 1500));
+    if (readings.has(scan)) return null;
+    readings.set(scan, { state: "reading" });
     const w = width / SPINES.length, last = SPINES.length - 1;
-    return SPINES.map((b, i) => ({ unsure: false, ...b, ...(i < last ? { x0: i * w, x1: (i + 1) * w, y0: 0, y1: height } : leaning(i * w, w, height)) }));
+    const books = SPINES.map((b, i) => ({ unsure: false, ...b, ...(i < last ? { x0: i * w, x1: (i + 1) * w, y0: 0, y1: height } : leaning(i * w, w, height)) }));
+    setTimeout(() => {
+      if (!readings.has(scan)) return;
+      readings.set(scan, { state: "done", books });
+      if (notify.has(scan) && document.visibilityState === "hidden") void navigator.serviceWorker?.getRegistration().then(r => r?.showNotification("Your books are ready to check", { body: `${books.length} books found in your photo.`, icon: "icon-192.png" }));
+    }, WAIT);
+    return null;
   },
+  rowState: async scan => readings.get(scan) ?? { state: "unknown" },
+  cancelRow: async scan => { readings.delete(scan); },
+  notifyRow: async scan => { notify.add(scan); },
   async readSpines(blobs) {
     await pause(800);
     return blobs.map((_, i) => ({ unsure: false, ...SPINES[i % SPINES.length] }));

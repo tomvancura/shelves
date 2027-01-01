@@ -22,11 +22,15 @@ export function cropRow(photo: ImageBitmap, box: Frame) {
 
 // Opens a review that was left, with its pictures made again.
 export async function reopen(kept: Kept): Promise<Draft> {
-  const [photo, image] = await Promise.all([createImageBitmap(kept.file), createImageBitmap(kept.blob)]), row = document.createElement("canvas");
+  const [photo, row] = await Promise.all([createImageBitmap(kept.file), drawn(kept.blob)]);
+  return revive({ ...kept, photo, row });
+}
+export async function drawn(picture: Blob) {
+  const image = await createImageBitmap(picture), row = document.createElement("canvas");
   row.width = image.width;
   row.height = image.height;
   row.getContext("2d")!.drawImage(image, 0, 0);
-  return revive({ ...kept, photo, row });
+  return row;
 }
 
 // Draws one book, turned so that its lettering is level. With "around", its neighbours show dimmed beside it.
