@@ -40,7 +40,7 @@ export function ScanBook({ rows, shared, me, onSave, onShow, say }: Props) {
   if (!canScan || !rows.length) return null;
   return (
     <>
-      <Button className="ml-auto inline-flex h-[38px] min-h-0! flex-none items-center gap-2 py-0! text-ink" onClick={() => { say(""); setStep({ at: "scanning" }); }}><Barcode />Scan book</Button>
+      <Button className="ml-auto inline-flex h-[38px] min-h-0! flex-none items-center gap-2 py-0! text-ink" onClick={() => { say(""); setStep({ at: "scanning" }); }}><Barcode />Borrow/Return</Button>
       {step?.at === "scanning" && <IsbnScanner instead="find the book on its bookshelf" onFound={found} onClose={close} />}
       {step?.at === "saving" && <Sheet title="Saving…" onClose={() => {}} />}
       {step?.at === "missing" && (
