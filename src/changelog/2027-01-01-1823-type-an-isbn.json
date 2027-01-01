@@ -1,0 +1,8 @@
+{
+  "size": "small",
+  "title": "Type an ISBN by hand",
+  "notes": [
+    "If a book has no barcode, or the camera can’t read it, tap Type the ISBN instead. It’s there when you check a scan and when you borrow or return a book.",
+    "Your phone shows its number pad. Some older books have an ISBN that ends in X, so there’s a button for that beside the number."
+  ]
+}
