@@ -366,3 +366,37 @@ test("what was looked up while the app was closed is put in as if it had just ar
   const before = draft("Dune");
   assert.equal(review.lookedUp(before, undefined), before);
 });
+
+// Four books side by side, 100 wide each in a photo of 400 by 100, without the third.
+const gappy = () => { const d = draft("A", "B", "C", "D"); return { ...d, begun: true, books: d.books.toSpliced(2, 1) }; };
+test("outlining a missed book starts in the nearest gap, or beside the book being checked", () => {
+  const at = (d: review.Draft) => { const { cx, w } = review.startOutline(d, 4); return [+cx.toFixed(3), +w.toFixed(3)]; };
+  assert.deepEqual(at(gappy()), [2.5, 1]);
+  const full = { ...draft("A", "B", "C", "D"), begun: true };
+  assert.deepEqual(at(full), [1, 1], "over the edge between the first two");
+  const empty = { ...full, books: full.books.slice(0, 1) };
+  assert.deepEqual(at(empty), [1.5, 1], "a wide gap starts at its nearer end");
+  assert.ok(at({ ...full, books: review.withIds([clean({ title: "A" }, 4)]) }).every(Number.isFinite), "no book has a place");
+});
+
+test("an outlined book takes its place in the row and is shown, from any screen of the check", () => {
+  const { lean, ...box } = review.startOutline(gappy(), 4), book = { ...review.outlinedBook({ ...box, lean }, 4), title: "C" };
+  const d = review.addOutlined(gappy(), book);
+  assert.deepEqual([d.books.map(b => b.title), d.n, d.trail.length], [["A", "B", "C", "D"], 2, 1]);
+  assert.deepEqual(review.toLookUp(d).filter(b => b.title === "C").length, 1, "it is looked up");
+  assert.deepEqual([d.books[2].x0, d.books[2].x1, d.books[2].corners], [.5, .75, undefined]);
+  const first = review.addOutlined({ ...gappy(), begun: false }, book);
+  assert.deepEqual([first.begun, first.n, first.trail], [true, 2, []], "from the summary");
+  let done: review.Draft = { ...gappy(), n: 3, done: true };
+  done = review.addOutlined(done, book);
+  assert.deepEqual([done.done, done.n], [false, 2], "from the end");
+  const last = review.addOutlined(gappy(), { ...book, x0: .99, x1: 1 });
+  assert.equal(last.n, 3);
+});
+
+test("a missed book in a pile goes by its height", () => {
+  const d = draft("A"), flat = (title: string, y0: number) => clean({ title, dir: "across", x0: .1, x1: .5, y0, y1: y0 + .2 }, 4);
+  const pile = { ...d, begun: true, books: review.withIds([flat("top", .2), flat("bottom", .8), clean({ title: "upright", x0: .6, x1: .7, y0: 0, y1: 1 }, 4)]) };
+  const book = { ...flat("middle", .5), x0: .2, x1: .58 };
+  assert.deepEqual(review.addOutlined(pile, book).books.map(b => b.title), ["top", "middle", "bottom", "upright"]);
+});

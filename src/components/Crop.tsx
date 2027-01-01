@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { clean, countBooks, newRoom, nextFreeRow, norm, plural, idFor, reason, roomKeys, rowsIn } from "../books.ts";
@@ -189,22 +189,26 @@ function Framer({ url, box, onBox }: { url: string; box: Frame; onBox: (box: Fra
         <span data-corner="start" className={`${knob} top-0 left-0`} />
         <span data-corner="end" className={`${knob} top-full left-full`} />
       </div>
-      {lens && <Lens url={url} box={box} {...lens} />}
+      {lens && (
+        <Lens url={url} x={lens.corner === "start" ? box.l : box.r} y={lens.corner === "start" ? box.t : box.b} finger={lens.finger} width={lens.width}>
+          <div className="absolute border-2 border-gold shadow-[0_0_0_2000px_#0006]"
+            style={{ left: `${box.l * 100}%`, top: `${box.t * 100}%`, width: `${(box.r - box.l) * 100}%`, height: `${(box.b - box.t) * 100}%` }} />
+        </Lens>
+      )}
     </div>
   );
 }
 
-// The photo around the corner being dragged, enlarged, with that corner of the frame in the middle.
+// The photo around the corner being dragged, enlarged, with that corner in the middle. "children" is the frame, drawn on it.
 // It is outside the page's own layout, so nothing there can cut it off.
-function Lens({ url, box, corner, finger, width }: { url: string; box: Frame; corner: string; finger: { x: number; y: number }; width: number }) {
+interface LensProps { url: string; x: number; y: number; finger: { x: number; y: number }; width: number; children: ReactNode }
+export function Lens({ url, x, y, finger, width, children }: LensProps) {
   const at = lensAt(finger, { w: window.innerWidth, h: window.innerHeight });
-  const [x, y] = corner === "start" ? [box.l, box.t] : [box.r, box.b];
   return createPortal(
     <div aria-hidden="true" className="lens pointer-events-none fixed z-10 overflow-hidden rounded-full" style={{ width: LENS, height: LENS, left: at.x - LENS / 2, top: at.y - LENS / 2 }}>
       <div className="absolute top-1/2 left-1/2" style={{ width: width * ZOOM, transform: `translate(${-x * 100}%, ${-y * 100}%)` }}>
         <img src={url} alt="" className="w-full max-w-none" />
-        <div className="absolute border-2 border-gold shadow-[0_0_0_2000px_#0006]"
-          style={{ left: `${box.l * 100}%`, top: `${box.t * 100}%`, width: `${(box.r - box.l) * 100}%`, height: `${(box.b - box.t) * 100}%` }} />
+        {children}
       </div>
     </div>, document.body);
 }

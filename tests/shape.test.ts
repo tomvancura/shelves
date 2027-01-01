@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { clean, isFlat, size } from "../src/books.ts";
 import { parts, withIds } from "../src/review.ts";
-import { bookAt, rectangle } from "../src/shape.ts";
+import { bookAt, cornerOf, dragCorner, placeOf, rectangle } from "../src/shape.ts";
 import type { Reading } from "../src/types.ts";
 
 const W = 2000, H = 500, rad = Math.PI / 180;
@@ -70,4 +70,22 @@ test("splitting a leaning book gives leaning parts, in shelf order", () => {
   near(left.lean / rad, 20, .3);
   near(right.h, 380, 1);
   assert.ok(left.cx < right.cx && pieces.every(p => p.x0! < p.x1! && p.y0! < p.y1!));
+});
+
+test("dragging a corner of an outline keeps the opposite one where it is, also when it leans", () => {
+  for (const lean of [0, 20 * rad, -30 * rad]) for (const end of [true, false]) {
+    const box = { cx: 2, cy: .5, w: .3, h: .6, lean }, still = cornerOf(box, !end), [x, y] = cornerOf(box, end);
+    const next = dragCorner(box, end, x + .02, y - .03, 4), fixed = cornerOf(next, !end), moved = cornerOf(next, end);
+    near(fixed[0], still[0], 1e-9); near(fixed[1], still[1], 1e-9);
+    near(moved[0], x + .02, 1e-9); near(moved[1], y - .03, 1e-9);
+    const over = dragCorner(box, end, still[0], still[1], 4);
+    assert.ok(over.w > 0 && over.h > 0, "it can't be turned inside out");
+  }
+});
+
+test("an outline drawn by hand is stored like one from a scan", () => {
+  const r = { cx: 2, cy: .5, w: .2, h: .7, lean: 15 * rad }, back = rectangle(placeOf(r, 4, 1), 4, 1);
+  for (const k of ["cx", "cy", "w", "h", "lean"] as const) near(back[k], r[k], .002, k);
+  const { x0, y1, corners } = placeOf({ ...r, cx: 0, cy: 1, lean: 0 }, 4, 1);
+  assert.deepEqual([x0, y1, corners], [0, 1, undefined], "it stops at the photo's edge");
 });

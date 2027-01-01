@@ -11,6 +11,7 @@ import type { Sharing } from "../types.ts";
 import { Authors } from "./Authors.tsx";
 import { pointAt } from "./Crop.tsx";
 import { canScan, IsbnScanner } from "./IsbnScanner.tsx";
+import { Missed } from "./Missed.tsx";
 import { EDGES, Edges, foot, outlined, tapped } from "./Outline.tsx";
 import { Button, CategorySelect, Cover, Field, Input, OpenLibraryLogo, PoweredByGoogle, toTop } from "./ui.tsx";
 
@@ -22,15 +23,16 @@ interface Props {
 
 /* The pictures stay above the part that scrolls. The screens below fill this from where they are, as the pictures share their state. */
 export const PicturesBar = () => <div id="pictures" className="bar steady band pb-2.5" />;
-function Pictures({ children }: { children: ReactNode }) {
+export function Pictures({ children }: { children: ReactNode }) {
   const [bar, setBar] = useState<Element | null>(null);
   useLayoutEffect(() => setBar(document.getElementById("pictures")), []); // before anything is painted
   return bar && createPortal(<div className="mx-auto max-w-[620px]">{children}</div>, bar);
 }
 
 /* Before the first book: how many were found, and how many need the person. The numbers settle while it is open. */
-export function Summary({ draft, onChange }: Omit<Props, "say">) {
-  const { found, identified, looking, check } = summary(draft), all = identified === found, by = agreed(draft.books), some = alone(draft.books);
+export function Summary({ draft, onChange, say }: Props) {
+  const { found, identified, looking, check } = summary(draft), all = identified === found, by = agreed(draft.books), some = alone(draft.books), [adding, setAdding] = useState(false);
+  if (adding) return <Missed draft={draft} onChange={onChange} say={say} onClose={() => setAdding(false)} />;
   return (
     <section className="mx-auto max-w-[620px]">
       <Pictures><Strip draft={{ ...draft, n: -1 }} onPick={i => onChange(d => begin(d, i))} /></Pictures>
@@ -46,6 +48,7 @@ export function Summary({ draft, onChange }: Omit<Props, "say">) {
         {!all && <Count n={check} name={check === 1 ? "Needs you" : "Need you"} what="Choose the right book or correct the title" />}
         {looking > 0 && <Count n={looking} name="Still being looked up" what="They move up as answers arrive" />}
       </dl>
+      <Button look="link" className="mt-1" onClick={() => setAdding(true)}>Add a missed book</Button>
       <NextStep onNext={() => onChange(d => begin(d))}>{all ? "Continue" : looking ? "Start checking" : `Check ${plural(check, "book")}`}</NextStep>
     </section>
   );
@@ -62,7 +65,7 @@ export function Review({ draft, onChange, say }: Props) {
   const book = draft.books[draft.n], placed = hasPlace(book);
   // What is being typed, any dividing lines and the open help belong to one book and are ignored once another is shown.
   const { typing } = draft, [cutting, setCutting] = useState<{ id: number; lines: number[] }>();
-  const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), [scanning, setScanning] = useState(false), title = useRef<HTMLInputElement>(null);
+  const [helping, setHelping] = useState<number>(), [splitting, setSplitting] = useState(false), [scanning, setScanning] = useState(false), [adding, setAdding] = useState(false), title = useRef<HTMLInputElement>(null);
   const text: Text = typing?.id === book.id ? typing : book, lines = cutting?.id === book.id ? cutting.lines : null;
   useLayoutEffect(() => { toTop(); }, [book.id, !lines]); // a new book, or its picture to split
 
@@ -101,6 +104,11 @@ export function Review({ draft, onChange, say }: Props) {
     flushSync(() => go(d => choose(d, match)));
     if (!match) title.current?.scrollIntoView({ block: "center" });
   };
+  if (adding) {
+    return <Missed draft={draft} onChange={onChange} say={say} onClose={() => { setAdding(false); setHelping(undefined); }}
+      // Phones only open the keyboard while the tap is being handled, so the new book has to be on screen by then.
+      onUnseen={() => { flushSync(() => { setAdding(false); setHelping(undefined); onChange(addMissed); }); title.current?.focus(); }} />;
+  }
   return (
     <section className="mx-auto max-w-[620px]">
       <Pictures>
@@ -110,7 +118,7 @@ export function Review({ draft, onChange, say }: Props) {
         </p>
         {placed
           ? <CloseUp draft={draft} book={book} lines={lines} onLines={cut} onTurn={() => lines ? onChange(turn) : go(turn)} />
-          : <p className="mt-3 rounded-[5px] bg-[#17100a] p-7 text-center text-[#e9d9b8]">There’s no picture for a book you add.</p>}
+          : <p className="mt-3 rounded-[5px] bg-[#17100a] p-7 text-center text-[#e9d9b8]">There’s no picture of this book.</p>}
       </Pictures>
       {lines
         ? (
@@ -157,8 +165,7 @@ export function Review({ draft, onChange, say }: Props) {
             )}
             <Help open={helping === book.id} onToggle={open => setHelping(open ? book.id : undefined)}>
               {placed && <Fix name="It shows more than one book" what="Split it into separate books" onPick={() => { go(); cut([.5]); setHelping(undefined); }} />}
-              {/* Phones only open the keyboard while the tap is being handled, so the new book has to be on screen by then. */}
-              <Fix name="A book was missed before this one" what="Add it by hand" onPick={() => { flushSync(() => go(addMissed)); title.current?.focus(); }} />
+              <Fix name="A book next to it was missed" what="Outline it on the photo to add it" onPick={() => { go(); setAdding(true); }} />
               {!book.unclear && <Fix name="I can’t make it out" what="Save it as unclear, to look at another time" onPick={() => { go(markUnclear); setHelping(undefined); }} />}
               <Fix name="It isn’t a book" what="Leave it out" onPick={() => onChange(drop)} />
             </Help>
@@ -205,7 +212,7 @@ function ask(book: DraftBook): { question: string; hint: string; options?: Match
   };
 }
 
-const Question = ({ hint, children }: { hint: string; children: ReactNode }) => (
+export const Question = ({ hint, children }: { hint: string; children: ReactNode }) => (
   <>
     <h2 className="mt-1 text-[23px]/[1.2]">{children}</h2>
     <p className="mt-0.5 text-mute">{hint}</p>
@@ -214,7 +221,7 @@ const Question = ({ hint, children }: { hint: string; children: ReactNode }) => 
 
 // The way on, always in the same place.
 interface NextStepProps { back?: string; onBack?: () => void; onLater?: () => void; disabled?: boolean; onNext: () => void; children: ReactNode }
-const NextStep = ({ back = "Back", onBack, onLater, disabled, onNext, children }: NextStepProps) => (
+export const NextStep = ({ back = "Back", onBack, onLater, disabled, onNext, children }: NextStepProps) => (
   <div className="steady band fixed inset-x-0 bottom-0 z-2 border-t border-line bg-stone pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))]">
     <div className="mx-auto flex max-w-[620px] gap-2.5">
       <Button disabled={!onBack} onClick={onBack} className={`${onLater ? "w-[70px] px-2!" : "w-[84px]"} flex-none`}>{back}</Button>
@@ -397,8 +404,9 @@ function Lettering({ draft: { photo, frame }, book: { x0, x1, y0, y1, corners, d
 }
 
 /* Every book is accepted or marked unclear */
-export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<Props, "say"> & { saving: boolean; sharing?: Sharing; owner?: string; onSave: () => void }) {
-  const { auto, unclear, waiting, open } = progress(draft), none = !draft.books.length;
+export function Done({ draft, saving, sharing, owner, onChange, onSave, say }: Props & { saving: boolean; sharing?: Sharing; owner?: string; onSave: () => void }) {
+  const { auto, unclear, waiting, open } = progress(draft), none = !draft.books.length, [adding, setAdding] = useState(false);
+  if (adding) return <Missed draft={draft} onChange={onChange} say={say} onClose={() => setAdding(false)} />;
   return (
     <section className="mx-auto max-w-[620px]">
       <Pictures><Strip draft={draft} onPick={i => onChange(d => goTo(d, i))} /></Pictures>
@@ -413,7 +421,10 @@ export function Done({ draft, saving, sharing, owner, onChange, onSave }: Omit<P
           owner && `This row goes into ${owner}’s library.`,
           sharing?.link ? "Anyone with its link can see this library." : isShared(sharing) && `${plural(sharing!.people.length, "other person", "other people")} can see this library.`,
         ].filter(Boolean).join(" ")}</p>
-        {!none && <Button look="link" onClick={() => onChange(again)}>Go through them all again</Button>}
+        <div className="flex flex-wrap justify-center gap-x-6">
+          {!none && <Button look="link" disabled={saving} onClick={() => onChange(again)}>Go through them all again</Button>}
+          <Button look="link" disabled={saving} onClick={() => setAdding(true)}>Add a missed book</Button>
+        </div>
       </div>
       <NextStep onBack={draft.trail.length ? () => onChange(back) : undefined} disabled={saving || none} onNext={onSave}>{saving ? "Saving…" : "Save row"}</NextStep>
     </section>

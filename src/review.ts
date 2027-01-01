@@ -1,6 +1,6 @@
 // The steps of checking a scan. Each takes the draft and returns the next one, so they can be tested without a screen.
-import { asked, clean, type Read } from "./books.ts";
-import { part, rectangle } from "./shape.ts";
+import { asked, clean, hasPlace, type Read } from "./books.ts";
+import { part, placeOf, rectangle, type Rectangle } from "./shape.ts";
 import type { Failed, Looked, Match, Result } from "./lookup.ts";
 import type { Book, Direction, Place, Reading, Spot } from "./types.ts";
 
@@ -111,6 +111,43 @@ export const again = (d: Draft): Draft => show({ ...d, all: true, done: false },
 export const addMissed = (d: Draft): Draft => ({
   ...d, books: d.books.toSpliced(d.n, 0, { id: newId(), title: "", author: "", category: "", unsure: false, dir: "across" }),
 });
+
+
+/* Outlining a book that was missed */
+const middle = (values: number[]) => values.toSorted((a, b) => a - b)[values.length >> 1];
+// Where the outline starts: in the gap between books that is nearest to the one being checked, as that is probably the missed one.
+// The photo is "ar" wide and 1 high.
+export function startOutline(d: Draft, ar: number): Rectangle {
+  const placed = d.books.filter(hasPlace) as (DraftBook & Required<Place>)[], upright = placed.filter(b => (b.x1 - b.x0) * ar < b.y1 - b.y0), like = upright.length ? upright : placed;
+  if (!like.length) return { cx: ar / 2, cy: .5, w: Math.min(ar, .15), h: .8, lean: 0 };
+  const thick = middle(like.map(b => b.x1 - b.x0)), y0 = middle(like.map(b => b.y0)), y1 = middle(like.map(b => b.y1));
+  const current = d.begun && !d.done ? d.books[d.n] : undefined, near = current && hasPlace(current) ? (current.x0! + current.x1!) / 2 : .5;
+  const gaps: [from: number, to: number][] = [];
+  let end = 0;
+  for (const { x0, x1 } of [...placed].sort((a, b) => a.x0 - b.x0)) {
+    if (x0 - end > thick * .4) gaps.push([end, x0]);
+    end = Math.max(end, x1);
+  }
+  if (1 - end > thick * .4) gaps.push([end, 1]);
+  const off = ([from, to]: [number, number]) => Math.max(from - near, near - to, 0);
+  // With no gap it starts over the edge of the book being checked. A gap with room for several starts at its nearer end.
+  let [from, to] = gaps.sort((a, b) => off(a) - off(b))[0] ?? (c => [c - thick / 2, c + thick / 2])(current && hasPlace(current) ? current.x1! : near);
+  if (to - from > thick * 1.6) [from, to] = near > to ? [to - thick, to] : [from, from + thick];
+  return { cx: (from + to) / 2 * ar, cy: (y0 + y1) / 2, w: (to - from) * ar, h: y1 - y0, lean: 0 };
+}
+export const outlinedBook = (r: Rectangle, ar: number): Read => ({ title: "", author: "", category: "", unsure: true, dir: "down", ar, ...placeOf(r, ar, 1) });
+
+// Whether a book comes before another in the row: from left to right, and from top to bottom in a pile.
+function before(a: Place, b: Place) {
+  const shared = (a0: number, a1: number, b0: number, b1: number) => (Math.min(a1, b1) - Math.max(a0, b0)) / Math.min(a1 - a0, b1 - b0);
+  const piled = shared(a.x0, a.x1, b.x0, b.x1) > .5 && shared(a.y0, a.y1, b.y0, b.y1) < .5;
+  return piled ? a.y0 + a.y1 < b.y0 + b.y1 : a.x0 + a.x1 < b.x0 + b.x1;
+}
+// Puts in a book that the scan missed, at its place in the row, and shows it. Any screen of the check can do this.
+export function addOutlined(d: Draft, book: Read): Draft {
+  const i = d.books.findIndex(b => hasPlace(b) && before(book as Place, b as Place)), n = i < 0 ? d.books.length : i;
+  return { ...d.begun ? leave(d) : d, begun: true, done: false, n, books: d.books.toSpliced(n, 0, ...withIds([book])) };
+}
 
 /* Turning and splitting */
 export const TURNS: Record<Direction, number> = { across: 0, up: 1, over: 2, down: 3 }; // quarter turns until the lettering is level

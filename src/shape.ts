@@ -58,6 +58,29 @@ export function part({ cx, cy, w, h, lean }: Rectangle, [u0, v0, u1, v1]: number
   return { ...bounds(corners), corners };
 }
 
+// The whole of a rectangle drawn by hand, as a book's place. Corners that stick out of the photo are brought back to its edge.
+export function placeOf(r: Rectangle, width: number, height: number): Place {
+  const { corners } = part(r, [0, 0, 1, 1], width, height), inside = corners!.map(v => +Math.min(1, Math.max(0, v)).toFixed(4));
+  return r.lean ? { ...bounds(inside), corners: inside } : bounds(inside);
+}
+
+/* Drawing a rectangle on a photo that is "width" wide and 1 high */
+const LEAST = .03; // the smallest it can be made
+const within = (low: number, v: number, high: number) => Math.max(low, Math.min(high, v));
+export const moveTo = (r: Rectangle, x: number, y: number, width: number): Rectangle => ({ ...r, cx: within(0, x, width), cy: within(0, y, 1) });
+// Its top left corner, or its bottom right.
+export function cornerOf({ cx, cy, w, h, lean }: Rectangle, end: boolean): Point {
+  const cos = Math.cos(lean), sin = Math.sin(lean), x = end ? w / 2 : -w / 2, y = end ? h / 2 : -h / 2;
+  return [cx + x * cos - y * sin, cy + x * sin + y * cos];
+}
+// Drags one of those corners somewhere else. The other one stays where it is, and so does the lean.
+export function dragCorner(r: Rectangle, end: boolean, x: number, y: number, width: number): Rectangle {
+  const from = cornerOf(r, !end), [dx, dy] = minus([within(0, x, width), within(0, y, 1)], from), cos = Math.cos(r.lean), sin = Math.sin(r.lean), way = end ? 1 : -1;
+  const w = Math.max(LEAST, way * (dx * cos + dy * sin)), h = Math.max(LEAST, way * (dy * cos - dx * sin)), sized = { ...r, w, h };
+  const [ox, oy] = minus(from, cornerOf(sized, !end));
+  return { ...sized, cx: r.cx + ox, cy: r.cy + oy };
+}
+
 // How far a point is from the middle of a book: 0 there, 1 at its edge, and nothing outside it.
 function reach(b: Partial<Place>, at: Point) {
   const p = outline(b), d = p.map((a, i) => { const e = minus(p[(i + 1) % 4], a); return cross(e, minus(at, a)) / Math.hypot(...e); });
