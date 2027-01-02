@@ -129,6 +129,7 @@
     background: var(--grain), linear-gradient(90deg, #43280f, #674122 12px calc(100% - 12px), #43280f);
     box-shadow: 0 12px 24px #0004;
   }
+  .crown { background: var(--grain), linear-gradient(90deg, #43280f, #674122 12px calc(100% - 12px), #43280f); } /* as its bookshelf, which slides away under it */
   /* Several bookshelves in a row, across the whole window. In a wide window there is space at both ends, so that the first and last can be centred too. */
   .pane:has(.strip) { container-type: inline-size; } /* so that 100cqw is its width without the scroll bar */
   .strip {
@@ -157,11 +158,11 @@
   }
   /* A chosen book is lit, as by a lamp, and all the rest goes dark. */
   .lamplight {
-    .recess, .lip, .caption, .spine { transition: filter .3s, transform .25s; }
+    .recess, .lip, .caption, .crown, .spine { transition: filter .3s, transform .25s; }
     .recess:not(:has([data-book][aria-expanded=true])) { filter: brightness(.34); }
     .recess:has([data-book][aria-expanded=true]) .spine:not([aria-expanded=true]) { filter: brightness(.3); }
     .recess .spine:not([aria-expanded=true]).pointed { filter: brightness(.9); }
-    .lip, .caption { filter: brightness(.5); }
+    .lip, .caption, .crown { filter: brightness(.5); }
     .case:has([data-book][aria-expanded=true]) { filter: none !important; }
   }
   .dusk { fill: #0b0502c4; animation: dusk .3s both; }
@@ -188,7 +189,20 @@
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 36px #0006;
     animation: sheet .28s both cubic-bezier(.2, .8, .3, 1);
-    @media (min-width: 800px) { inset-inline: auto; bottom: 28px; width: 400px; max-height: calc(100dvh - 56px); border: 1px solid var(--color-line); border-radius: 12px; box-shadow: 0 10px 40px #0007; }
+    @media (min-width: 800px) { inset: auto; width: 400px; max-height: calc(100dvh - 16px); border: 1px solid var(--color-line); border-radius: 12px; box-shadow: 0 10px 40px #0007; }
+  }
+  /* A bookshelf on the floor plan: its name stays, the bookshelf scrolls, and the chosen book is below. */
+  .sheet.standing {
+    display: flex;
+    flex-direction: column;
+    max-height: 70dvh;
+    overflow: hidden;
+    padding: 14px 20px 0;
+    .books { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; margin-inline: -20px; padding: 2px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+    .about { flex: none; max-height: 72%; overflow-y: auto; margin-inline: -20px; padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-line); }
+    &:has(.about) .books { padding-bottom: 14px; }
+    @media (min-width: 800px) { bottom: 28px; width: 460px; max-height: calc(100dvh - 180px); }
+    @media (max-height: 500px) { max-height: calc(100dvh - 24px); bottom: 12px; .books:has(+ .about) { display: none; } .about { max-height: none; flex: 0 1 auto; } }
   }
   /* Holding the dots: they swell for a moment, and the pictures grow out of them. */
   .dots-held { animation: dots-held .3s ease-out; }

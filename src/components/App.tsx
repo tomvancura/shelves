@@ -424,7 +424,7 @@ export function App() {
     } else {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
       if (home.mode === "plan") body = (
-        <Floor shelves={shelves} shared={shared} sharing={sharing} text={home.text} plan={plan} me={me} onText={text => setHome(h => ({ ...h, text }))} onPlan={savePlan} onShelf={onShelf} onSave={editRow}
+        <Floor shelves={shelves} shared={shared} sharing={sharing} text={home.text} plan={plan} me={me} onText={text => setHome(h => ({ ...h, text }))} onPlan={savePlan} onShelf={onShelf} onSave={editRow} say={say}
           onCatalogue={() => setHome(h => ({ ...h, mode: "catalogue" }))} onOpen={(room, bookcase, l) => openLibrary({ room, bookcase, pick: null, jump: Date.now() }, l)} />
       );
       else body = <>
