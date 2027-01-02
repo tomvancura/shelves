@@ -160,7 +160,7 @@ function Letters({ all, list }: { all: string[]; list: { current: HTMLElement | 
   if (!place) return null;
   return <>
     {/* A screen reader has the headings instead. */}
-    <div aria-hidden="true" style={place} className="fixed z-4 flex w-8 cursor-ns-resize touch-none flex-col select-none min-[800px]:w-11"
+    <div aria-hidden="true" style={place} className="letters fixed z-4 flex w-8 cursor-ns-resize touch-none flex-col select-none min-[800px]:w-11"
       onPointerDown={e => { held.current = true; e.currentTarget.setPointerCapture(e.pointerId); slide(e); }} onPointerMove={e => { if (held.current) slide(e); }}
       onPointerUp={() => { held.current = false; }} onPointerCancel={() => { held.current = false; }}>
       {all.map(l => <span key={l} className={`grid flex-1 place-items-center text-[13px]/[1] font-semibold ${l === at ? "text-ink" : "text-brass-ink"}`}>{l}</span>)}

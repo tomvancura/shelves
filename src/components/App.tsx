@@ -22,7 +22,7 @@ import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Download } from "./Download.tsx";
 import { Floor } from "./Floor.tsx";
-import { Home, HomeBar, isCatalogue, type HomeState } from "./Home.tsx";
+import { besideHome, Home, HomeBar, isCatalogue, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { Loans } from "./Loans.tsx";
 import { People } from "./People.tsx";
@@ -32,6 +32,7 @@ import { Camera, Gate, Shell, type GateProps, type Tab } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Tour } from "./Tour.tsx";
 import { Replace, Unfinished } from "./Unfinished.tsx";
+import { useSwipe } from "./useSwipe.ts";
 import { You, type Choice } from "./You.tsx";
 import { BackBar, Button, PhotoButton, toTop } from "./ui.tsx";
 
@@ -216,6 +217,8 @@ export function App() {
     toTop();
     if (document.activeElement === document.body) pane.current?.focus({ preventScroll: true });
   }, [screen, screen === "library" && (library?.from ?? library?.room)]);
+
+  useSwipe(pane, screen === "home" ? besideHome({ shared, state: home, onState: setHome }) : null);
 
   const stopReading = (cancel = true) => {
     if (!reading.current) return;

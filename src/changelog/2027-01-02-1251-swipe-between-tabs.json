@@ -1,0 +1,8 @@
+{
+  "size": "new",
+  "title": "Swipe between tabs",
+  "notes": [
+    "On a phone, swipe left or right to go from Libraries to the Floor plan and back, and between Title, Author, Category, Year and Library in the Catalogue.",
+    "The floor plan is still moved with a finger. Swipe right to leave it while all of it shows. If you have moved it or zoomed in, tap Show all first."
+  ]
+}

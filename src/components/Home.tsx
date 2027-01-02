@@ -1,9 +1,10 @@
 // The main screen, with a stone arch for every library, and the search that it shares with the catalogue.
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { countBooks, hash, leather, norm, plural, roomKeys, rowsIn, search, type Arrangement, type Entry, type Row } from "../books.ts";
 import { canEdit, sharingOf, status } from "../sharing.ts";
 import type { SharedLibrary, Sharing, Shelves } from "../types.ts";
 import { Catalogue, type Actions } from "./Catalogue.tsx";
+import type { Beside } from "./useSwipe.ts";
 import { Bar, Button, Input, PhotoButton, Segments, Toggle, toTop } from "./ui.tsx";
 
 export type Only = "unclear";
@@ -25,15 +26,36 @@ interface Props extends Actions {
 // Typing on the main screen searches the catalogue.
 export const isCatalogue = ({ mode, text }: Pick<HomeState, "mode" | "text">) => mode === "catalogue" || (mode === "libraries" && !!text.trim());
 
+// The tabs of each main screen, in order. They are also swiped between.
+type Section = Partial<HomeState>;
+const sectionsOf = (state: HomeState, shared: SharedLibrary[]): Section[] => isCatalogue(state)
+  ? (Object.keys(arrangements(shared)) as Arrangement[]).map(by => ({ by }))
+  : [{ mode: "libraries", text: "" }, { mode: "plan", text: "" }];
+const arrangements = (shared: SharedLibrary[]) => ({ title: "Title", author: "Author", category: "Category", year: "Year", room: "Library", ...(shared.length > 0 && { owner: "Owner" }) }) as Record<Arrangement, string>;
+// What a change shows starts at the top, however far down the page it was made.
+const changed = (state: HomeState, to: Section): HomeState => {
+  const next = { ...state, ...to, book: null };
+  return { ...next, only: isCatalogue(next) ? next.only : null };
+};
+/* What is on either side of the open tab */
+export function besideHome({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">): Beside {
+  const all = sectionsOf(state, shared), at = Math.max(0, all.findIndex(s => isCatalogue(state) ? s.by === state.by : s.mode === state.mode));
+  const open = (to?: Section) => to && (() => { onState(changed(state, to)); toTop(); });
+  return { before: open(all[at - 1]), after: open(all[at + 1]) };
+}
+
 /* Search and, in the catalogue, how it is arranged. Two rows on a phone, one where there is room. */
 export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">) {
   const { text, by, all } = state, catalogue = isCatalogue(state), scoped = shared.some(l => !canEdit(l)), name = !scoped || all ? "Search every library" : "Search your libraries";
-  // What a change shows starts at the top, however far down the page it was made.
-  const change = (to: Partial<HomeState>) => {
-    const next = { ...state, ...to, book: null };
-    onState({ ...next, only: isCatalogue(next) ? next.only : null });
-    toTop();
-  };
+  const change = (to: Section) => { onState(changed(state, to)); toTop(); };
+  // Swiped to, a tab may be past the edge of a narrow screen.
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = tabs.current, tab = el?.querySelector("[aria-pressed=true]");
+    if (!el || !tab) return;
+    const t = tab.getBoundingClientRect(), r = el.getBoundingClientRect();
+    el.scrollLeft += Math.min(0, t.left - r.left - 4) + Math.max(0, t.right - r.right + 4);
+  }, [by, catalogue]);
   return (
     <Bar className="min-[800px]:flex min-[800px]:items-center min-[800px]:gap-8 min-[800px]:pb-3">
       <div className="flex items-center gap-2.5 min-[800px]:flex-1">
@@ -45,8 +67,8 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
       </div>
       {!catalogue && <Segments value={state.mode as "libraries" | "plan"} options={{ libraries: "Libraries", plan: "Floor plan" }} onPick={mode => change({ mode, text: "" })} />}
       {catalogue && (
-        <div role="group" aria-label="Arrange by" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
-          <Segments value={by} options={{ title: "Title", author: "Author", category: "Category", year: "Year", room: "Library", ...(shared.length > 0 && { owner: "Owner" }) } as Record<Arrangement, string>} onPick={by => change({ by })} />
+        <div ref={tabs} role="group" aria-label="Arrange by" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+          <Segments value={by} options={arrangements(shared)} onPick={by => change({ by })} />
         </div>
       )}
     </Bar>

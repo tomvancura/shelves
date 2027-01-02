@@ -103,6 +103,9 @@
   .bar { padding-top: 6px; border-bottom: 1px solid var(--color-line); }
   .pane { flex: 1; min-height: 0; overflow: hidden auto; outline: none; scrollbar-gutter: stable; scrollbar-color: #948674 #0000; }
   .name { position: sticky; top: 0; z-index: 3; } /* what is being looked through: a letter, a bookshelf */
+  /* The libraries and the catalogue are swiped through sideways. The letters stay at the edge of the screen, so they wait. */
+  .pane[data-swipes]:not(:has(.floor)) { touch-action: pan-y pinch-zoom; }
+  .pane[data-swiping] .letters { visibility: hidden; }
   .clear { scroll-margin-top: 46px; } /* scrolled to, it stops below that */
   /* A phone held sideways is too short for that, so the whole page scrolls and only the name stays. */
   @media (orientation: landscape) and (max-height: 500px) {

@@ -9,6 +9,7 @@ import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { Bookcase, Card, hasPhotos } from "./Library.tsx";
 import { Pointing } from "./Pointing.tsx";
 import { Button } from "./ui.tsx";
+import { LOCK, sideways } from "./useSwipe.ts";
 
 interface Props {
   shelves: Shelves;
@@ -54,7 +55,7 @@ export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan
   }, []);
   const whole = useCallback((quick = false) => {
     const { all } = latest.current, { w, h: high } = free(), top = 64, h = high - (latest.current.draft ? 104 : 0); // for the words at the bottom while it is arranged
-    cam.to({ x: all.x + all.w / 2, y: all.y + all.h / 2, k: Math.min(1.6, (w - 32) / all.w, (h - top - 24) / all.h), at: [w / 2, top + (h - top) / 2] }, quick);
+    cam.to({ x: all.x + all.w / 2, y: all.y + all.h / 2, k: Math.min(1.6, (w - 32) / all.w, (h - top - 24) / all.h), at: [w / 2, top + (h - top) / 2], whole: !latest.current.draft }, quick);
   }, [cam, free]);
   const fly = useCallback((to: Chosen) => {
     const room = latest.current.shown[to.id], stand = room?.cases[to.bookcase], { w, h } = free();
@@ -62,8 +63,8 @@ export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan
   }, [cam, free]);
   const ids = houses.map(h => h.id).join();
   useLayoutEffect(() => { if (!latest.current.draft) whole(true); }, [whole, ids, plan]);
-  const arranging = !!draft;
-  useEffect(() => { if (arranging) whole(); }, [arranging, whole]);
+  const arranging = !!draft, arranged = useRef(arranging);
+  useEffect(() => { if (arranging !== arranged.current) whole(); arranged.current = arranging; }, [arranging, whole]);
   const key = chosen && `${chosen.id} ${chosen.bookcase} ${!!book}`, was = useRef(key);
   useEffect(() => {
     if (chosen) fly(chosen); else if (was.current) whole();
@@ -225,12 +226,12 @@ export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan
   );
 }
 
-interface View { x: number; y: number; k: number; at: [number, number] } // the point of the plan that is at a point of the screen, and how large it is drawn
+interface View { x: number; y: number; k: number; at: [number, number]; whole?: boolean } // the point of the plan that is at a point of the screen, and how large it is drawn. whole: all of it shows, so it can be swiped away
 interface Camera { to: (view: View, quick?: boolean) => void; scale: () => number; dragged: () => boolean }
 /* Moves and zooms the plan: dragged with a finger or the mouse, pinched, or with the wheel. It is drawn without React, so that it keeps up. */
 function useCamera(box: { current: HTMLElement | null }, group: { current: SVGGElement | null }): Camera {
   const view = useRef<View>({ x: 0, y: 0, k: 1, at: [0, 0] }), frame = useRef(0), moved = useRef(0), camera = useRef<Camera>(null);
-  const draw = () => { const { x, y, k, at } = view.current; group.current?.setAttribute("transform", `translate(${at[0]} ${at[1]}) scale(${k}) translate(${-x} ${-y})`); };
+  const draw = () => { const { x, y, k, at } = view.current; group.current?.setAttribute("transform", `translate(${at[0]} ${at[1]}) scale(${k}) translate(${-x} ${-y})`); box.current?.toggleAttribute("data-whole", !!view.current.whole); };
   camera.current ??= {
     scale: () => view.current.k,
     dragged: () => moved.current > 6,
@@ -241,6 +242,7 @@ function useCamera(box: { current: HTMLElement | null }, group: { current: SVGGE
       const step = (now: number) => {
         const p = Math.min(1, Math.max(0, now - start) / 650), e = p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
         view.current = { x: mix(from.x, next.x, e), y: mix(from.y, next.y, e), k: mix(from.k, next.k, e), at: [mix(from.at[0], next.at[0], e), mix(from.at[1], next.at[1], e)] };
+        if (p === 1) view.current = next;
         draw();
         if (p < 1) frame.current = requestAnimationFrame(step);
       };
@@ -251,17 +253,19 @@ function useCamera(box: { current: HTMLElement | null }, group: { current: SVGGE
     const el = box.current?.querySelector("svg");
     if (!el) return;
     const fingers = new Map<number, [number, number]>();
-    let apart = 0;
+    let apart = 0, start: [number, number] | null = null, left = false; // start: where a finger went down that may be swiping the plan away, and left: it is
     const pos = (e: MouseEvent): [number, number] => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const zoom = (by: number, [px, py]: [number, number]) => {
       const v = view.current, k = Math.min(4, Math.max(.12, v.k * by));
       // The point under the fingers stays there.
-      view.current = { ...v, k, x: v.x + (px - v.at[0]) * (1 / v.k - 1 / k), y: v.y + (py - v.at[1]) * (1 / v.k - 1 / k) };
+      view.current = { ...v, whole: false, k, x: v.x + (px - v.at[0]) * (1 / v.k - 1 / k), y: v.y + (py - v.at[1]) * (1 / v.k - 1 / k) };
       draw();
     };
     const down = (e: globalThis.PointerEvent) => {
       fingers.set(e.pointerId, pos(e));
       if (fingers.size === 1) moved.current = 0;
+      start = fingers.size === 1 && e.pointerType === "touch" && view.current.whole ? [e.clientX, e.clientY] : null;
+      left = false;
       apart = 0;
       cancelAnimationFrame(frame.current);
     };
@@ -270,9 +274,16 @@ function useCamera(box: { current: HTMLElement | null }, group: { current: SVGGE
       if (!a) return;
       fingers.set(e.pointerId, b);
       moved.current += Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (moved.current < 6) return;
+      if (moved.current < 6 || left) return;
+      if (start) {
+        const dx = e.clientX - start[0], dy = e.clientY - start[1];
+        if (Math.hypot(dx, dy) < LOCK) return;
+        start = null;
+        left = dx > 0 && sideways(dx, dy);
+        if (left) return;
+      }
       const v = view.current;
-      view.current = { ...v, x: v.x - (b[0] - a[0]) / v.k / fingers.size, y: v.y - (b[1] - a[1]) / v.k / fingers.size };
+      view.current = { ...v, whole: false, x: v.x - (b[0] - a[0]) / v.k / fingers.size, y: v.y - (b[1] - a[1]) / v.k / fingers.size };
       if (fingers.size === 2) {
         const [p, q] = [...fingers.values()], now = Math.hypot(p[0] - q[0], p[1] - q[1]);
         if (apart) zoom(now / apart, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
