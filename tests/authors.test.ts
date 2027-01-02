@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorsOf, byline, joinAuthors } from "../src/authors.ts";
+import { authorsOf, byline, familyName, filedName, joinAuthors } from "../src/authors.ts";
 import { arrange, editBook, entryKey, movedTo, search } from "../src/books.ts";
 import { fromGoogle, judge, type Doc } from "../src/lookup.ts";
 import type { Book, Shelves } from "../src/types.ts";
@@ -48,7 +48,7 @@ test("lists a book under each of its authors, each place on its own", () => {
   const found = search(shelves({ title: "Two", author: "Joe Ray & Ann Lee" }, { title: "One", author: "Ann Lee" }, { title: "None" }), "");
   assert.equal(found.length, 3);
   const groups = arrange(found, "author");
-  assert.deepEqual(groups.map(([h, list]) => [h, list.map(e => e.book.title)]), [["Ann Lee", ["One", "Two"]], ["Joe Ray", ["Two"]], ["Unknown author", ["None"]]]);
+  assert.deepEqual(groups.map(([h, list]) => [h, list.map(e => e.book.title)]), [["L", ["One", "Two"]], ["R", ["Two"]], ["Unknown author", ["None"]]]);
   const keys = groups.flatMap(([, list]) => list.map(entryKey));
   assert.equal(new Set(keys).size, 4);
   assert.deepEqual(arrange(found, "title").flatMap(([, list]) => list).length, 3);
@@ -78,4 +78,12 @@ test("keeps every author, and accepts a match when any author read agrees", () =
   assert.equal(match("Joe Ray", "Collected Works and More"), null, "the title still has to agree");
   const [g] = fromGoogle({ title: "Collected Works", author: "Unknown & Kim Fox" }, [{ id: "a", title: "Collected Works", subtitle: "", authors: all, date: "1990", cover: false }]).options;
   assert.deepEqual([g.author, g.byAuthor], [all.join(", "), true]);
+});
+
+test("files people under their family name", () => {
+  for (const [name, filed, family] of [
+    ["J. R. R. Tolkien", "Tolkien, J. R. R.", "Tolkien"], ["Ursula K. Le Guin", "Le Guin, Ursula K.", "Le Guin"], ["Simone de Beauvoir", "Beauvoir, Simone de", "de Beauvoir"],
+    ["Ludwig Mies van der Rohe", "Rohe, Ludwig Mies van der", "van der Rohe"], ["Le Corbusier", "Le Corbusier", "Le Corbusier"], ["Herodotus", "Herodotus", "Herodotus"],
+    ["Martin Luther King, Jr.", "King, Martin Luther, Jr.", "King"], ["Lee, Ann", "Lee, Ann", "Lee"], ["Museum of Modern Art", "Museum of Modern Art", "Museum of Modern Art"],
+  ]) assert.deepEqual([filedName(name), familyName(name)], [filed, family]);
 });

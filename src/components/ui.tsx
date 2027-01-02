@@ -9,10 +9,10 @@ import type { Book } from "../types.ts";
 // Back to the start of what scrolls: the part below the headers, or the whole page on a phone held sideways.
 export const toTop = () => { document.querySelector("main")?.scrollTo(0, 0); scrollTo(0, 0); };
 
-const control = "min-h-[46px] rounded-[5px] border border-line bg-paper px-3.5 py-2.5 text-base/[1.2]";
+const control = "min-h-[46px] rounded-[8px] border border-line bg-paper px-3.5 py-2.5 text-base/[1.2]";
 const looks = {
   plain: `${control} font-semibold`,
-  go: "leather inline-flex min-h-[46px] items-center justify-center rounded-[5px] px-5 py-2.5 text-base/[1.2] font-semibold text-cream",
+  go: "leather inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-[8px] px-5 py-2.5 text-base/[1.2] font-semibold text-cream",
   link: "min-h-[46px] py-2.5 text-base/[1.2] font-semibold underline underline-offset-3",
   bare: "", // drawn by what is in it
 };
@@ -34,10 +34,10 @@ interface ChoiceProps<T extends string> { value: T; options: Record<T, string>; 
 // One of a few ways of looking at the same thing, joined in one small control.
 export function Toggle<T extends string>({ value, options, onPick }: ChoiceProps<T>) {
   return (
-    <div className="ml-auto inline-flex h-[38px] flex-none rounded-[5px] border border-line bg-paper">
+    <div className="ml-auto inline-flex h-[44px] flex-none rounded-[8px] border border-line bg-paper">
       {(Object.entries(options) as [T, string][]).map(([key, name]) => (
         <button key={key} type="button" aria-pressed={key === value} onClick={() => onPick(key)}
-          className="-m-px rounded-[5px] border border-transparent px-3 text-[15px] font-semibold text-mute aria-pressed:border-deep aria-pressed:bg-oak aria-pressed:text-ivory">{name}</button>
+          className="-m-px rounded-[8px] border border-transparent px-3 text-[15px] font-semibold text-mute aria-pressed:border-green aria-pressed:bg-green aria-pressed:text-cream">{name}</button>
       ))}
     </div>
   );
@@ -46,10 +46,10 @@ export function Toggle<T extends string>({ value, options, onPick }: ChoiceProps
 // One of a few screens, side by side.
 export function Segments<T extends string>({ value, options, onPick }: ChoiceProps<T>) {
   return (
-    <div className="inline-flex gap-6">
+    <div className="inline-flex gap-5">
       {(Object.entries(options) as [T, string][]).map(([key, name]) => (
         <button key={key} type="button" aria-pressed={key === value} onClick={() => onPick(key)}
-          className="tab text-base/[1.2]">{name}</button>
+          className="tab flex-none text-base/[1.2]">{name}</button>
       ))}
     </div>
   );
@@ -70,15 +70,15 @@ export const Field = ({ label, className = "", children }: { label: string; clas
 
 // A screen's own controls, between the header and the part that scrolls.
 export const Bar = ({ className, children }: { className: string; children: ReactNode }) => (
-  <div className="bar steady band"><div className={`mx-auto max-w-[1000px] ${className}`}>{children}</div></div>
+  <div className="bar steady band"><div className={`mx-auto max-w-[1160px] ${className}`}>{children}</div></div>
 );
 
 // The same, for a page with only a way back and a name.
 export const BackBar = ({ to, title, onBack }: { to: string; title: string; onBack: () => void }) => (
-  <Bar className="pb-2.5">
+  <Bar className="pb-3">
     <div className="relative max-w-max">
-      <button type="button" onClick={onBack} className="block text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ {to}</button>
-      <h2 className="text-[20px]/[25px]">{title}</h2>
+      <button type="button" onClick={onBack} className="block text-sm/[18px] font-semibold text-mute after:absolute after:inset-0">‹ {to}</button>
+      <h2 className="text-[24px]/[30px]">{title}</h2>
     </div>
   </Bar>
 );
@@ -88,7 +88,7 @@ export const Buttons = ({ className = "mt-3", children }: { className?: string; 
   <div className={`flex flex-wrap gap-2.5 *:flex-[1_1_130px] ${className}`}>{children}</div>
 );
 export const Panel = ({ className = "", children }: { className?: string; children: ReactNode }) => (
-  <div className={`mx-auto max-w-[760px] border border-line bg-paper rounded-[6px] p-[clamp(14px,3vw,24px)] shadow-[0_1px_2px_#0002,0_6px_18px_#0002] ${className}`}>{children}</div>
+  <div className={`mx-auto max-w-[760px] border border-line bg-paper rounded-[10px] p-[clamp(14px,3vw,24px)] ${className}`}>{children}</div>
 );
 
 // The cover of a book that was found, or nothing if it has none or it doesn't load.

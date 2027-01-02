@@ -1,4 +1,4 @@
-// How to use Shelves, in five pictures. New users see it once, and the ? in the header opens it again.
+// How to use Shelves, in five pictures. New users see it once, and it opens again from You.
 // One row of books runs through it: found in the film, then photographed, checked, searched for and shared.
 // The film and photos are renders of made-up shelves, so nobody's real books are in them.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";

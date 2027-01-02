@@ -33,7 +33,7 @@ flowchart LR
 2. Sign in with Google, or with a code sent to your email. If you haven't been approved yet, ask the person who runs Shelves.
 3. Add it to your home screen. On an iPhone, open it in Safari and use **Share > Add to Home Screen**. On Android, open it in Chrome and use **⋮ > Add to Home screen**.
 
-A short tour opens the first time. Tap **?** at the top to see it again.
+A short tour opens the first time. Tap **You**, then **How to use Shelves**, to see it again.
 
 ### Add and find your books
 
@@ -50,7 +50,7 @@ A short tour opens the first time. Tap **?** at the top to see it again.
   </tr>
 </table>
 
-1. **Photograph.** Open the library the row belongs to and tap **Photograph a row**. For a new library, tap the dashed outline with a plus on the main screen. Drag the brass dots around one row, check which library, bookshelf and row it is, and tap **Read this row**. It takes about half a minute.
+1. **Photograph.** Open the library the row belongs to and tap the camera button, which says **Photograph a row** on a computer. For a new library, tap the dashed outline with a plus on the main screen. Drag the brass dots around one row, check which library, bookshelf and row it is, and tap **Read this row**. It takes about half a minute.
 2. **Check.** Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. If you have to pull the book out, tap **Scan the barcode on its back** instead. Shelves looks it up by its ISBN, and you tap **Use this book**. If there is no barcode or it can't be read, tap **Type the ISBN instead**. Then tap **Save row**. You can stop halfway: tap **Resume** on the main screen to carry on, on the same phone or computer.
 3. **Find.** Type part of a title or an author's name, with or without accents. Open the book and tap **View in bookshelf** to see it in its place.
 
@@ -65,11 +65,13 @@ flowchart LR
     L["🏛️ Library<br><i>Study</i>"] --> B["🪵 Bookshelf<br><i>1, 2, 3…</i>"] --> R["📏 Row<br><i>counted from the top</i>"] --> K["📖 Book<br><i>counted from the left</i>"]
 ```
 
-A bookshelf shows the photos you took. A row without a photo is drawn, with its books as leather spines. On a phone, swipe to the next bookshelf, or hold the dots at the bottom and slide to the one you want. On a computer, point at a book to see its details, or at a photo and click the button in its corner to see that row full screen. The **Catalogue** lists every book, by title, author, category, year or library.
+A bookshelf shows the photos you took. A row without a photo is drawn, with its books as leather spines. On a phone, the next bookshelf shows at the edge of the screen: swipe to it, or hold the dots at the bottom and slide to the one you want. On a computer, point at a book to see its details, or at a photo and click the button in its corner to see that row full screen. The book you open is lit, and the rest go dark.
+
+The **Catalogue** lists every book, by title, author, category, year or library. The numbers at the end of a line say where the book is: **2.3.14** is bookshelf 2, row 3, book 14 from the left. Tap the line for its details, or slide along the letters at the edge to get somewhere quickly.
 
 ### Check books out and in
 
-Open a book on its bookshelf and tap **Borrow** when you take it away, and **Return** when it is back. While it is out it is red on the bookshelf, and its details say who has it and since when. **Show checked out** in the Catalogue lists every book that is out.
+Open a book, on its bookshelf or in the Catalogue, and tap **Borrow** when you take it away, and **Return** when it is back. While it is out it is red on the bookshelf, and its details say who has it and since when. **On loan** lists every book that is out.
 
 It is quicker with the barcode: open the library, tap **Borrow/Return** and hold the back cover in front of the camera. If the barcode can't be read, tap **Type the ISBN instead**. Check that it found the right book and tap **Use this book**. The book is checked out, or returned if it was out, and you see where it goes. If you have two copies, or Shelves isn't sure, it shows each one on its bookshelf and you choose.
 
@@ -117,13 +119,13 @@ Photograph the row again and give it the same library, bookshelf and row number.
 <details>
 <summary><b>I made a mistake. Can I undo it?</b></summary>
 
-Yes, for 30 days. Open **Recent changes** at the bottom of the page.
+Yes, for 30 days. Tap **You**, then **Recent changes**.
 </details>
 
 <details>
 <summary><b>Can I get my books out as a file?</b></summary>
 
-Yes. Open any library you can see, your own or someone else's, and tap **Download**. For all of them at once, tap **Download all books** at the bottom of the main screen. You get a ZIP file with the photos of the rows and a list of the books and where they stand. The list is a CSV file, which Excel, Numbers and Google Sheets open as a table. On a phone, choose where to save or send the file. You get someone else's photos only if you can see them in Shelves, so never from a public link.
+Yes. Open any library you can see, your own or someone else's, and tap **Download**. For all of them at once, tap **You**, then **Download all books**. You get a ZIP file with the photos of the rows and a list of the books and where they stand. The list is a CSV file, which Excel, Numbers and Google Sheets open as a table. On a phone, choose where to save or send the file. You get someone else's photos only if you can see them in Shelves, so never from a public link.
 </details>
 
 <details>
@@ -135,7 +137,7 @@ The part of the photo that you frame is sent to Claude, the AI that reads the sp
 <details>
 <summary><b>What's new?</b></summary>
 
-Open **Changelog** at the bottom of the page.
+Tap **You**, then **What’s new**.
 </details>
 
 # Architecture
