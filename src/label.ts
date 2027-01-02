@@ -12,3 +12,9 @@ export function labelAt(mouse: { x: number; y: number }, size: { w: number; h: n
 export function openedAt(mouse: { x: number; y: number }, size: { w: number; h: number }, screen: { w: number; h: number }) {
   return { x: labelAt(mouse, size, screen).x, y: Math.max(EDGE, Math.min(mouse.y + OFF, screen.h - EDGE - size.h)) };
 }
+// The card of a book that is picked on its bookshelf: as high as the pointer, and beside the book, so that the book still shows.
+export function cardAt(book: { left: number; right: number }, y: number, size: { w: number; h: number }, screen: { w: number; h: number }) {
+  const after = book.right + OFF, before = book.left - OFF - size.w;
+  const x = after + size.w <= screen.w - EDGE ? after : before >= EDGE ? before : Math.max(EDGE, screen.w - EDGE - size.w);
+  return { x, y: Math.max(EDGE, Math.min(y - 60, screen.h - EDGE - size.h)) };
+}

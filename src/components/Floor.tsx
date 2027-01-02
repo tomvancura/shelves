@@ -1,12 +1,14 @@
 // The floor plan: every library as a room seen from above, with its bookshelves where they stand. Searching flies to the one a book is in.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { byline } from "../authors.ts";
-import { countBooks, entryKey, hasHeight, hash, leather, listed, nameOf, norm, plural, rowsIn, search, size, type Entry, type Row } from "../books.ts";
+import { countBooks, entryKey, hash, leather, nameOf, norm, plural, rowsIn, search, type Entry, type Row } from "../books.ts";
 import { toggled } from "../checkout.ts";
 import { align, around, complete, DEEP, LONG, nameAt, resize, settle, type Plan, type Room } from "../plan.ts";
 import { canEdit, sharingOf } from "../sharing.ts";
-import type { SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
-import { Button, Buttons, Cover, OutNote } from "./ui.tsx";
+import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
+import { Bookcase, Card, hasPhotos } from "./Library.tsx";
+import { Pointing } from "./Pointing.tsx";
+import { Button } from "./ui.tsx";
 
 interface Props {
   shelves: Shelves;
@@ -21,11 +23,12 @@ interface Props {
   onShelf: (entry: Entry) => void;
   onCatalogue: () => void; // shows all that was found
   onSave: (id: string, shelf: Shelf, library?: string) => Promise<boolean>;
+  say: (text: string) => void;
 }
 interface House { id: string; room: string; name: string; rows: Row[]; library?: SharedLibrary }
 interface Chosen { id: string; bookcase: number; row?: string; index?: number } // with a book, if one was found or tapped
 
-export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan, onOpen, onShelf, onCatalogue, onSave }: Props) {
+export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan, onOpen, onShelf, onCatalogue, onSave, say }: Props) {
   const own = [...new Set([...sharing.map(s => norm(s.room)), ...Object.values(shelves).map(s => norm(s.room))])].sort();
   const houses: House[] = [
     ...own.map(room => { const rows = rowsIn(shelves, room), s = sharingOf(sharing, room); return { id: s?.id ?? room, room, name: rows[0]?.room ?? s!.room, rows }; }),
@@ -37,13 +40,17 @@ export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan
   const [chosen, setChosen] = useState<Chosen | null>(null), at = chosen && houses.find(h => h.id === chosen.id);
   const row = at?.rows.find(r => r.id === chosen!.row), book = row?.books[chosen!.index!];
 
+  const standing = at?.rows.filter(r => r.bookcase === chosen!.bookcase) ?? [], books = useRef<HTMLDivElement>(null);
+  const putBack = () => setChosen(c => c && { id: c.id, bookcase: c.bookcase });
+  const put = (changed: Book[]) => { const { id, ...shelf } = row!; return onSave(id, { ...shelf, books: changed }, at!.library?.id); };
+
   const box = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), group = useRef<SVGGElement>(null);
   const all = around(Object.values(shown)), cam = useCamera(box, group), latest = useRef({ all, draft, shown });
   latest.current = { all, draft, shown };
   // What the card leaves free, so that what was chosen is in the middle of it.
   const free = useCallback(() => {
-    const own = box.current!.getBoundingClientRect(), c = card.current?.getBoundingClientRect(), across = !!c && c.width > innerWidth * .9;
-    return { w: own.width - (c && !across ? c.width + 40 : 0), h: c && across ? Math.max(160, c.top - own.top) : own.height };
+    const own = box.current!.getBoundingClientRect(), c = card.current, across = !!c && c.offsetWidth > innerWidth * .9; // its size, since it may still be sliding in
+    return { w: own.width - (c && !across ? c.offsetWidth + 40 : 0), h: c && across ? Math.max(130, innerHeight - c.offsetHeight - own.top) : own.height };
   }, []);
   const whole = useCallback((quick = false) => {
     const { all } = latest.current, { w, h: high } = free(), top = 64, h = high - (latest.current.draft ? 104 : 0); // for the words at the bottom while it is arranged
@@ -57,18 +64,26 @@ export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan
   useLayoutEffect(() => { if (!latest.current.draft) whole(true); }, [whole, ids, plan]);
   const arranging = !!draft;
   useEffect(() => { if (arranging) whole(); }, [arranging, whole]);
-  const key = chosen && `${chosen.id} ${chosen.bookcase}`, was = useRef(key);
+  const key = chosen && `${chosen.id} ${chosen.bookcase} ${!!book}`, was = useRef(key);
   useEffect(() => {
     if (chosen) fly(chosen); else if (was.current) whole();
     was.current = key;
   }, [key, fly, whole]);
+  // The chosen book is brought into view on its bookshelf.
+  useEffect(() => {
+    const el = books.current?.querySelector("[data-book][aria-expanded=true]"), recess = el?.closest(".recess");
+    if (!el || !recess) return;
+    const b = el.getBoundingClientRect(), r = recess.getBoundingClientRect(), own = books.current!.getBoundingClientRect(), top = own.top + 46;
+    if (b.left < r.left || b.right > r.right) recess.scrollLeft += b.left + b.width / 2 - r.left - r.width / 2;
+    if (r.top < top || r.bottom > own.bottom) books.current!.scrollTop += r.top - top;
+  }, [chosen]);
   useEffect(() => {
     const observer = new ResizeObserver(() => { if (!card.current) whole(true); });
     observer.observe(box.current!);
     return () => observer.disconnect();
   }, [whole]);
   useEffect(() => {
-    const key = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setChosen(null); };
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) setChosen(c => c?.row ? { id: c.id, bookcase: c.bookcase } : null); };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
@@ -183,55 +198,31 @@ export function Floor({ shelves, shared, sharing, text, plan, me, onText, onPlan
         </div>
       )}
       {at && !draft && (
-        <div ref={card} role="group" aria-label={`${at.name}, bookshelf ${chosen!.bookcase}`} className="sheet min-[800px]:right-7">
-          <Standing house={at} chosen={chosen!} onPick={(row, index) => setChosen({ ...chosen!, row, index })}>
-            {book && row && <div className="mt-3.5 flex items-start gap-4">
-              <Cover of={book} className="h-auto w-[58px] flex-none" />
-              <div className="flex-1 text-[15px]/[1.45] text-mute"><h3 className="text-ink">{nameOf(book)}</h3><p>{listed(byline(book) || "Unknown author", book.year)}</p><p className="font-semibold text-ink">Row {row.shelf}, book {chosen!.index! + 1} from the left</p><OutNote of={book} /></div>
-            </div>}
-          </Standing>
-          <Buttons className="mt-3.5">
-            {book && row ? <>
-              <Button className="text-ink" onClick={() => onShelf({ book, row, index: chosen!.index!, library: at.library })}>Show on shelf</Button>
-              {(!at.library || canEdit(at.library)) && <Button look="go" onClick={() => { const { id, ...shelf } = row; void onSave(id, { ...shelf, books: row.books.with(chosen!.index!, toggled(book, me)) }, at.library?.id); }}>{book.out ? "Return" : "Borrow"}</Button>}
-            </> : <Button look="go" onClick={() => onOpen(at.room, chosen!.bookcase, at.library)}>Open this bookshelf</Button>}
-          </Buttons>
+        <div ref={card} role="group" aria-label={`${at.name}, bookshelf ${chosen!.bookcase}`} className="sheet standing min-[800px]:right-7">
+          <div className="flex-none pr-10 pb-3">
+            <h2 className="truncate text-[21px]/[1.25]">{at.name}</h2>
+            <p className="text-[15px] text-mute">{at.library && `${at.library.owner}’s. `}{plural(countBooks(standing), "book")}. <button type="button" className="font-semibold text-ink underline underline-offset-3" onClick={() => {
+              if (book && row) onShelf({ book, row, index: chosen!.index!, library: at.library }); else onOpen(at.room, chosen!.bookcase, at.library);
+            }}>Open in library</button></p>
+          </div>
+          <div ref={books} className={`books ${book ? "lamplight" : ""}`}>
+            <Pointing rows={standing} quiet={!!book}>{pointed =>
+              <Bookcase rows={standing} bookcase={chosen!.bookcase} stays pictured={hasPhotos(at.rows, at.library)} shared={!!at.library} pick={book ? { row: row!.id, index: chosen!.index! } : null} pointed={pointed} say={say}
+                onChoose={(r, index) => setChosen({ id: at.id, bookcase: chosen!.bookcase, ...(row?.id !== r.id || index !== chosen!.index) && { row: r.id, index } })} />
+            }</Pointing>
+          </div>
+          {book && row && (
+            <div className="about">
+              <Card key={`${row.id} ${chosen!.index}`} over={false} rows={at.rows} row={row} index={chosen!.index!} fixed={!!at.library && !canEdit(at.library)} onEditing={() => {}} onClose={putBack}
+                onCheck={() => put(row.books.with(chosen!.index!, toggled(book, me)))} onEdit={b => put(row.books.with(chosen!.index!, b))}
+                onRemove={async () => { if (await put(row.books.toSpliced(chosen!.index!, 1))) putBack(); }} />
+            </div>
+          )}
           <button type="button" aria-label="Close" onClick={close} className="absolute top-2 right-2 grid size-11 place-items-center text-[26px]/none text-mute">×</button>
         </div>
       )}
     </div>
   );
-}
-
-/* A bookshelf seen from the front, with all its books. The chosen one is lit. */
-function Standing({ house, chosen, onPick, children }: { house: House; chosen: Chosen; onPick: (row: string, index: number) => void; children: ReactNode }) {
-  const rows = house.rows.filter(r => r.bookcase === chosen.bookcase), W = 340, H = Math.min(54, 250 / rows.length), lit = chosen.row !== undefined;
-  return <>
-    <h2 className="pr-10 text-[20px]">{house.name}, bookshelf {chosen.bookcase}</h2>
-    <p className="text-[15px] text-mute">{house.library && `${house.library.owner}’s. `}{plural(rows.length, "row")}, {plural(countBooks(rows), "book")}</p>
-    <svg viewBox={`0 0 ${W} ${rows.length * H + 6}`} aria-hidden="true" className="case mt-3 max-h-[32dvh] w-full rounded-[3px]">
-      {rows.map((r, k) => {
-        const foot = (k + 1) * H, wide = (W - 20) / Math.max(18, r.books.length);
-        return (
-          <g key={r.id}>
-            <rect x="7" y={foot - H + 6} width={W - 14} height={H - 6} fill="#21130a" />
-            {r.books.map((b, i) => {
-              const on = r.id === chosen.row && i === chosen.index, tall = (H - 10) * (hasHeight(b) ? .7 + Math.min(1, size(b).h) * .28 : .74 + hash(b.title) % 20 / 90);
-              return (
-                <g key={i} className="cursor-pointer" opacity={lit && !on ? .35 : 1} onClick={() => onPick(r.id, i)}>
-                  <rect x={10 + i * wide} y={foot - H + 6} width={wide} height={H - 6} fill="#0000" />
-                  <rect x={10 + i * wide} y={foot - tall} width={wide - 1} height={tall} fill={leather(b)} stroke={on ? "#ffd45e" : "none"} strokeWidth="2" />
-                  <path d={`M${10 + i * wide} ${foot - tall + 5}h${wide - 1}`} stroke="#d3ad5a" opacity=".7" />
-                </g>
-              );
-            })}
-            <rect x="7" y={foot} width={W - 14} height="4" fill="#8f6038" />
-          </g>
-        );
-      })}
-    </svg>
-    {children}
-  </>;
 }
 
 interface View { x: number; y: number; k: number; at: [number, number] } // the point of the plan that is at a point of the screen, and how large it is drawn

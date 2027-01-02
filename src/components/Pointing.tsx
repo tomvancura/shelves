@@ -10,8 +10,9 @@ import { Cover, OutNote, UnclearMark } from "./ui.tsx";
 export interface Pointed { row: string; index: number }
 
 /* Holds the rows of books, each in an element with its id as data-row, and each book in a button with its place in the row as data-book.
-   "card" is the opened book, where it goes over the photo: it takes the place of the label, and nothing else is pointed at until it is closed. */
-export function Pointing({ rows, card, children }: { rows: Row[]; card?: ReactNode; children: (pointed: Pointed | null) => ReactNode }) {
+   "card" is the opened book, where it goes over the photo: it takes the place of the label, and nothing else is pointed at until it is closed.
+   "quiet": a book is open beside the bookshelf, so others light up without a label. */
+export function Pointing({ rows, card, quiet, children }: { rows: Row[]; card?: ReactNode; quiet?: boolean; children: (pointed: Pointed | null) => ReactNode }) {
   const [pointed, setPointed] = useState<Pointed | null>(null), box = useRef<HTMLDivElement>(null), label = useRef<HTMLDivElement>(null), mouse = useRef<{ x: number; y: number } | null>(null), held = !!card;
   const [host, setHost] = useState<Element | null>(null); // known once this is on the page, which is before a book can be shown over it
   useLayoutEffect(() => setHost(box.current!.closest("dialog") ?? document.body), []);
@@ -67,7 +68,7 @@ export function Pointing({ rows, card, children }: { rows: Row[]; card?: ReactNo
         <div ref={label} className="fixed top-0 left-0 z-10 max-h-[calc(100dvh-16px)] w-[360px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[5px] border border-line border-t-3 border-t-gold bg-paper p-3 shadow-[0_6px_20px_#0008]">{card}</div>,
         host)}
       {/* Outside the page's own layout, so nothing there can cut it off, but inside an open dialog, which covers all else. A screen reader has all of it from the book itself. */}
-      {host && !held && row && book && createPortal(
+      {host && !held && !quiet && row && book && createPortal(
         <div ref={label} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-10 flex w-max max-w-[340px] items-start gap-3 rounded-[5px] border border-line border-t-3 border-t-gold bg-paper p-3 text-sm/[1.35] text-mute shadow-[0_6px_20px_#0008]">
           <Cover of={book} className="h-[78px] w-[52px] flex-none" />
           <div>
