@@ -97,14 +97,12 @@ export function Strip({ rows, cases, at, jump, photos, onMove, onJump, children 
   const share = `clamp(460px, (100cqw - ${2 * MARGIN + (cases.length - 1) * GAP}px) / ${cases.length}, 640px)`;
   return (
     <>
-      <div ref={strip} className={`strip ${wide ? "wide" : ""}`} style={{ "--gap": `${wide ? GAP : 8}px`, "--stand": wide ? share : photos ? "min(82cqw, 640px)" : "82cqw" } as CSSProperties}
+      <div ref={strip} className={`strip ${wide ? "wide" : ""}`} style={{ "--gap": `${wide ? GAP : 12}px`, "--stand": wide ? share : photos ? "min(80cqw, 640px)" : "80cqw" } as CSSProperties}
         onScroll={scrolled} onWheel={hand} onTouchStart={hand} onKeyDown={hand}
         onPointerDown={press} onPointerMove={pull} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onClickCapture={clicked}>
-        {cases.map((c, i) => (
+        {cases.map(c => (
           <div key={c} data-case={c} className={`stand ${c === at && (!wide || jump) ? "lit" : ""}`}>
             {children(c)}
-            {/* On the edge of a neighbour that shows: its number, and that there is more that way. */}
-            {!wide && Math.abs(i - cases.indexOf(at)) === 1 && <span aria-hidden="true" className={`beside ${i < cases.indexOf(at) ? "right-0" : "left-0"}`}>{i < cases.indexOf(at) ? `‹${c}` : `${c}›`}</span>}
           </div>
         ))}
       </div>

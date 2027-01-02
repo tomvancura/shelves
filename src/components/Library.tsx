@@ -91,7 +91,7 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
     return saved;
   };
   const closeCard = () => onState({ ...state, pick: null });
-  const several = cases.length > 1; // they then stand in a strip, where their boards scroll away with them
+  const several = cases.length > 1; // they then stand in a strip
   const [large, setLarge] = useState<string | null>(null), enlarged = pictured && rows.find(r => r.id === large && r.photo); // the row whose photo fills the screen
   const picked = enlarged && pick?.row === enlarged.id ? pick.index : -1;
   const card = (row: Row, index: number, over = false) => row.books[index] && (
@@ -101,19 +101,20 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
       onRemove={() => put(row, row.books.toSpliced(index, 1), null)} />
   );
   const shelf = (shown: number, pointed: Pointed | null) => (
-    <div className={`case rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5 ${pictured && !several ? "roomy:mx-auto roomy:max-w-[640px]" : ""}`}>
-      <div className={`cornice ${several ? "" : "name"} -mx-[14px] grid h-[36px] place-items-center rounded-t-[3px] font-serif text-[15px] text-[#f0dcae] sm:-mx-[18px]`}>Bookshelf {shown}</div>
+    <div className={`case rounded-[3px] px-[11px] pt-[11px] sm:px-3.5 sm:pt-3.5 ${pictured && !several ? "roomy:mx-auto roomy:max-w-[640px]" : ""}`}>
       {rows.filter(s => s.bookcase === shown).map((row, i) => {
-        const chosen = pick?.row === row.id ? pick.index : -1, lit = pointed?.row === row.id ? pointed.index : -1;
+        const chosen = pick?.row === row.id ? pick.index : -1, lit = pointed?.row === row.id ? pointed.index : -1, photo = pictured && row.photo;
         return (
           <div key={row.id} data-row={row.id}>
-            <div className="recess overflow-x-auto px-2.5 pt-4">
-              {pictured && row.photo
+            <div className={`recess overflow-x-auto ${photo ? "" : "px-3 pt-3"}`}>
+              {photo
                 ? <PhotoRow shared={!!shared} row={row} chosen={chosen} lit={lit} onChoose={i => choose(row, i)} onEnlarge={() => setLarge(row.id)} say={say} />
                 : <DrawnRow row={row} chosen={chosen} lit={lit} delay={i * 120} onChoose={i => choose(row, i)} />}
             </div>
-            <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
-              <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
+            <div className="lip" />
+            <div className="caption flex h-[38px] items-center gap-2 px-1 text-sm text-[#f3e6cd]">
+              <span className="mr-auto truncate">Bookshelf {shown}, row {row.shelf}</span>
+              <span className="flex-none">{plural(row.books.length, "book")}</span>
               {!fixed && <RemoveRow onRemove={() => onRemove(row)} />}
             </div>
           </div>
@@ -199,7 +200,7 @@ function RemoveRow({ onRemove }: { onRemove: () => void }) {
   }, [step]);
   return (
     <button type="button" aria-label={step === "closed" ? "Row options" : undefined}
-      className={`-my-2 min-h-11 min-w-11 ${step === "closed" ? "text-xl/none tracking-widest opacity-80" : "px-1 text-sm font-semibold underline"}`}
+      className={`-my-2 min-h-11 flex-none ${step === "closed" ? "-mr-2.5 w-9 text-xl/none opacity-80" : "px-1 text-sm font-semibold underline"}`}
       onClick={() => step === "sure" ? onRemove() : setStep(step === "open" ? "sure" : "open")}>
       {{ closed: "⋯", open: "Remove row", sure: "Tap again to remove" }[step]}
     </button>
@@ -237,24 +238,24 @@ export function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { del
     else groups.push({ flat: isFlat(b), items: [[b, i]] });
   });
   const spine = ([b, i]: [Book, number], flat: boolean) => {
-    const h = hash(b.title), name = nameOf(b), lines = flat ? [name] : lettering(name), long = Math.max(...lines.map(l => l.length)) > 18;
+    const h = hash(b.title), name = nameOf(b), lines = flat ? [name] : lettering(name), long = Math.max(...lines.map(l => l.length)) > 15;
     const size = flat ? { height: 22 + h % 8 } : {
-      width: Math.max(lines.length > 1 ? 34 : 0, Math.round(hasPlace(b) ? between(25, sizeOf(b).w * 1000, 62) : 27 + h % 18)),
-      height: Math.round(hasHeight(b) ? between(126, sizeOf(b).h * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
+      width: Math.max(lines.length > 1 ? 38 : 0, Math.round(hasPlace(b) ? between(30, sizeOf(b).w * 1200, 70) : 40 + h % 13)),
+      height: Math.round(hasHeight(b) ? between(124, sizeOf(b).h * 165, 156) : 134 + h % 23) + (long ? 8 : 0),
     };
     return (
       <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
         className={`spine flex-none text-[#f3dfae] ${i === lit ? "pointed" : ""} ${flat ? "flat w-full" : ""}`}
         style={{ ...size, backgroundColor: leather(b), animationDelay: `${Math.min(1400, delay + i * 35)}ms` }}>
         {b.out && <span className="absolute inset-0 bg-(--color-out)" />}
-        <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? "text-[13px]/[1.25]" : long ? "text-[10.5px]/[1.25]" : "text-[11.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
+        <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? name.length > 12 && !flat ? "text-[12px]/[1.25]" : "text-[13.5px]/[1.25]" : long ? "text-[11px]/[1.25]" : "text-[12.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
           {lines.map((l, k) => <span key={k} className={`truncate ${flat ? "max-w-full" : "shrink-0"}`} style={flat ? undefined : { maxHeight: size.height - 28 }}>{l}</span>)}
         </span>
       </button>
     );
   };
   return (
-    <div className="flex h-[186px] min-w-min items-end gap-px">
+    <div className="flex h-[166px] min-w-min items-end gap-px">
       {groups.map(g => g.flat
         ? <div key={g.items[0][1]} className="flex w-[150px] flex-none flex-col justify-end gap-px">{g.items.map(b => spine(b, true))}</div>
         : spine(g.items[0], false))}
@@ -306,7 +307,7 @@ export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge,
       )}
     </div>
     {unplaced && (
-      <div className={`flex flex-wrap items-center gap-2 py-2 text-sm text-[#f3e6cd] ${large ? "" : "sticky left-0"}`}>
+      <div className={`flex flex-wrap items-center gap-2 py-2.5 text-sm text-[#f3e6cd] ${large ? "" : "sticky left-0 px-3"}`}>
         Not in the photo:
         {row.books.map((b, i) => !hasPlace(b) && (
           <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}

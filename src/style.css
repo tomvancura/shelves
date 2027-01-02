@@ -126,11 +126,10 @@
 
   /* Wood */
   .case {
-    background: var(--grain), linear-gradient(90deg, var(--color-oak-dark), var(--color-oak) 14px calc(100% - 14px), var(--color-oak-dark));
-    border: 1px solid var(--color-deep);
-    box-shadow: 0 10px 22px #0004;
+    background: var(--grain), linear-gradient(90deg, #43280f, #674122 12px calc(100% - 12px), #43280f);
+    box-shadow: 0 12px 24px #0004;
   }
-  /* Several bookshelves in a row, across the whole window. There is space at both ends, so that the first and last can be centred too. */
+  /* Several bookshelves in a row, across the whole window. In a wide window there is space at both ends, so that the first and last can be centred too. */
   .pane:has(.strip) { container-type: inline-size; } /* so that 100cqw is its width without the scroll bar */
   .strip {
     position: relative;
@@ -148,23 +147,21 @@
     .clear { user-select: text; cursor: auto; }
   }
   .stand { position: relative; flex: none; width: var(--stand); > .case { transform-origin: top; transition: transform .3s, filter .3s; } }
-  /* On a phone, or a tablet held upright, one is in front, and its neighbours are darker and tucked in behind it. */
+  /* On a phone, or a tablet held upright, one is in front, and its neighbours are darker and show at the edges of the screen.
+     The first and the last stand at the margin of the page, which leaves more of the next one in view. */
   .strip:not(.wide) {
     scroll-snap-type: x mandatory;
     .stand { scroll-snap-align: center; scroll-snap-stop: always; }
-    .lit { z-index: 1; }
-    .stand > .case { transform-origin: right top; }
-    .stand:not(.lit) > .case { filter: brightness(.66); transform: scale(.95); }
-    .lit ~ .stand > .case { transform-origin: left top; }
-    .beside { position: absolute; top: 2px; display: grid; place-items: center; width: calc(9cqw - 8px); min-width: 24px; height: 36px; font: 700 15px/1 var(--font-serif); color: #ffe3a3; white-space: nowrap; pointer-events: none; }
+    &::before, &::after { width: calc(max(5vw, 16px) - var(--gap)); }
+    .stand:not(.lit) > .case { filter: brightness(.7); }
   }
   /* A chosen book is lit, as by a lamp, and all the rest goes dark. */
   .lamplight {
-    .recess, .board, .cornice, .spine { transition: filter .3s, transform .25s; }
+    .recess, .lip, .caption, .spine { transition: filter .3s, transform .25s; }
     .recess:not(:has([data-book][aria-expanded=true])) { filter: brightness(.34); }
     .recess:has([data-book][aria-expanded=true]) .spine:not([aria-expanded=true]) { filter: brightness(.3); }
     .recess .spine:not([aria-expanded=true]).pointed { filter: brightness(.9); }
-    .board, .cornice { filter: brightness(.5); }
+    .lip, .caption { filter: brightness(.5); }
     .case:has([data-book][aria-expanded=true]) { filter: none !important; }
   }
   .dusk { fill: #0b0502c4; animation: dusk .3s both; }
@@ -194,18 +191,15 @@
       .stand:hover > .case, &:not(:has(.stand:hover)) .lit > .case { transform: scale(1.012); box-shadow: 0 14px 34px #000a; }
     }
   }
-  .cornice {
-    background: var(--grain), linear-gradient(#8a5c37 0 2px, #6b4425 2px 32px, #7a4e2c 32px 34px, #3a220e);
-    border: 1px solid var(--color-deep);
-    box-shadow: 0 5px 8px #0007;
-  }
   .recess {
-    background: linear-gradient(#000a, #0000 46px), linear-gradient(#24150a, #35200f);
-    box-shadow: inset 8px 0 10px -6px #000, inset -8px 0 10px -6px #000;
+    background: linear-gradient(#000b, #0000 40px), #21130a;
+    box-shadow: inset 9px 0 10px -7px #000, inset -9px 0 10px -7px #000;
   }
-  .board {
-    background: var(--grain), linear-gradient(#9a6a42 0 2px, #7a4e2c 2px, #5a361a);
-    border-block: 1px solid var(--color-deep);
+  /* The edge of the board that a row stands on. The row's name is on the wood below it. */
+  .lip {
+    position: relative;
+    height: 13px;
+    background: var(--grain), linear-gradient(#a87649 0 2px, #7d502d 2px, #5a361a);
     box-shadow: 0 5px 7px #0008;
   }
 
