@@ -1,4 +1,4 @@
-// What isn't about finding a book: help, the history, and the account.
+// What isn't about finding a book: the history, and the account.
 import type { User } from "../types.ts";
 
 export interface Choice { name: string; text: string; onPick: () => void }

@@ -386,7 +386,6 @@ export function App() {
     else if (page === "you") {
       const to = (page: Page, name: string, text: string): Choice => ({ name, text, onPick: () => openPage(page) });
       body = <You user={session.user} onLeave={leave} choices={[
-        { name: "How to use Shelves", text: "Five short steps, with pictures", onPick: () => setTouring(true) },
         to("changes", "Recent changes", "See what changed in the last 30 days, and undo it"),
         ...(books.length ? [to("download", "Download all books", "A list of your books, with the photos of their rows")] : []),
         to("changelog", "What’s new", "What each version of Shelves brought"),
@@ -499,7 +498,7 @@ export function App() {
     ? <Button look="bare" className="add leather" disabled={resuming} onClick={() => setReplacing(true)}>{add}</Button>
     : <PhotoButton look="bare" className="add leather" onPhoto={pickPhoto}>{add}</PhotoButton> } : undefined;
   return (
-    <Shell pane={pane} bar={bar} action={action} nav={nav} checking={!!checking} message={message} onTitle={session.at === "open" ? () => checking ? setAside() : photo ? leaveScan("home") : goHome() : undefined}>
+    <Shell pane={pane} bar={bar} action={action} nav={nav} onHelp={session.at === "open" ? () => setTouring(true) : undefined} checking={!!checking} message={message} onTitle={session.at === "open" ? () => checking ? setAside() : photo ? leaveScan("home") : goHome() : undefined}>
       {body}
       {touring && session.at === "open" && <Tour onClose={() => { tourSeen(session.user.id); setTouring(false); }} onPhoto={scanning || pending ? undefined : pickPhoto} />}
       {replacing && pending && <Replace review={pending} onClose={() => setReplacing(false)} onResume={resume} onPhoto={pickPhoto} />}
