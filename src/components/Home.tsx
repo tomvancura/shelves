@@ -118,7 +118,7 @@ const NewBay = () => <>
     <path d={OUTER} strokeWidth="3" strokeDasharray="11 9" opacity=".7" />
     <path d="M170 156V226M135 191H205" strokeWidth="6" strokeLinecap="round" />
   </svg>
-  <Sign name="New library" lines={["Photograph a row"]} />
+  <Sign name="New library" lines={["Photograph a bookshelf"]} />
 </>;
 
 /* A library, as a stone arch holding its real books */
