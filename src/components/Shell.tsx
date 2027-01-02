@@ -11,12 +11,13 @@ interface ShellProps {
   bar: ReactNode; // the screen's own controls
   action?: ReactNode; // at the right of the header, while a row is being added
   nav?: NavProps;
+  onHelp?: () => void;
   checking?: boolean; // a scan is being checked, with its buttons fixed to the bottom of the screen
   message: string;
   onTitle?: () => void;
   children: ReactNode;
 }
-export function Shell({ pane, bar, action, nav, checking, message, onTitle, children }: ShellProps) {
+export function Shell({ pane, bar, action, nav, onHelp, checking, message, onTitle, children }: ShellProps) {
   return (
     <div className={`shell ${checking ? "checking" : ""}`}>
       <header className="steady band pt-[env(safe-area-inset-top,0px)]">
@@ -26,6 +27,11 @@ export function Shell({ pane, bar, action, nav, checking, message, onTitle, chil
               {onTitle ? <button type="button" title="Main screen" className="min-h-11" onClick={onTitle}>Shelves</button> : "Shelves"}
             </h1>
             <ThemeSwitch />
+            {onHelp && (
+              <button type="button" aria-label="How to use Shelves" title="How to use Shelves" onClick={onHelp} className="-ml-2 grid size-11 place-items-center text-mute hover:text-ink">
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[21px] fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]"><circle cx="12" cy="12" r="9.5" /><path d="M9.2 9.3a2.9 2.9 0 1 1 4.3 2.6c-1 .6-1.5 1-1.5 2.1M12 17.2v.1" /></svg>
+              </button>
+            )}
           </div>
           {action}
         </div>

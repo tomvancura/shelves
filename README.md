@@ -33,7 +33,7 @@ flowchart LR
 2. Sign in with Google, or with a code sent to your email. If you haven't been approved yet, ask the person who runs Shelves.
 3. Add it to your home screen. On an iPhone, open it in Safari and use **Share > Add to Home Screen**. On Android, open it in Chrome and use **⋮ > Add to Home screen**.
 
-A short tour opens the first time. Tap **You**, then **How to use Shelves**, to see it again.
+A short tour opens the first time. Tap the question mark at the top, beside the sun or moon, to see it again.
 
 ### Add and find your books
 
