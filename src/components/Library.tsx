@@ -37,6 +37,8 @@ interface Props {
   say: (text: string) => void;
 }
 
+const TOUCHES = ["pointerdown", "touchstart", "wheel", "keydown"];
+
 // Whether there are photos to show: some rows have none, and an owner can keep them to themselves.
 export const hasPhotos = (rows: Row[], shared?: SharedLibrary) => (!shared || shared.photos) && rows.some(r => r.photo);
 
@@ -66,21 +68,30 @@ export function LibraryBar({ name, shared, scan, back = "Libraries", onHome }: {
 export function Library({ shelves, shared, sharing, keep, state, me, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "scan" | "onHome">) {
   const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = hasPhotos(rows, shared);
   const list = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), clicked = useRef<number | null>(null), editing = useRef(false), calm = useRef(true);
-  // The chosen book is brought to where its card doesn't cover it. One opened from the catalogue is there at once.
-  const bring = useCallback(() => {
-    const book = list.current?.querySelector("[data-book][aria-expanded=true]"), row = book?.closest(".recess"), main = document.querySelector("main");
-    if (!book || !row || !main) return;
-    const own = book.getBoundingClientRect(), r = row.getBoundingClientRect(), m = main.getBoundingClientRect(), card = sheet.current?.getBoundingClientRect();
-    if (own.left < r.left || own.right > r.right) row.scrollLeft += own.left + own.width / 2 - r.left - r.width / 2;
-    const top = Math.max(0, m.top) + 10 + (list.current!.querySelector<HTMLElement>(".crown.name")?.offsetHeight ?? 0), across = !!card && card.width > innerWidth * .9, bottom = (across ? card.top : Math.min(innerHeight, m.bottom)) - 44;
-    const by = r.top < top || r.height > bottom - top ? r.top - top : Math.max(0, r.bottom - bottom);
-    const how = { top: by, behavior: calm.current ? "instant" : "smooth" } as const;
+  // The chosen book is brought to where its card doesn't cover it, or its row to the middle of what the card leaves free.
+  const bring = useCallback((middle: boolean) => {
+    const book = list.current?.querySelector("[data-book][aria-expanded=true]"), recess = book?.closest(".recess"), main = document.querySelector("main"), card = sheet.current;
+    if (!book || !recess || !main) return;
+    const own = book.getBoundingClientRect(), edge = recess.getBoundingClientRect(), r = recess.parentElement!.getBoundingClientRect(), m = main.getBoundingClientRect();
+    if (middle || own.left < edge.left || own.right > edge.right) recess.scrollLeft += own.left + own.width / 2 - edge.left - edge.width / 2;
+    const top = Math.max(0, m.top) + 10 + (list.current!.querySelector<HTMLElement>(".crown.name")?.offsetHeight ?? 0), across = !!card && card.offsetWidth > innerWidth * .9;
+    const bottom = (across ? innerHeight - card.offsetHeight : Math.min(innerHeight, m.bottom)) - 6; // by its height, since it is still sliding in
+    const by = r.height > bottom - top ? r.top - top : middle ? (r.top + r.bottom - top - bottom) / 2 : r.top < top ? r.top - top : Math.max(0, r.bottom - bottom);
+    const how = { top: by, behavior: middle ? "instant" : "smooth" } as const;
     if (by) { main.scrollBy(how); scrollBy(how); }
   }, []);
+  // One opened from elsewhere, such as the catalogue, is in the middle at once. It stays there while photos load around it, until something is touched.
   useEffect(() => {
     if (!pick) { calm.current = false; return; }
-    const frame = requestAnimationFrame(() => { bring(); calm.current = false; });
-    return () => cancelAnimationFrame(frame);
+    const first = calm.current, el = list.current, again = () => bring(true), sizes = new ResizeObserver(again);
+    const stop = () => { sizes.disconnect(); el?.removeEventListener("load", again, true); for (const e of TOUCHES) removeEventListener(e, stop, true); };
+    const frame = requestAnimationFrame(() => { bring(first); calm.current = false; });
+    if (first && el) {
+      sizes.observe(el);
+      el.addEventListener("load", again, true);
+      for (const e of TOUCHES) addEventListener(e, stop, true);
+    }
+    return () => { cancelAnimationFrame(frame); stop(); };
   }, [pick?.row, pick?.index, bring]);
   const fixed = !!shared && !canEdit(shared), [downloading, setDownloading] = useState(false);
 
@@ -108,7 +119,7 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
   const chosen = pick && !enlarged ? rows.find(r => r.id === pick.row) : undefined;
   return (
     // A tap beside the books puts the light back on.
-    <section className={chosen ? "max-[799px]:pb-[56dvh]" : ""} onClick={e => { if (pick && !enlarged && !editing.current && !(e.target as Element).closest("button, a, label, input, select, dialog")) closeCard(); }}>
+    <section className={chosen ? "max-[799px]:pb-[56dvh] min-[800px]:pb-[30dvh]" : ""} onClick={e => { if (pick && !enlarged && !editing.current && !(e.target as Element).closest("button, a, label, input, select, dialog")) closeCard(); }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px]/[1.4] text-mute">
         <p className="mr-auto">{plural(countBooks(rows), "book")}. {shared ? fixed ? "You can look, not change." : "You can edit." : `${status(sharing)}.`}</p>
         {!shared && sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>}
@@ -204,10 +215,12 @@ function Sheet({ ref, list, of, clicked, onClose, children }: { ref: RefObject<H
     find();
     // A book that wasn't clicked may first be scrolled to.
     const timer = clicked.current === null ? setTimeout(find, 60) : 0;
+    const loaded = () => { if (clicked.current === null) requestAnimationFrame(find); }, el = list.current; // a photo, which can move the book
+    el?.addEventListener("load", loaded, true);
     const observer = new ResizeObserver(place); // it grows when its book is edited
     observer.observe(ref.current!);
     addEventListener("resize", again);
-    return () => { clearTimeout(timer); observer.disconnect(); removeEventListener("resize", again); };
+    return () => { clearTimeout(timer); observer.disconnect(); el?.removeEventListener("load", loaded, true); removeEventListener("resize", again); };
   }, [ref, list, of, clicked]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close.current(); };
