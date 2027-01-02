@@ -213,6 +213,23 @@ test("only the owner can share, and only sensibly", async () => {
   assert.deepEqual(await call(STRANGER, "my_sharing"), []);
 });
 
+test("a small copy goes with its photo", async () => {
+  const study = await libraryOf(ANNA, "Study"), photo = `${ANNA}/with-copy.jpg`, copy = `${ANNA}/with-copy.small.jpg`, loose = `${ANNA}/loose.small.jpg`;
+  const sees = async (name: string) => (await as(BEN, "select 1 from storage.objects where name = $1", [name])).length;
+  const remove = async (name: string) => (await as(ANNA, "delete from storage.objects where name = $1 returning 1", [name])).length;
+  const unused = async () => (await as(ANNA, "select unused_photos() as name")).map(r => r.name).filter(n => [photo, copy, loose].includes(n as string));
+  for (const name of [photo, copy, loose]) await db.query("insert into storage.objects (bucket_id, name, created_at) values ('shelves', $1, now() - interval '90 days')", [name]);
+  await save(ANNA, "study-1-9", "Study", 9, ["Emma"], photo);
+  assert.deepEqual([await unused(), await remove(copy), await sees(copy)], [[loose], 0, 0]);
+  await call(ANNA, "show_photos", [study, true]);
+  assert.deepEqual([await sees(photo), await sees(copy), await sees(loose)], [1, 1, 0]);
+  await call(ANNA, "show_photos", [study, false]);
+  await as(ANNA, "delete from public.shelves where id = 'study-1-9'");
+  assert.deepEqual([await unused(), await remove(copy)], [[loose], 0], "needed to undo");
+  await db.query("delete from public.shelf_changes where owner_id = $1 and coalesce(before, after) ->> 'photo' = $2", [ANNA, photo]);
+  assert.deepEqual([(await unused()).length, await remove(photo), await remove(copy), await remove(loose)], [3, 1, 1, 1]);
+});
+
 test("viewers see photos only where the owner shows them", async () => {
   const study = await libraryOf(ANNA, "Study"), next = `${ANNA}/next.jpg`, sees = async (who: string, name = next) => (await as(who, "select 1 from storage.objects where name = $1", [name])).length;
   assert.equal(await sees(ANNA), 1);

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
 import { toggled } from "../checkout.ts";
 import { sharedRows } from "../export.ts";
@@ -13,6 +12,7 @@ import { Locator } from "./Locator.tsx";
 import { Edges, lamplit, outlined, tapped } from "./Outline.tsx";
 import { Pointing, type Pointed } from "./Pointing.tsx";
 import { Strip, useWide } from "./Strip.tsx";
+import { usePhoto } from "./usePhoto.ts";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, OutNote, Panel, RecordLink, UnclearMark } from "./ui.tsx";
 
 export interface Pick { row: string; index: number }
@@ -311,24 +311,9 @@ export function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { del
 
 /* The photo of a row that has one, with a frame to tap around each book. "large" is for one that has the window to itself. */
 export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }: RowProps & { shared: boolean; large?: boolean; onEnlarge?: () => void; say: (text: string) => void }) {
-  const [url, setUrl] = useState<string>();
-  const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false), wide = useWide();
+  const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), wide = useWide();
   const snug = ar && ar < 1.9 ? "max-sm:w-full max-sm:h-auto" : ""; // on a phone, one that nearly fits is made to, so that a swipe on it moves the bookshelf
-  // The photos of a bookshelf that is out of sight wait until it comes near.
-  useEffect(() => {
-    if (!box.current) return;
-    const observer = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); observer.disconnect(); } }, { rootMargin: "400px" });
-    observer.observe(box.current);
-    return () => observer.disconnect();
-  }, [photo]);
-  useEffect(() => {
-    if (!near) return;
-    let gone = false, copy = "";
-    (shared ? api.sharedPhotoUrl(photo).then(u => copy = u) : api.photoUrl(photo)).then(u => {
-      if (gone) URL.revokeObjectURL(copy); else setUrl(u);
-    }, () => { if (!gone) say("Couldn’t load the photo. Check your connection."); });
-    return () => { gone = true; URL.revokeObjectURL(copy); };
-  }, [photo, near, shared, say]);
+  const url = usePhoto(photo, shared, box, say);
   // As wide as the window allows, unless the photo would then be too tall for it.
   const fill = { width: `min(96vw - 30px, (96dvh - 70px) * ${ar ?? 2})` };
   const unplaced = row.books.some(b => !hasPlace(b));

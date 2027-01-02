@@ -12,7 +12,7 @@ For whoever looks after a copy of Shelves: who gets in, what it costs, and what 
 - **Daily cap:** 100 scans a person, set by `daily_limit` in `take_scan()`.
 - **Model:** Claude Sonnet 5.6. Add a `CLAUDE_MODEL` secret to change it, such as `claude-opus-5-6` or `claude-haiku-5-5`.
 - **Pausing:** Supabase pauses free projects after a week without use. Resume from its dashboard.
-- **Undo:** every change to a row is kept for 30 days under **You**, then **Recent changes**. Photos are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
+- **Undo:** every change to a row is kept for 30 days under **You**, then **Recent changes**. Photos, each with its small copy, are kept as long as a row or an undo needs them, and for at least 30 days. The app then deletes them when it is next opened. A library's record goes when its last row does, and undoing brings it back.
 - **Database changes:** each is a new file in `supabase/migrations/`, and `tests/database.test.ts` runs them all.
   - **Merging is the approval.** After a merge to `main`, the publishing workflow runs any new file and publishes the app, without asking again or saving a copy of the data first.
   - So look before merging: the pull request's description says what each new file does and names anything that could delete data. The summary page of its **Check** run shows the whole file, with every line that mentions drop, delete or truncate.

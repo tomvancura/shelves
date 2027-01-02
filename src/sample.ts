@@ -4,6 +4,7 @@ import { norm } from "./books.ts";
 import tourShelf from "./tour/shelf.jpg";
 import { seenKey } from "./tour.ts";
 import type { Volume } from "./lookup.ts";
+import { shrink } from "./photo.ts";
 import type { Plan } from "./plan.ts";
 import type { Backend, Book, Change, People, Reading, RowState, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
@@ -230,6 +231,8 @@ const GOOGLE: Record<string, Volume[]> = {
 const WAIT = (Number(new URLSearchParams(location.search).get("wait")) || .8) * 1000;
 // Add ?missed for a scan that leaves out the third book, to outline it by hand.
 const MISSED = new URLSearchParams(location.search).has("missed");
+// Add ?slow for full photos that take 3 seconds to arrive, with their small copies first.
+const SLOW = new URLSearchParams(location.search).has("slow");
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 // Add ?new to see Shelves as someone who has just joined: no books yet, and the tour opens by itself.
 const NEW = new URLSearchParams(location.search).has("new");
@@ -279,8 +282,17 @@ export const sample: Backend = {
     return path;
   },
   tidyPhotos: async () => {},
-  photoUrl: async path => path.startsWith("cut-") ? cut(path) : pictures.get(path) ?? "",
-  sharedPhotoUrl: async path => pictures.has(path) ? URL.createObjectURL(await (await fetch(pictures.get(path)!)).blob()) : "",
+  async photoUrl(path, small) {
+    const full = path.startsWith("cut-") ? await cut(path) : pictures.get(path) ?? "";
+    if (small && full) return URL.createObjectURL(await shrink(await (await fetch(full)).blob()));
+    if (SLOW) await pause(3000);
+    return full;
+  },
+  async sharedPhotoUrl(path, small) {
+    const url = await sample.photoUrl(path, small);
+    return url ? URL.createObjectURL(await (await fetch(url)).blob()) : "";
+  },
+  addSmall: async () => {}, // small copies are made when they are asked for
 
   loadSharing: async () => sharing(),
   loadShared: async () => structuredClone(shared.filter(l => isApproved(l.email))),
