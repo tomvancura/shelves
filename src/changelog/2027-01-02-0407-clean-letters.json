@@ -1,0 +1,5 @@
+{
+  "size": "small",
+  "title": "Clean letters in the Catalogue",
+  "notes": ["Sliding along the letters at the edge of the Catalogue no longer leaves specks of the last letter on the screen."]
+}
