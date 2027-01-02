@@ -313,7 +313,7 @@ export function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { del
 export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge, say }: RowProps & { shared: boolean; large?: boolean; onEnlarge?: () => void; say: (text: string) => void }) {
   const { photo } = row, ar = row.books.find(b => b.ar)?.ar, box = useRef<HTMLDivElement>(null), wide = useWide();
   const snug = ar && ar < 1.9 ? "max-sm:w-full max-sm:h-auto" : ""; // on a phone, one that nearly fits is made to, so that a swipe on it moves the bookshelf
-  const url = usePhoto(photo, shared, box, say);
+  const url = usePhoto(photo, shared, !!large, box, say);
   // As wide as the window allows, unless the photo would then be too tall for it.
   const fill = { width: `min(96vw - 30px, (96dvh - 70px) * ${ar ?? 2})` };
   const unplaced = row.books.some(b => !hasPlace(b));
