@@ -1,4 +1,5 @@
 import type { Looked, Volume } from "./lookup.ts";
+import type { Plan } from "./plan.ts";
 
 // Which way the lettering on a spine runs in the photo.
 export type Direction = "down" | "up" | "across" | "over";
@@ -87,6 +88,8 @@ export interface Backend {
   restoreShelf(id: string, shelf: Shelf | null): Promise<unknown>; // undoes, whatever has happened to the row since
   loadChanges(count: number, olderThan?: number): Promise<Change[]>; // newest first
   savePhoto(photo: Blob, folder?: string): Promise<string>; // the user's own folder unless one is named
+  loadPlan(): Promise<Plan>; // the floor plan as this person arranged it, or an empty one
+  savePlan(plan: Plan): Promise<unknown>;
   tidyPhotos(): Promise<unknown>; // deletes the photos that nothing has needed for 30 days
   photoUrl(path: string): Promise<string>;
   sharedPhotoUrl(path: string): Promise<string>; // a copy in memory, to be let go with URL.revokeObjectURL

@@ -24,6 +24,7 @@ export function addressOf({ scan, page, library: l, home }: Place): string {
   if (page === "share" && l) return `#/library/${write(l.room)}/sharing`;
   if (page) return `#/${page}`;
   if (l) return `#/${l.from ? `shared/${write(l.from)}` : `library/${write(l.room)}`}${l.bookcase ? `/${l.bookcase}` : ""}`;
+  if (home.mode === "plan") return "#/plan";
   if (home.mode === "libraries" && !home.text.trim()) return "";
   const q = new URLSearchParams();
   if (home.text) q.set("q", home.text);
@@ -40,6 +41,7 @@ export function placeIn(address: string): Place {
   if (page) return { page, home: HOME };
   if (first === "library" && name) return { library: { room: name, bookcase }, page: third === "sharing" ? "share" : null, home: HOME };
   if (first === "shared" && name) return { library: { room: "", from: name, bookcase }, home: HOME };
+  if (first === "plan") return { home: { ...HOME, mode: "plan" } };
   if (first !== "catalogue") return { home: HOME };
   const q = new URLSearchParams(query), by = q.get("by") ?? "";
   if (q.has("out")) return { page: "loans", home: HOME }; // where these were before they had a screen of their own

@@ -636,3 +636,17 @@ test("a photo being read is its own person's, and is read and told once", async 
   for (const sql of ["public.finish_reading(null, null, null)", "public.push_keys('{}')", "public.reading_to_notify(null)", "public.reading_waits(null)", "public.save_looks(null, null)", `public.begin_reading('${CARA}', '${ONE}', null)`]) await assert.rejects(as(ANNA, `select ${sql}`), /permission denied/);
   for (const table of ["readings", "push_keys"]) await assert.rejects(as(ANNA, `select 1 from private.${table}`), /permission denied/);
 });
+
+test("a floor plan is its owner's alone", async () => {
+  const keep = (who: string, plan: unknown) => as(who, "insert into public.floor_plans (plan) values ($1) on conflict (user_id) do update set plan = excluded.plan", [JSON.stringify(plan)]);
+  await keep(ANNA, { study: { x: 0 } });
+  await keep(ANNA, { study: { x: 5 } });
+  assert.deepEqual(await as(ANNA, "select plan from public.floor_plans"), [{ plan: { study: { x: 5 } } }]);
+  assert.deepEqual(await as(BEN, "select plan from public.floor_plans"), []);
+  await as(BEN, "update public.floor_plans set plan = '{}'");
+  assert.deepEqual(await as(ANNA, "select plan from public.floor_plans"), [{ plan: { study: { x: 5 } } }]);
+  await assert.rejects(as(BEN, "insert into public.floor_plans (user_id, plan) values ($1, '{}')", [ANNA]), /row-level security|duplicate/);
+  await assert.rejects(keep(STRANGER, {}), /row-level security/);
+  await assert.rejects(keep(ANNA, []), /check constraint/);
+  await assert.rejects(as(ANNA, "delete from public.floor_plans"), /permission denied/);
+});

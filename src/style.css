@@ -165,6 +165,16 @@
     .case:has([data-book][aria-expanded=true]) { filter: none !important; }
   }
   .dusk { fill: #0b0502c4; animation: dusk .3s both; }
+  /* The floor plan fills what the headers leave. */
+  .pane:has(.floor) { position: relative; overflow: hidden; }
+  .floor { position: absolute; inset: 0; background: var(--color-stone); }
+  .pane:has(.floor) p[role=status] { position: relative; z-index: 1; width: fit-content; margin-top: 52px; }
+  .stand-above { transition: opacity .3s; outline: none; &:focus-visible > g > rect:nth-child(2) { stroke: var(--color-gold); stroke-width: 5; } }
+  .floor-number { > circle { fill: #f2d27a; stroke: #24150a; stroke-width: 1.5; } > text { font: 700 18px var(--font-sans); fill: var(--color-sepia); } }
+  .stand-above:has(.floor-pulse) .floor-number { display: none; }
+  .knob-above { fill: #d9b55f; stroke: var(--color-sepia); stroke-width: 3; }
+  .floor-pulse { fill: #ffd45e; stroke: #24150a; stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: floor-pulse 1.3s infinite alternate ease-in-out; }
+  @media (orientation: landscape) and (max-height: 500px) { .pane:has(.floor) { min-height: 90dvh; } }
   /* The chosen book's card */
   .sheet {
     position: fixed;
@@ -361,6 +371,7 @@
   61%, 64% { transform: translateX(2px) rotateY(-76deg) translateX(1px); animation-timing-function: ease-in-out; }
   75%, 100% { transform: translateX(0) rotateY(90deg) translateX(1px); }
 }
+@keyframes floor-pulse { from { transform: scale(.55); } to { transform: scale(.85); } }
 @keyframes dusk { from { opacity: 0; } }
 @keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
 @keyframes dots-held { 40% { transform: scale(1.22); } }

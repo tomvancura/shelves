@@ -9,6 +9,7 @@ test("every screen's address leads back to it", () => {
     ["", { home }],
     ["#/catalogue", { home: { ...home, mode: "catalogue" } }],
     ["#/catalogue?q=%C4%8Dapek+%26+co&by=author&unclear=yes", { home: { mode: "catalogue", text: "čapek & co", by: "author", only: "unclear" } }],
+    ["#/plan", { home: { ...home, mode: "plan" } }],
     ["#/loans", { page: "loans", home }],
     ["#/you", { page: "you", home }],
     ["#/library/living+room/2", { library: { room: "living room", bookcase: 2 }, page: null, home }],
