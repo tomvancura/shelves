@@ -1,0 +1,5 @@
+{
+  "size": "small",
+  "title": "Sharper full screen photos",
+  "notes": ["When you open a row full screen, its sharp photo now loads first, ahead of everything else."]
+}
