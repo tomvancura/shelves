@@ -67,6 +67,8 @@ flowchart LR
 
 A bookshelf shows the photos you took. A row without a photo is drawn, with its books as leather spines. On a phone, the next bookshelf shows at the edge of the screen: swipe to it, or hold the dots at the bottom and slide to the one you want. On a computer, point at a book to see its details, or at a photo and click the button in its corner to see that row full screen. The book you open is lit, and the rest go dark.
 
+**Floor plan**, beside **Libraries** on the main screen, shows every library as a room seen from above. Search there, and it flies to the bookshelf the book is in. Tap **Arrange** to move the rooms and bookshelves to where they are at home. Your plan is only yours: people you share a library with arrange their own.
+
 The **Catalogue** lists every book, by title, author, category, year or library. The numbers at the end of a line say where the book is: **2.3.14** is bookshelf 2, row 3, book 14 from the left. Tap the line for its details, or slide along the letters at the edge to get somewhere quickly.
 
 ### Check books out and in

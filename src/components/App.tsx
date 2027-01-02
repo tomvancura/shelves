@@ -10,6 +10,7 @@ import { lookUp } from "../lookup.ts";
 import { clearNotices } from "../notices.ts";
 import { reopen } from "../photo.ts";
 import type { Sent } from "../reading.ts";
+import type { Plan } from "../plan.ts";
 import { addressOf, keepPlace, placeIn, takePlace, usePlace, type Page } from "../place.ts";
 import { isNew, tourSeen } from "../tour.ts";
 import { googleFinished, lookFinished, lookStarted, newId, forLater, pack, toLookUp, toSave, type Draft, type Kept } from "../review.ts";
@@ -20,6 +21,7 @@ import { ScanBook } from "./Checkout.tsx";
 import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Download } from "./Download.tsx";
+import { Floor } from "./Floor.tsx";
 import { Home, HomeBar, isCatalogue, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
 import { Loans } from "./Loans.tsx";
@@ -106,6 +108,7 @@ export function App() {
   const [touring, setTouring] = useState(false);
   // A review that was left before its row was saved. There is only ever one: reading another row replaces it.
   const [pending, setPending] = useState<Kept | null>(null), [replacing, setReplacing] = useState(false), [resuming, setResuming] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null); // the floor plan
   const [leaving, setLeaving] = useState<"back" | "home" | null>(null); // a scan about to be discarded, for four seconds
   useEffect(() => {
     if (!leaving) return;
@@ -166,6 +169,7 @@ export function App() {
         if (isNew(r.user.id, r.shelves)) setTouring(true);
         keptReview(r.user.id).then(setPending); // the library needn't wait for it
         void readOn(r.user.id);
+        api.loadPlan().then(setPlan, () => {}); // without it the rooms are in their first places, and can't be arranged
         api.tidyPhotos().catch(() => {}); // it can wait for another day
       }
       say(note);
@@ -343,6 +347,15 @@ export function App() {
     setLibrary({ ...at, from: l?.id });
     if (l?.fresh) api.openedLibrary(l.id).then(refresh).catch(() => {});
   };
+  const savePlan = async (next: Plan) => {
+    const before = plan;
+    setPlan(next);
+    say("");
+    try { await api.savePlan(next); } catch (e) {
+      setPlan(before);
+      say(`Couldn’t save the floor plan (${reason(e)}). Try again.`);
+    }
+  };
   const leaveLibrary = async (l: SharedLibrary) => {
     try {
       await api.leaveLibrary(l.id);
@@ -404,14 +417,18 @@ export function App() {
           onSave={({ id, ...shelf }, books) => editRow(id, { ...shelf, books }, from?.id)}
           onShow={({ row, index }) => setLibrary(at => at && { ...at, bookcase: row.bookcase, pick: { row: row.id, index }, jump: Date.now() })} />
       );
-      bar = <LibraryBar name={name} shared={from} scan={scan} back={isCatalogue(home) ? "Catalogue" : "Libraries"} onHome={() => { say(""); setLibrary(null); }} />;
+      bar = <LibraryBar name={name} shared={from} scan={scan} back={home.mode === "plan" ? "Floor plan" : isCatalogue(home) ? "Catalogue" : "Libraries"} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
         <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} me={me} onState={setLibrary} say={say}
           onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
       );
     } else {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
-      body = <>
+      if (home.mode === "plan") body = (
+        <Floor shelves={shelves} shared={shared} sharing={sharing} text={home.text} plan={plan} me={me} onText={text => setHome(h => ({ ...h, text }))} onPlan={savePlan} onShelf={onShelf} onSave={editRow}
+          onCatalogue={() => setHome(h => ({ ...h, mode: "catalogue" }))} onOpen={(room, bookcase, l) => openLibrary({ room, bookcase, pick: null, jump: Date.now() }, l)} />
+      );
+      else body = <>
         {pending && <Unfinished review={pending} busy={resuming} onResume={resume} />}
         <Home me={me} shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow} onPhoto={pickPhoto} onReplace={pending ? () => setReplacing(true) : undefined} busy={resuming}
           onOnly={only => setHome(h => ({ ...h, only, book: null }))}
@@ -461,7 +478,7 @@ export function App() {
     return true;
   });
   const titles: Record<Page, string> = { changes: "Recent changes", changelog: "What’s new", loans: "On loan", you: "You", people: "People", costs: "Costs", download: "Download all books", share: `Sharing ${name}` };
-  const title = !open ? "" : scanning ? "New row" : page ? titles[page] : library ? name : addressOf({ home }) ? "Catalogue" : "";
+  const title = !open ? "" : scanning ? "New row" : page ? titles[page] : library ? name : home.mode === "plan" ? "Floor plan" : addressOf({ home }) ? "Catalogue" : "";
   useEffect(() => { document.title = [title, PREVIEW ? "Shelves preview" : "Shelves"].filter(Boolean).join(" · "); }, [title]);
   const action = checking || (photo && leaving)
     ? <button type="button" disabled={saving} className="min-h-11 font-semibold underline underline-offset-3 disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>

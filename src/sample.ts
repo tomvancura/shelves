@@ -4,6 +4,7 @@ import { norm } from "./books.ts";
 import tourShelf from "./tour/shelf.jpg";
 import { seenKey } from "./tour.ts";
 import type { Volume } from "./lookup.ts";
+import type { Plan } from "./plan.ts";
 import type { Backend, Book, Change, People, Reading, RowState, Scan, SharedLibrary, Sharing, Shelf, Shelves } from "./types.ts";
 
 const ME = "reader@example.com", NAME = "Sam Reader";
@@ -247,6 +248,7 @@ const pictures = new Map<string, string>();
 // A notification comes only if the page is still open behind something else.
 const readings = new Map<string, RowState>(), notify = new Set<string>();
 
+let floor: Plan = {};
 export const sample: Backend = {
   configured: true,
   currentUser: async () => SIGNED_OUT ? null : { id: "sample", email: ME, name: NAME },
@@ -267,6 +269,9 @@ export const sample: Backend = {
   removeShelf: async ({ library: at, id }) => change(id!, null, at),
   restoreShelf: async (id, shelf) => change(id, shelf),
   loadChanges: async (count, olderThan = Infinity) => changes.filter(c => c.id < olderThan).slice(0, count),
+
+  loadPlan: async () => structuredClone(floor),
+  savePlan: async plan => { floor = plan; },
 
   async savePhoto(blob) {
     const path = crypto.randomUUID();

@@ -7,7 +7,7 @@ import { Catalogue, type Actions } from "./Catalogue.tsx";
 import { Bar, Button, Input, PhotoButton, Segments, Toggle, toTop } from "./ui.tsx";
 
 export type Only = "unclear";
-export interface HomeState { mode: "libraries" | "catalogue"; text: string; by: Arrangement; all: boolean; only: Only | null; book: string | null } // all: the catalogue includes libraries shared by others. only: it shows just the books that are marked unclear. book: the open one, by its entryKey
+export interface HomeState { mode: "libraries" | "plan" | "catalogue"; text: string; by: Arrangement; all: boolean; only: Only | null; book: string | null } // all: the catalogue includes libraries shared by others. only: it shows just the books that are marked unclear. book: the open one, by its entryKey
 
 interface Props extends Actions {
   shelves: Shelves;
@@ -23,7 +23,7 @@ interface Props extends Actions {
 }
 
 // Typing on the main screen searches the catalogue.
-export const isCatalogue = ({ mode, text }: Pick<HomeState, "mode" | "text">) => mode === "catalogue" || !!text.trim();
+export const isCatalogue = ({ mode, text }: Pick<HomeState, "mode" | "text">) => mode === "catalogue" || (mode === "libraries" && !!text.trim());
 
 /* Search and, in the catalogue, how it is arranged. Two rows on a phone, one where there is room. */
 export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "state" | "onState">) {
@@ -35,7 +35,7 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
     toTop();
   };
   return (
-    <Bar className={catalogue ? "min-[800px]:flex min-[800px]:items-center min-[800px]:gap-8 min-[800px]:pb-3" : "pb-3.5"}>
+    <Bar className="min-[800px]:flex min-[800px]:items-center min-[800px]:gap-8 min-[800px]:pb-3">
       <div className="flex items-center gap-2.5 min-[800px]:flex-1">
         <label className="relative flex-1">
           <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-[22px] -translate-y-1/2 fill-none stroke-mute stroke-[1.8] [stroke-linecap:round]"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5" /></svg>
@@ -43,6 +43,7 @@ export function HomeBar({ shared, state, onState }: Pick<Props, "shared" | "stat
         </label>
         {catalogue && scoped && <Toggle value={all ? "all" : "yours"} options={{ yours: "Yours", all: "All" }} onPick={v => change({ all: v === "all" })} />}
       </div>
+      {!catalogue && <Segments value={state.mode as "libraries" | "plan"} options={{ libraries: "Libraries", plan: "Floor plan" }} onPick={mode => change({ mode, text: "" })} />}
       {catalogue && (
         <div role="group" aria-label="Arrange by" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
           <Segments value={by} options={{ title: "Title", author: "Author", category: "Category", year: "Year", room: "Library", ...(shared.length > 0 && { owner: "Owner" }) } as Record<Arrangement, string>} onPick={by => change({ by })} />

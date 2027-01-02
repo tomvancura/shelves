@@ -1,0 +1,9 @@
+{
+  "size": "new",
+  "title": "A floor plan of your bookshelves",
+  "notes": [
+    "Floor plan, beside Libraries on the main screen, shows each library as a room seen from above, with its bookshelves in it.",
+    "Search for a book there, and the plan moves to the bookshelf it’s in and shows you the row and the place.",
+    "Tap Arrange to drag the rooms and bookshelves to where they are at home. Tap a bookshelf to turn it."
+  ]
+}

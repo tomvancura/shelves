@@ -61,6 +61,12 @@ export const backend: Backend = {
     : sb.from("shelves").delete().eq("id", id))),
   loadChanges: (count, older_than) => call("my_changes", { count, older_than }),
 
+  async loadPlan() {
+    const [saved] = must(await sb.from("floor_plans").select("plan"));
+    return saved?.plan ?? {};
+  },
+  savePlan: async plan => must(await sb.from("floor_plans").upsert({ user_id: (await currentUser())!.id, plan, updated_at: new Date().toISOString() })),
+
   async savePhoto(blob, folder) {
     const path = `${folder ?? (await currentUser())!.id}/${crypto.randomUUID()}.jpg`;
     must(await photos().upload(path, blob, { contentType: "image/jpeg" }));
