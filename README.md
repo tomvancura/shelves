@@ -52,7 +52,7 @@ A short tour opens the first time. Tap the question mark at the top, beside the 
 
 1. **Photograph.** Open the library the row belongs to and tap the camera button, which says **Photograph a row** on a computer. For a new library, tap the dashed outline with a plus on the main screen. Drag the brass dots around one row, check which library, bookshelf and row it is, and tap **Read this row**. It takes about half a minute.
 2. **Check.** Books that Shelves is sure of turn green. For each of the others, pick the right match or correct the title. If you have to pull the book out, tap **Scan the barcode on its back** instead. Shelves looks it up by its ISBN, and you tap **Use this book**. If there is no barcode or it can't be read, tap **Type the ISBN instead**. Then tap **Save row**. You can stop halfway: tap **Resume** on the main screen to carry on, on the same phone or computer.
-3. **Find.** Type part of a title or an author's name, with or without accents. Open the book and tap **View in bookshelf** to see it in its place.
+3. **Find.** Type part of a title or an author's name, with or without accents. Tap the book to see its bookshelf, row and place, and **Show on shelf** to see it there.
 
 **For a good photo:** get one whole row in the frame, hold the phone straight, and make sure you can read the spines yourself.
 
@@ -68,6 +68,10 @@ flowchart LR
 A bookshelf shows the photos you took. A row without a photo is drawn, with its books as leather spines. On a phone, the next bookshelf shows at the edge of the screen: swipe to it, or hold the dots at the bottom and slide to the one you want. On a computer, point at a book to see its details, or at a photo and click the button in its corner to see that row full screen. The book you open is lit, and the rest go dark. Its details are at the bottom of a phone, or beside the book on a larger screen.
 
 **Floor plan**, beside **Libraries** on the main screen, shows every library as a room seen from above. Search there, and it flies to the bookshelf the book is in. Tap a bookshelf to look through its books, and a book for its details. Tap **Arrange** to move the rooms and bookshelves to where they are at home. Your plan is only yours: people you share a library with arrange their own.
+
+<p align="center">
+  <img src="docs/images/floor-plan.png" alt="The floor plan, with four libraries drawn as rooms, and their numbered bookshelves against the walls" width="280">
+</p>
 
 The **Catalogue** lists every book, by title, author, category, year or library. The numbers at the end of a line say where the book is: **2.3.14** is bookshelf 2, row 3, book 14 from the left. Tap the line for its details, or slide along the letters at the edge to get somewhere quickly.
 
@@ -104,6 +108,12 @@ Libraries that others share with you appear on your main screen. To include them
 <summary><b>A spine can't be read. What do I do?</b></summary>
 
 Tap **Something wrong with this book?** and then **I can't make it out**. The book keeps its place on the shelf and is marked unclear. Search for "unclear" to find it again later. To decide at the end of the scan instead, tap **Later**.
+</details>
+
+<details>
+<summary><b>The scan missed a book. How do I add it?</b></summary>
+
+Tap **Add a missed book**, before you start checking or at the end, and draw its outline on the photo. Shelves reads the spine, looks the book up and puts it in its place in the row.
 </details>
 
 <details>
@@ -170,6 +180,8 @@ flowchart TB
     app --> read --> claude
     app --> ol
     app --> find --> gb
+    read -. "if the app is closed" .-> find
+    find -.-> ol
 ```
 
 The two functions exist to keep the Claude and Google Books keys off the phone. Open Library needs no key, so the app asks it directly, except when a row is read while the app is closed.
@@ -293,6 +305,7 @@ src/
 ├── checkout.ts     checks books out and in
 ├── books.ts        names and sorts books
 ├── when.ts         writes dates
+├── plan.ts         where rooms and bookshelves stand on the floor plan
 ├── place.ts        the web address of each screen
 ├── photo.ts        cuts up the photo, and makes its small copy
 ├── export.ts       the file that Download gives, with zip.ts
