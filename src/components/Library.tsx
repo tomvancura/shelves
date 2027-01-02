@@ -77,17 +77,23 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
     const top = Math.max(0, m.top) + 10 + (list.current!.querySelector<HTMLElement>(".crown.name")?.offsetHeight ?? 0), across = !!card && card.offsetWidth > innerWidth * .9;
     const bottom = (across ? innerHeight - card.offsetHeight : Math.min(innerHeight, m.bottom)) - 6; // by its height, since it is still sliding in
     const by = r.height > bottom - top ? r.top - top : middle ? (r.top + r.bottom - top - bottom) / 2 : r.top < top ? r.top - top : Math.max(0, r.bottom - bottom);
-    const how = { top: by, behavior: middle ? "instant" : "smooth" } as const;
-    if (by) { main.scrollBy(how); scrollBy(how); }
+    if (Math.abs(by) < 1) return;
+    for (const el of [main, document.scrollingElement!]) el.scrollTo({ top: el.scrollTop + by, behavior: middle ? "instant" : "smooth" }); // a place and not a distance, which an iPhone can count from where the last screen was
   }, []);
   // One opened from elsewhere, such as the catalogue, is in the middle at once. It stays there while photos load around it, until something is touched.
+  // At first also when the page is moved by itself: on an iPhone the last screen can still be gliding, or its keyboard closing.
   useEffect(() => {
     if (!pick) { calm.current = false; return; }
     const first = calm.current, el = list.current, again = () => bring(true), sizes = new ResizeObserver(again);
-    const stop = () => { sizes.disconnect(); el?.removeEventListener("load", again, true); for (const e of TOUCHES) removeEventListener(e, stop, true); };
+    const main = document.querySelector("main"), still = () => { main?.removeEventListener("scroll", again); removeEventListener("scroll", again); };
+    const stop = () => { still(); clearTimeout(settled); sizes.disconnect(); el?.removeEventListener("load", again, true); removeEventListener("resize", again); for (const e of TOUCHES) removeEventListener(e, stop, true); };
     const frame = requestAnimationFrame(() => { bring(first); calm.current = false; });
+    const settled = setTimeout(still, 1500);
     if (first && el) {
       sizes.observe(el);
+      main?.addEventListener("scroll", again);
+      addEventListener("scroll", again);
+      addEventListener("resize", again);
       el.addEventListener("load", again, true);
       for (const e of TOUCHES) addEventListener(e, stop, true);
     }
