@@ -1,6 +1,6 @@
 // Naming, sorting and colouring books and rows.
 import deburr from "lodash/deburr.js"; // only this function, not all of lodash
-import { authorsOf } from "./authors.ts";
+import { authorsOf, filedName } from "./authors.ts";
 import { plain } from "./lookup.ts";
 import { bounds, rectangle, tidyCorners } from "./shape.ts";
 import type { Book, Direction, Reading, SharedLibrary, Shelf, Shelves, Spot } from "./types.ts";
@@ -98,16 +98,23 @@ export function movedTo(e: Entry, book: Book): Entry {
   const places = underEach({ ...e, book });
   return e.under ? places.find(p => p.under === e.under) ?? places[0] : { ...e, book };
 }
-function heading({ book: b, row, library, under }: Entry, by: Arrangement) {
+// A title as it is filed: "Hobbit, The".
+export const filedTitle = (b: Book) => nameOf(b).replace(/^(the|an?)\s+(\S.*)$/i, "$2, $1");
+export const writer = ({ book, under }: Entry) => under ?? authorsOf(book)[0] ?? "";
+// The letter something is filed under, without its accent. Whatever starts with a number or a sign is together.
+const letter = (s: string) => /\p{L}/u.exec(unaccented(s.replace(/^[^\p{L}\p{N}]+/u, ""))[0] ?? "")?.[0].toUpperCase() ?? "#";
+function heading(e: Entry, by: Arrangement) {
+  const { book: b, row, library } = e;
   switch (by) {
-    case "title": return !b.title ? "Title unknown" : (b.title.replace(/^(the|an?)\s+/i, "")[0] || "#").toUpperCase();
-    case "author": return under ?? authorsOf(b)[0] ?? "Unknown author";
+    case "title": return b.title ? letter(filedTitle(b)) : "Title unknown";
+    case "author": return writer(e) ? letter(filedName(writer(e))) : "Unknown author";
     case "category": return b.category || "Uncategorized";
     case "year": return String(b.year || "Year unknown");
     case "room": return library ? `${row.room}, ${library.owner}` : row.room;
     case "owner": return library ? library.owner : YOURS;
   }
 }
+const UNKNOWN = ["Title unknown", "Unknown author", "Uncategorized", "Year unknown"];
 export const YOURS = "Yours"; // comes before the other owners
 export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] {
   const groups = new Map<string, Entry[]>();
@@ -115,9 +122,26 @@ export function arrange(entries: Entry[], by: Arrangement): [string, Entry[]][] 
     const h = heading(e, by);
     if (groups.has(h)) groups.get(h)!.push(e); else groups.set(h, [e]);
   }
-  for (const g of groups.values()) g.sort((a, b) => nameOf(a.book).localeCompare(nameOf(b.book)));
-  const first = (h: string) => by === "owner" && h === YOURS ? 0 : 1;
+  const name = (e: Entry) => by === "author" ? filedName(writer(e)) : "";
+  for (const g of groups.values()) g.sort((a, b) => name(a).localeCompare(name(b)) || filedTitle(a.book).localeCompare(filedTitle(b.book)));
+  const first = (h: string) => by === "owner" && h === YOURS ? 0 : UNKNOWN.includes(h) ? 2 : 1; // what isn’t known comes last
   return [...groups].sort(([a], [b]) => first(a) - first(b) || a.localeCompare(b, undefined, { numeric: true }));
+}
+
+// Short names for libraries, as they stand before a book's number in the catalogue: "Living room" is LR, "Study" is ST.
+export function shortNames(rooms: string[]): Map<string, string> {
+  const names = new Map<string, string>(), taken = new Set<string>();
+  for (const room of rooms) {
+    if (names.has(norm(room))) continue;
+    const words = (room.match(/[\p{L}\p{N}]+/gu) ?? ["?"]).map(w => w.toUpperCase()), last = [...words.at(-1)!];
+    const start = words.length > 1 ? words.slice(0, 2).map(w => [...w][0]).join("") : last.slice(0, 2).join("");
+    let code = start;
+    for (const c of last.slice(words.length > 1 ? 1 : 2)) { if (!taken.has(code)) break; code = start + c; }
+    for (let n = 2; taken.has(code); n++) code = start + n;
+    taken.add(code);
+    names.set(norm(room), code);
+  }
+  return names;
 }
 
 /* Changing a saved book */

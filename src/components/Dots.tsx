@@ -75,7 +75,7 @@ export function Dots({ rows, cases, at, onPick }: Props) {
 
   return (
     // Clear of an iPhone's home bar, along with the part below the dots that can be pressed.
-    <div ref={box} className="pointer-events-none sticky bottom-[max(20px,calc(env(safe-area-inset-bottom,0px)+14px))] z-4 mx-auto -mt-4 flex w-fit select-none [-webkit-touch-callout:none]" onContextMenu={e => e.preventDefault()}>
+    <div ref={box} className="pointer-events-none sticky bottom-[calc(var(--foot)+14px)] z-4 mx-auto -mt-4 flex w-fit select-none [-webkit-touch-callout:none]" onContextMenu={e => e.preventDefault()}>
       {/* The part that can be pressed is larger than what is drawn. */}
       <button type="button" aria-label={`Bookshelf ${at}. Choose another`} aria-expanded={open}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onClick={click}

@@ -9,7 +9,8 @@ test("every screen's address leads back to it", () => {
     ["", { home }],
     ["#/catalogue", { home: { ...home, mode: "catalogue" } }],
     ["#/catalogue?q=%C4%8Dapek+%26+co&by=author&unclear=yes", { home: { mode: "catalogue", text: "čapek & co", by: "author", only: "unclear" } }],
-    ["#/catalogue?out=yes", { home: { ...home, mode: "catalogue", only: "out" } }],
+    ["#/loans", { page: "loans", home }],
+    ["#/you", { page: "you", home }],
     ["#/library/living+room/2", { library: { room: "living room", bookcase: 2 }, page: null, home }],
     ["#/library/a%2Fb+%2B+%C4%8D/1", { library: { room: "a/b + č", bookcase: 1 }, page: null, home }],
     ["#/library/study/sharing", { library: { room: "study", bookcase: undefined }, page: "share", home }],
@@ -25,6 +26,10 @@ test("every screen's address leads back to it", () => {
 test("a search from the main screen has the catalogue's address", () => {
   assert.equal(addressOf({ home: { ...home, text: "dune" } }), "#/catalogue?q=dune");
   assert.equal(addressOf({ home: { ...home, text: " " } }), "");
+});
+
+test("the old address of the books that are out opens On loan", () => {
+  assert.deepEqual(placeIn("#/catalogue?out=yes"), { page: "loans", home });
 });
 
 test("an address that makes no sense opens the main screen", () => {

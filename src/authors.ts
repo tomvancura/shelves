@@ -42,3 +42,25 @@ export function byline({ author }: By) {
   const names = authorsOf({ author });
   return names.length > 3 ? `${joinAuthors(names.slice(0, 2))} and ${names.length - 2} others` : author;
 }
+
+// How a name is filed: the family name first. What comes before it is part of it with a capital, as in Le Guin, but not in de Beauvoir.
+const BEFORE = /^(?:da|de|del|della|den|der|di|do|dos|du|el|la|le|ten|ter|van|von)$/iu;
+function nameParts(name: string) {
+  const [whole, ...rest] = name.split(/,\s*/), ends = rest.filter(r => ENDING.test(r)), words = whole.split(" ");
+  // Already the other way round, one word, or not a person: "Museum of Modern Art".
+  if (rest.length > ends.length || words.length < 2 || words.some(w => /^(?:of|the|for)$/iu.test(w))) return { given: "", before: "", family: name };
+  let at = words.length - 1;
+  while (at > 1 && BEFORE.test(words[at - 1])) at--;
+  if (at === 1 && BEFORE.test(words[0])) at = 0; // Le Corbusier
+  const small = words.slice(at, -1).filter(w => w === w.toLowerCase());
+  return { given: [words.slice(0, at).join(" "), ...ends].filter(Boolean).join(", "), before: small.join(" "), family: words.slice(at).filter((w, i, all) => i === all.length - 1 || !small.includes(w)).join(" ") };
+}
+export function filedName(name: string) {
+  const { given, before, family } = nameParts(name);
+  return [family, [given, before].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+}
+// Only the family name, for where a line has to be short.
+export function familyName(name: string) {
+  const { given, before, family } = nameParts(name);
+  return given || before ? [before, family].filter(Boolean).join(" ") : family.split(",")[0];
+}

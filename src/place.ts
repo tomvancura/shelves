@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HomeState } from "./components/Home.tsx";
 import { linkIn } from "./sharing.ts";
 
-const PAGES = ["changes", "changelog", "people", "costs", "download"] as const;
+const PAGES = ["loans", "you", "changes", "changelog", "people", "costs", "download"] as const;
 export type Page = typeof PAGES[number] | "share";
 type Looking = Pick<HomeState, "mode" | "text" | "by" | "only">;
 export interface Place {
@@ -42,7 +42,8 @@ export function placeIn(address: string): Place {
   if (first === "shared" && name) return { library: { room: "", from: name, bookcase }, home: HOME };
   if (first !== "catalogue") return { home: HOME };
   const q = new URLSearchParams(query), by = q.get("by") ?? "";
-  return { home: { mode: "catalogue", text: q.get("q") ?? "", by: ORDERS.includes(by) ? by as HomeState["by"] : "title", only: q.has("unclear") ? "unclear" : q.has("out") ? "out" : null } };
+  if (q.has("out")) return { page: "loans", home: HOME }; // where these were before they had a screen of their own
+  return { home: { mode: "catalogue", text: q.get("q") ?? "", by: ORDERS.includes(by) ? by as HomeState["by"] : "title", only: q.has("unclear") ? "unclear" : null } };
 }
 
 // Without what can change while a screen stays open: the bookshelf, or what is searched for.

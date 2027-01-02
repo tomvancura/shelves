@@ -6,17 +6,19 @@
 
 @theme {
   --color-*: initial;
-  --color-stone: light-dark(#dbd8d0, #211d19);
-  --color-hi: light-dark(#e4e2dc, #2c2721);
-  --color-paper: light-dark(#f4f2ec, #342c24);
+  --color-stone: light-dark(#e5e1d8, #1f1b17);
+  --color-hi: light-dark(#edeae2, #3b322a);
+  --color-paper: light-dark(#f7f5f0, #2e2721);
   --color-ink: light-dark(#261a12, #eee6d8);
-  --color-mute: light-dark(#5c5045, #b9ab98);
-  --color-line: light-dark(#c3bbad, #51453a);
+  --color-mute: light-dark(#5f5348, #b9ab98);
+  --color-line: light-dark(#cbc4b6, #4a3f35);
   --color-warn: light-dark(#7a1f25, #e79a94);
   --color-oak: #5f3b1f;
   --color-oak-dark: #43280f;
   --color-deep: #24150a;
   --color-gold: #d3ad5a;
+  --color-brass: light-dark(#a8741a, #d3ad5a); /* marks on paper and stone */
+  --color-brass-ink: light-dark(#85580f, #dcb867); /* lettering there */
   --color-green: #1e4334;
   --color-out: #e01028a6; /* over a book that is checked out */
   --color-glow: #ffd45e; /* marks a book in a photo */
@@ -31,7 +33,6 @@
   color-scheme: light dark;
   &[data-theme=light] { color-scheme: light; }
   &[data-theme=dark] { color-scheme: dark; }
-  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .2 0 0 0 .5 -.16'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)' opacity='.38'/%3E%3C/svg%3E");
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .35' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .03 0 0 0 0 0 0 0 0 -1.6 1.05'/%3E%3C/filter%3E%3Crect width='400' height='200' filter='url(%23f)'/%3E%3C/svg%3E");
 }
 
@@ -40,8 +41,7 @@
   body {
     overflow-x: clip;
     color: var(--color-ink);
-    /* dressed stone: a fine texture, with nothing running behind the lettering */
-    background: var(--texture), var(--color-stone);
+    background: var(--color-stone);
   }
   h1, h2, h3 { font: 700 26px/1.15 var(--font-serif); text-wrap: balance; }
   h3 { font-size: 18px; }
@@ -60,9 +60,47 @@
 @layer components {
   /* The screen is a column: the header, the controls of the open screen (.bar), and the rest (.pane), which scrolls by
      itself. Whatever stays put leaves the same room for a scroll bar (.steady), so that everything lines up. */
-  .shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  /* The main screens. --foot is what the rest has to stay clear of at the bottom of the screen. */
+  .nav {
+    order: 1;
+    flex: none;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-paper);
+    border-top: 1px solid var(--color-line);
+    > button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 50px; font-size: 13px; line-height: 1.2; font-weight: 600; color: var(--color-mute); }
+    > button > svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    > button[aria-current] { color: light-dark(var(--color-green), var(--color-brass)); }
+    > .add { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--color-cream); font-weight: 600; justify-self: center; width: 54px; height: 54px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--color-green), inset 0 0 0 3px var(--color-gold); > span { position: absolute; width: 1px; height: 1px; overflow: hidden; } }
+  }
+  @media (min-width: 800px) {
+    .nav {
+      position: absolute;
+      top: env(safe-area-inset-top, 0px);
+      inset-inline: 0;
+      justify-content: flex-end;
+      overflow: hidden;
+      scrollbar-gutter: stable; /* to line up with .steady */
+      pointer-events: none;
+      display: flex;
+      gap: 30px;
+      height: 68px;
+      padding: 0 max(5vw, 16px, env(safe-area-inset-right, 0px), 50% - 580px) 0 0;
+      background: none;
+      border: 0;
+      > * { pointer-events: auto; }
+      > button { display: block; align-self: stretch; font-size: 16px; }
+      > button > svg { display: none; }
+      > button[aria-current] { color: var(--color-ink); box-shadow: inset 0 -3px var(--color-brass); }
+      > .add { order: 1; width: auto; height: 46px; padding: 0 20px; border-radius: 8px; box-shadow: none; > span { position: static; width: auto; height: auto; } }
+    }
+  }
+  .shell { --foot: env(safe-area-inset-bottom, 0px); position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .steady { flex: none; overflow: hidden; scrollbar-gutter: stable; }
-  .bar { padding-top: 10px; border-bottom: 1px solid var(--color-line); }
+  .bar { padding-top: 6px; border-bottom: 1px solid var(--color-line); }
   .pane { flex: 1; min-height: 0; overflow: hidden auto; outline: none; scrollbar-gutter: stable; scrollbar-color: #948674 #0000; }
   .name { position: sticky; top: 0; z-index: 3; } /* what is being looked through: a letter, a bookshelf */
   .clear { scroll-margin-top: 46px; } /* scrolled to, it stops below that */
@@ -70,7 +108,9 @@
   @media (orientation: landscape) and (max-height: 500px) {
     .shell { height: auto; }
     .pane { overflow: visible; }
+    @media (max-width: 799px) { .nav { position: sticky; bottom: 0; } .shell:has(.nav) { --foot: 64px; } }
   }
+  @media (max-width: 799px) and (min-height: 501px), (max-width: 799px) and (orientation: portrait) { .shell:has(.nav) { --foot: 0px; } }
 
   /* Checking a scan, the pictures stay too. A screen too short for them and the questions scrolls as a whole, as does one cut short by a keyboard. */
   @media (max-height: 540px) {
@@ -79,26 +119,17 @@
   }
 
   /* Tabs: plain lettering, the open one ruled in brass */
-  .tab { min-height: 44px; padding-block: 8px; border-bottom: 2px solid #0000; font-weight: 600; color: var(--color-mute); }
-  .tab[aria-pressed=true] { color: var(--color-ink); border-color: #b98f3d; }
+  .tab { min-height: 44px; padding-block: 8px; border-bottom: 2px solid #0000; font-weight: 600; color: var(--color-mute); &:hover { color: var(--color-ink); } }
+  .tab[aria-pressed=true] { color: var(--color-ink); border-color: var(--color-brass); }
   select { appearance: none; padding-right: 34px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23948674' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
   select.bare { field-sizing: content; padding-right: 20px !important; background-color: #0000; background-position: right center; text-align-last: right; }
 
   /* Wood */
-  .beam {
-    position: relative;
-    z-index: 5; /* its shadow falls on what is below */
-    background: var(--grain), linear-gradient(#62401f, #4c2e16);
-    padding-top: calc(env(safe-area-inset-top, 0px) + 7px);
-    border-bottom: 2px solid #b98f3d;
-    box-shadow: 0 1px 0 var(--color-deep), 0 3px 12px #0004;
-  }
   .case {
-    background: var(--grain), linear-gradient(90deg, var(--color-oak-dark), var(--color-oak) 14px calc(100% - 14px), var(--color-oak-dark));
-    border: 1px solid var(--color-deep);
-    box-shadow: 0 10px 22px #0006;
+    background: var(--grain), linear-gradient(90deg, #43280f, #674122 12px calc(100% - 12px), #43280f);
+    box-shadow: 0 12px 24px #0004;
   }
-  /* Several bookshelves in a row, across the whole window. There is space at both ends, so that the first and last can be centred too. */
+  /* Several bookshelves in a row, across the whole window. In a wide window there is space at both ends, so that the first and last can be centred too. */
   .pane:has(.strip) { container-type: inline-size; } /* so that 100cqw is its width without the scroll bar */
   .strip {
     position: relative;
@@ -116,13 +147,38 @@
     .clear { user-select: text; cursor: auto; }
   }
   .stand { position: relative; flex: none; width: var(--stand); > .case { transform-origin: top; transition: transform .3s, filter .3s; } }
-  /* On a phone, or a tablet held upright, one is in front, and its neighbours are darker and tucked in behind it. */
+  /* On a phone, or a tablet held upright, one is in front, and its neighbours are darker and show at the edges of the screen.
+     The first and the last stand at the margin of the page, which leaves more of the next one in view. */
   .strip:not(.wide) {
     scroll-snap-type: x mandatory;
     .stand { scroll-snap-align: center; scroll-snap-stop: always; }
-    .lit { z-index: 1; }
-    .stand:not(.lit) > .case { filter: brightness(.5); transform: translateX(5%) scale(.94); }
-    .lit ~ .stand > .case { transform: translateX(-5%) scale(.94); }
+    &::before, &::after { width: calc(max(5vw, 16px) - var(--gap)); }
+    .stand:not(.lit) > .case { filter: brightness(.7); }
+  }
+  /* A chosen book is lit, as by a lamp, and all the rest goes dark. */
+  .lamplight {
+    .recess, .lip, .caption, .spine { transition: filter .3s, transform .25s; }
+    .recess:not(:has([data-book][aria-expanded=true])) { filter: brightness(.34); }
+    .recess:has([data-book][aria-expanded=true]) .spine:not([aria-expanded=true]) { filter: brightness(.3); }
+    .recess .spine:not([aria-expanded=true]).pointed { filter: brightness(.9); }
+    .lip, .caption { filter: brightness(.5); }
+    .case:has([data-book][aria-expanded=true]) { filter: none !important; }
+  }
+  .dusk { fill: #0b0502c4; animation: dusk .3s both; }
+  /* The chosen book's card */
+  .sheet {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    max-height: 62dvh;
+    overflow-y: auto;
+    padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-paper);
+    border-top: 1px solid var(--color-line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 36px #0006;
+    animation: sheet .28s both cubic-bezier(.2, .8, .3, 1);
+    @media (min-width: 800px) { inset-inline: auto; bottom: 28px; width: 400px; max-height: calc(100dvh - 56px); border: 1px solid var(--color-line); border-radius: 12px; box-shadow: 0 10px 40px #0007; }
   }
   /* Holding the dots: they swell for a moment, and the pictures grow out of them. */
   .dots-held { animation: dots-held .3s ease-out; }
@@ -135,26 +191,22 @@
       .stand:hover > .case, &:not(:has(.stand:hover)) .lit > .case { transform: scale(1.012); box-shadow: 0 14px 34px #000a; }
     }
   }
-  .cornice {
-    background: var(--grain), linear-gradient(#8a5c37 0 2px, #6b4425 2px 32px, #7a4e2c 32px 34px, #3a220e);
-    border: 1px solid var(--color-deep);
-    box-shadow: 0 5px 8px #0007;
-  }
   .recess {
-    background: linear-gradient(#000a, #0000 46px), linear-gradient(#24150a, #35200f);
-    box-shadow: inset 8px 0 10px -6px #000, inset -8px 0 10px -6px #000;
+    background: linear-gradient(#000b, #0000 40px), #21130a;
+    box-shadow: inset 9px 0 10px -7px #000, inset -9px 0 10px -7px #000;
   }
-  .board {
-    background: var(--grain), linear-gradient(#9a6a42 0 2px, #7a4e2c 2px, #5a361a);
-    border-block: 1px solid var(--color-deep);
+  /* The edge of the board that a row stands on. The row's name is on the wood below it. */
+  .lip {
+    position: relative;
+    height: 13px;
+    background: var(--grain), linear-gradient(#a87649 0 2px, #7d502d 2px, #5a361a);
     box-shadow: 0 5px 7px #0008;
   }
 
-  /* Green leather with a gold line */
+  /* Green leather */
   .leather {
-    background: linear-gradient(#28533f, #183528);
-    border: 1px solid #0c2018;
-    box-shadow: inset 0 0 0 3px #1d4031, inset 0 0 0 4px #d3ad5a99;
+    background: var(--color-green);
+    &:is(button, label):hover { background: #28533f; }
   }
 
   /* Brass */
@@ -188,7 +240,7 @@
     &::after { bottom: 6px; }
     &:focus-visible { outline-offset: -3px; }
     &.pointed { filter: brightness(1.3); box-shadow: 0 0 0 2px var(--color-glow); z-index: 1; } /* it stays put, or it would slip from under the mouse */
-    &[aria-expanded=true] { transform: translateY(-14px); box-shadow: 0 0 0 2px var(--color-gold); z-index: 1; }
+    &[aria-expanded=true] { transform: translateY(-12px); box-shadow: 0 0 0 2px var(--color-glow), 0 0 22px 4px #ffd45e99; z-index: 1; }
   }
   .spine.flat {
     border-radius: 2px;
@@ -309,6 +361,8 @@
   61%, 64% { transform: translateX(2px) rotateY(-76deg) translateX(1px); animation-timing-function: ease-in-out; }
   75%, 100% { transform: translateX(0) rotateY(90deg) translateX(1px); }
 }
+@keyframes dusk { from { opacity: 0; } }
+@keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
 @keyframes dots-held { 40% { transform: scale(1.22); } }
 @keyframes glances { from { opacity: 0; transform: translateY(14px) scale(.7); } }
 @keyframes shelve { from { transform: translateY(-190px); opacity: 0; } }

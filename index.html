@@ -6,7 +6,7 @@
 <title>Shelves</title>
 <meta name="description" content="Photograph your bookshelves and find any book.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#70482a">
+<meta name="theme-color" content="#e5e1d8">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -16,6 +16,8 @@
 <script>
 // Before anything is drawn, so a chosen theme doesn't flash. src/theme.ts sets it.
 try { const theme = localStorage.getItem("shelves-theme"); if (theme) document.documentElement.dataset.theme = theme; } catch {}
+// The phone's own bar at the top takes the colour of the page.
+{ const { theme } = document.documentElement.dataset; if (theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.querySelector("meta[name=theme-color]").content = "#1f1b17"; }
 </script>
 </head>
 <body>

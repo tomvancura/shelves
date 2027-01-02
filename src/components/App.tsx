@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, PREVIEW } from "../api.ts";
-import { asked, idFor, isStale, norm, plural, reason, roomKeys, rowsIn, type Row } from "../books.ts";
+import { asked, idFor, isStale, norm, plural, reason, roomKeys, rowsIn, search, type Entry, type Row } from "../books.ts";
 import { canEdit, isShared, keepLater, linkTo, sharingOf, toKeep } from "../sharing.ts";
-import { keepOut, nameFor } from "../checkout.ts";
+import { keepOut, nameFor, toggled } from "../checkout.ts";
 import { rowOf } from "../changes.ts";
 import { sharedRows } from "../export.ts";
 import { forgetReview, forgetRow, keepReview, keepRow, keptReview, keptRow } from "../kept.ts";
@@ -20,15 +20,17 @@ import { ScanBook } from "./Checkout.tsx";
 import { Costs } from "./Costs.tsx";
 import { Crop, type Photo } from "./Crop.tsx";
 import { Download } from "./Download.tsx";
-import { Home, HomeBar, type HomeState } from "./Home.tsx";
+import { Home, HomeBar, isCatalogue, type HomeState } from "./Home.tsx";
 import { Library, LibraryBar, type LibraryState } from "./Library.tsx";
+import { Loans } from "./Loans.tsx";
 import { People } from "./People.tsx";
 import { Done, Later, PicturesBar, Review, Summary } from "./Review.tsx";
 import { Share } from "./Share.tsx";
-import { Gate, Shell, type GateProps } from "./Shell.tsx";
+import { Camera, Gate, Shell, type GateProps, type Tab } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
 import { Tour } from "./Tour.tsx";
 import { Replace, Unfinished } from "./Unfinished.tsx";
+import { You, type Choice } from "./You.tsx";
 import { BackBar, Button, PhotoButton, toTop } from "./ui.tsx";
 
 type Session = { at: "opening" } | { at: "signin"; text: string; email?: string } | { at: "gate"; gate: GateProps } | { at: "open"; user: User; manages: boolean };
@@ -308,7 +310,7 @@ export function App() {
       setRows(from?.id, ({ [row.id]: _, ...rest }) => rest);
       setLibrary(at => at && !ends ? { ...at, pick: null } : null);
       if (ends) await refresh().catch(() => {}); // the library went with it, and so did its sharing
-      say(`Row ${row.shelf} removed${unshared ? ", and its library is no longer shared" : ""}. ${from ? `${from.owner} can bring it back.` : "To bring it back, open Recent changes at the bottom of the page."}`);
+      say(`Row ${row.shelf} removed${unshared ? ", and its library is no longer shared" : ""}. ${from ? `${from.owner} can bring it back.` : "To bring it back, open Recent changes under You."}`);
     } catch (e) {
       failed("Couldn’t remove the row", e, "Someone changed this row while you had it open, so it wasn’t removed. Here it is now.");
     }
@@ -334,7 +336,7 @@ export function App() {
   useEffect(() => { if (gone) setLibrary(null); }, [gone]);
 
   const openPage = (to: typeof page) => { say(""); setPage(to); refresh().catch(() => {}); };
-  const closePage = () => { say(""); setPage(null); };
+  const closePage = () => { say(""); setPage(page === "share" ? null : "you"); }; // the others are opened from there
   const openLibrary = (at: LibraryState, l?: SharedLibrary) => {
     say("");
     setPage(null);
@@ -356,38 +358,53 @@ export function App() {
   if (session.at === "gate") body = <Gate {...session.gate} />;
   else if (session.at === "signin") body = <SignIn text={session.text} address={session.email} onDone={afresh} />;
   else if (session.at === "open") {
+    const me = nameFor(session.user), books = [...search(shelves, ""), ...shared.flatMap(l => search(l.shelves, "", l))];
+    const onShelf = ({ row, index, library: l }: Entry) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index }, jump: Date.now() }, l);
     if (photo) body = <Crop key={photo.id} photo={photo} shelves={shelves} shared={shared} sharing={sharing} start={start} onStart={setStart} onSend={row => { reading.current = row; return keepRow(me, row); }} onFailed={() => stopReading(false)}
       onRead={d => { reading.current = null; endScan(); setPending(null); setDraft(d); }} onCancel={discard} say={say} />;
     else if (draft?.done && forLater(draft).length) body = <Later draft={draft} onChange={step} />;
     else if (draft?.done) body = <Done draft={draft} saving={saving} say={say} onChange={step} sharing={draft.library ? undefined : sharingOf(sharing, norm(draft.spot.room))} owner={shared.find(l => l.id === draft.library)?.owner} onSave={() => saveDraft(draft)} />;
     else if (draft && !draft.begun) body = <Summary draft={draft} onChange={step} say={say} />;
     else if (draft) body = <Review draft={draft} onChange={step} say={say} />;
-    else if (page === "changes") {
-      bar = <BackBar to="Back" title="Recent changes" onBack={closePage} />;
+    else if (page === "loans") body = (
+      <Loans out={books.filter(e => e.book.out)} me={me} onShelf={onShelf}
+        onReturn={({ row: { id, ...shelf }, index, library: l }) => editRow(id, { ...shelf, books: shelf.books.with(index, toggled(shelf.books[index], me)) }, l?.id)} />
+    );
+    else if (page === "you") {
+      const to = (page: Page, name: string, text: string): Choice => ({ name, text, onPick: () => openPage(page) });
+      body = <You user={session.user} onLeave={leave} choices={[
+        { name: "How to use Shelves", text: "Five short steps, with pictures", onPick: () => setTouring(true) },
+        to("changes", "Recent changes", "See what changed in the last 30 days, and undo it"),
+        ...(books.length ? [to("download", "Download all books", "A list of your books, with the photos of their rows")] : []),
+        to("changelog", "What’s new", "What each version of Shelves brought"),
+        ...(manages ? [to("people", "People", "Who can use Shelves"), to("costs", "Costs", "What reading photos has cost")] : []),
+      ]} />;
+    } else if (page === "changes") {
+      bar = <BackBar to="You" title="Recent changes" onBack={closePage} />;
       body = <Changes onUndo={undo} say={say} />;
     } else if (page === "changelog") {
-      bar = <BackBar to="Back" title="Changelog" onBack={closePage} />;
+      bar = <BackBar to="You" title="What’s new" onBack={closePage} />;
       body = <Changelog />;
     } else if (page === "people" && people) {
-      bar = <BackBar to="Back" title="People" onBack={closePage} />;
+      bar = <BackBar to="You" title="People" onBack={closePage} />;
       body = <People people={people} onChanged={refresh} />;
     } else if (page === "costs" && manages) {
-      bar = <BackBar to="Back" title="Costs" onBack={closePage} />;
+      bar = <BackBar to="You" title="Costs" onBack={closePage} />;
       body = <Costs say={say} />;
     } else if (page === "share" && library && sharingOf(sharing, library.room)) {
       const s = sharingOf(sharing, library.room)!;
       bar = <BackBar to={s.room} title="Sharing" onBack={closePage} />;
       body = <Share key={s.id} sharing={s} mine={session.user.email} onChanged={refresh} />;
     } else if (page === "download") {
-      bar = <BackBar to="Back" title="Download all books" onBack={closePage} />;
+      bar = <BackBar to="You" title="Download all books" onBack={closePage} />;
       body = <Download rows={[...roomKeys(shelves).flatMap(r => rowsIn(shelves, r)), ...shared.flatMap(sharedRows)]} name="Shelves" />;
     } else if (library && !lost && !gone) {
-      const me = nameFor(session.user), scan = !fixed && (
+      const scan = !fixed && (
         <ScanBook key={library.from ?? library.room} rows={rowsIn(rows, library.room)} shared={from} me={me} say={say}
           onSave={({ id, ...shelf }, books) => editRow(id, { ...shelf, books }, from?.id)}
           onShow={({ row, index }) => setLibrary(at => at && { ...at, bookcase: row.bookcase, pick: { row: row.id, index }, jump: Date.now() })} />
       );
-      bar = <LibraryBar name={name} shared={from} scan={scan} onHome={() => { say(""); setLibrary(null); }} />;
+      bar = <LibraryBar name={name} shared={from} scan={scan} back={isCatalogue(home) ? "Catalogue" : "Libraries"} onHome={() => { say(""); setLibrary(null); }} />;
       body = (
         <Library key={library.from ?? library.room} shelves={rows} shared={from} sharing={from ? undefined : sharingOf(sharing, library.room)} state={library} me={me} onState={setLibrary} say={say}
           onSave={(id, shelf) => editRow(id, shelf, from?.id)} onRemove={removeRow} onShare={() => openPage("share")} onLeave={() => from && leaveLibrary(from)} onEnd={endLibrary} />
@@ -396,11 +413,11 @@ export function App() {
       bar = <HomeBar shared={shared} state={home} onState={h => { if (h.all !== home.all) keepAll(h.all); setHome(h); }} />;
       body = <>
         {pending && <Unfinished review={pending} busy={resuming} onResume={resume} />}
-        <Home shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow} onPhoto={pickPhoto} onReplace={pending ? () => setReplacing(true) : undefined} busy={resuming}
+        <Home me={me} shelves={shelves} shared={shared} sharing={sharing} state={home} onSave={editRow} onPhoto={pickPhoto} onReplace={pending ? () => setReplacing(true) : undefined} busy={resuming}
           onOnly={only => setHome(h => ({ ...h, only, book: null }))}
           onBook={next => setHome(h => ({ ...h, book: next(h.book) }))}
           onOpen={(room, l) => openLibrary({ room, bookcase: rowsIn(l?.shelves ?? shelves, room)[0]?.bookcase ?? 1, pick: null }, l)}
-          onShelf={({ row, index, library: l }) => openLibrary({ room: norm(row.room), bookcase: row.bookcase, pick: { row: row.id, index } }, l)} />
+          onShelf={onShelf} />
       </>;
     }
   }
@@ -443,35 +460,32 @@ export function App() {
     say(show(address, shelves, { shared, sharing }));
     return true;
   });
-  const titles: Record<Page, string> = { changes: "Recent changes", changelog: "Changelog", people: "People", costs: "Costs", download: "Download all books", share: `Sharing ${name}` };
+  const titles: Record<Page, string> = { changes: "Recent changes", changelog: "What’s new", loans: "On loan", you: "You", people: "People", costs: "Costs", download: "Download all books", share: `Sharing ${name}` };
   const title = !open ? "" : scanning ? "New row" : page ? titles[page] : library ? name : addressOf({ home }) ? "Catalogue" : "";
   useEffect(() => { document.title = [title, PREVIEW ? "Shelves preview" : "Shelves"].filter(Boolean).join(" · "); }, [title]);
-  const photoButton = "min-h-[42px]! py-2! max-sm:px-3.5! max-[389px]:px-2.5! max-[389px]:text-sm! max-[359px]:px-1.5! max-[359px]:text-xs!";
   const action = checking || (photo && leaving)
-    ? <button type="button" disabled={saving} className="min-h-11 font-semibold text-ivory disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
-    : session.at === "open" && (pending && !photo
-      ? <Button look="go" className={photoButton} disabled={resuming} onClick={() => setReplacing(true)}>Photograph a row</Button>
-      : <PhotoButton onPhoto={pickPhoto} className={photoButton} />);
+    ? <button type="button" disabled={saving} className="min-h-11 font-semibold underline underline-offset-3 disabled:opacity-45" onClick={() => leaveScan("back")}>{leaving ? "Tap again to discard" : "Discard scan"}</button>
+    : photo && <PhotoButton look="plain" className="flex items-center" onPhoto={pickPhoto}>Another photo</PhotoButton>;
+  const go = (to: Tab) => {
+    if (to === "libraries") { goHome(); return; }
+    setLibrary(null);
+    if (to !== "catalogue") { openPage(to); toTop(); return; }
+    say("");
+    setPage(null);
+    // From elsewhere the catalogue is as it was left. Tapped again, it starts afresh.
+    setHome(h => ({ ...h, mode: "catalogue", ...(screen === "home" && isCatalogue(h) && { text: "", only: null, book: null }) }));
+    toTop();
+  };
+  const tab: Tab = page === "loans" ? "loans" : page ? page === "share" ? "libraries" : "you" : !library && isCatalogue(home) ? "catalogue" : "libraries";
+  const add = <><Camera /><span>Photograph a row</span></>;
+  const nav = open && !scanning ? { at: tab, onGo: go, add: pending
+    ? <Button look="bare" className="add leather" disabled={resuming} onClick={() => setReplacing(true)}>{add}</Button>
+    : <PhotoButton look="bare" className="add leather" onPhoto={pickPhoto}>{add}</PhotoButton> } : undefined;
   return (
-    <Shell pane={pane} bar={bar} action={action} onHelp={session.at === "open" ? () => setTouring(true) : undefined} checking={!!checking} message={message} onTitle={session.at === "open" ? () => checking ? setAside() : photo ? leaveScan("home") : goHome() : undefined}>
+    <Shell pane={pane} bar={bar} action={action} nav={nav} checking={!!checking} message={message} onTitle={session.at === "open" ? () => checking ? setAside() : photo ? leaveScan("home") : goHome() : undefined}>
       {body}
       {touring && session.at === "open" && <Tour onClose={() => { tourSeen(session.user.id); setTouring(false); }} onPhoto={scanning || pending ? undefined : pickPhoto} />}
       {replacing && pending && <Replace review={pending} onClose={() => setReplacing(false)} onResume={resume} onPhoto={pickPhoto} />}
-      {session.at === "open" && !checking && (
-        <footer className="mt-9 text-sm/[1.5] text-mute">
-          {!photo && !page && (
-            <p className="flex flex-wrap gap-x-5">
-              <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changes")}>Recent changes</Button>
-              <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("changelog")}>Changelog</Button>
-              {!library && [shelves, ...shared.map(l => l.shelves)].some(x => Object.values(x).some(s => s.books.length)) && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("download")}>Download all books</Button>}
-              {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("people")}>People</Button>}
-              {manages && <Button look="link" className="text-sm/[1.2]! text-ink" onClick={() => openPage("costs")}>Costs</Button>}
-            </p>
-          )}
-          Signed in as {session.user.email}
-          <Button look="link" className="ml-2 text-sm/[1.2]! text-ink" onClick={leave}>Sign out</Button>
-        </footer>
-      )}
     </Shell>
   );
 }

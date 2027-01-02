@@ -45,3 +45,5 @@ export function bookUnder(button: HTMLElement, { clientX, clientY }: { clientX: 
 }
 // The book that was tapped. A key press has no place, so it counts for its own button.
 export const tapped = (e: MouseEvent<HTMLElement>, books: Partial<Place>[], own: number) => e.detail ? bookUnder(e.currentTarget, e, books, own) : own;
+// A photo with a book cut out of it, as a path in a box of 1 by 1: what goes dark round a chosen book.
+export const lamplit = (b: Partial<Place>) => `M0 0H1V1H0Z M${outline(b.y1! > b.y0! ? b : { ...b, y0: 0, y1: 1 }).map(p => p.join(" ")).join(" L")}Z`;

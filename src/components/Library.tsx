@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { asked, countBooks, editBook, hasHeight, hasPlace, hash, isFlat, leather, listed, nameOf, plural, rowsIn, size as sizeOf, spoken, type Row } from "../books.ts";
 import { toggled } from "../checkout.ts";
@@ -7,7 +8,8 @@ import { canEdit, status } from "../sharing.ts";
 import type { Book, SharedLibrary, Sharing, Shelf, Shelves } from "../types.ts";
 import { Authors } from "./Authors.tsx";
 import { Download } from "./Download.tsx";
-import { Edges, outlined, tapped } from "./Outline.tsx";
+import { Locator } from "./Locator.tsx";
+import { Edges, lamplit, outlined, tapped } from "./Outline.tsx";
 import { Pointing, type Pointed } from "./Pointing.tsx";
 import { Strip, useWide } from "./Strip.tsx";
 import { Bar, Button, Buttons, CategorySelect, Cover, Field, Input, OutNote, Panel, RecordLink, UnclearMark } from "./ui.tsx";
@@ -44,15 +46,15 @@ function open({ room, bookcase }: LibraryState, shelves: Shelves) {
 }
 
 /* The way back, and what to do with the library */
-export function LibraryBar({ name, shared, scan, onHome }: { name: string; shared?: SharedLibrary; scan?: ReactNode; onHome?: () => void }) {
+export function LibraryBar({ name, shared, scan, back = "Libraries", onHome }: { name: string; shared?: SharedLibrary; scan?: ReactNode; back?: string; onHome?: () => void }) {
   return (
-    <Bar className="flex items-center gap-x-4 pb-2.5">
+    <Bar className="flex items-center gap-x-4 pb-3">
       {/* The whole of this corner leads back, not only its small lettering. */}
       <div className="relative flex-1">
         {onHome
-          ? <button type="button" onClick={onHome} className="block max-w-full truncate text-[13px]/[17px] font-semibold text-mute after:absolute after:inset-0">‹ All libraries{shared && ` · ${shared.owner}`}</button>
+          ? <button type="button" onClick={onHome} className="block max-w-full truncate text-sm/[18px] font-semibold text-mute after:absolute after:inset-0">‹ {back}{shared && ` · ${shared.owner}`}</button>
           : <p className="truncate text-[13px]/[17px] font-semibold text-mute">A library shared by {shared?.owner}</p>}
-        <h2 className="truncate text-[20px]/[25px]">{name}</h2>
+        <h2 className="truncate text-[22px]/[30px] sm:text-[24px]/[30px]">{name}</h2>
       </div>
       {scan}
     </Bar>
@@ -62,13 +64,23 @@ export function LibraryBar({ name, shared, scan, onHome }: { name: string; share
 /* Library > bookshelf > row */
 export function Library({ shelves, shared, sharing, keep, state, me, onState, onSave, onRemove, onShare, onLeave, onEnd, say }: Omit<Props, "name" | "scan" | "onHome">) {
   const { pick } = state, { rows, cases, bookcase } = open(state, shelves), pictured = hasPhotos(rows, shared);
-  const list = useRef<HTMLDivElement>(null), arrived = useRef(pick);
-  // A book opened from the catalogue is brought into the middle of the screen.
-  useEffect(() => {
-    if (!arrived.current) return;
-    const frame = requestAnimationFrame(() => list.current?.querySelector("[data-book][aria-expanded=true]")?.scrollIntoView({ block: "center", inline: "nearest" }));
-    return () => cancelAnimationFrame(frame);
+  const list = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), editing = useRef(false), calm = useRef(true);
+  // The chosen book is brought to where its card doesn't cover it. One opened from the catalogue is there at once.
+  const bring = useCallback(() => {
+    const book = list.current?.querySelector("[data-book][aria-expanded=true]"), row = book?.closest(".recess"), main = document.querySelector("main");
+    if (!book || !row || !main) return;
+    const own = book.getBoundingClientRect(), r = row.getBoundingClientRect(), m = main.getBoundingClientRect(), card = sheet.current?.getBoundingClientRect();
+    if (own.left < r.left || own.right > r.right) row.scrollLeft += own.left + own.width / 2 - r.left - r.width / 2;
+    const top = Math.max(0, m.top) + 10, across = !!card && card.width > innerWidth * .9, bottom = (across ? card.top : Math.min(innerHeight, m.bottom)) - 44;
+    const by = r.top < top || r.height > bottom - top ? r.top - top : Math.max(0, r.bottom - bottom);
+    const how = { top: by, behavior: calm.current ? "instant" : "smooth" } as const;
+    if (by) { main.scrollBy(how); scrollBy(how); }
   }, []);
+  useEffect(() => {
+    if (!pick) { calm.current = false; return; }
+    const frame = requestAnimationFrame(() => { bring(); calm.current = false; });
+    return () => cancelAnimationFrame(frame);
+  }, [pick?.row, pick?.index, bring]);
   const fixed = !!shared && !canEdit(shared), [downloading, setDownloading] = useState(false);
 
   const choose = (row: Row, index: number) => onState({ ...state, bookcase: row.bookcase, pick: pick?.row === row.id && pick.index === index ? null : { row: row.id, index } });
@@ -78,39 +90,42 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
     if (saved) onState({ ...state, bookcase: row.bookcase, pick: after });
     return saved;
   };
-  const several = cases.length > 1; // they then stand in a strip, where their boards scroll away with them
+  const closeCard = () => onState({ ...state, pick: null });
+  const several = cases.length > 1; // they then stand in a strip
   const [large, setLarge] = useState<string | null>(null), enlarged = pictured && rows.find(r => r.id === large && r.photo); // the row whose photo fills the screen
   const picked = enlarged && pick?.row === enlarged.id ? pick.index : -1;
   const card = (row: Row, index: number, over = false) => row.books[index] && (
-    <Card key={index} over={over} fixed={fixed} row={row} index={index} onClose={() => choose(row, index)}
+    <Card key={`${row.id} ${index}`} over={over} rows={rows} onEditing={on => { editing.current = on; }} fixed={fixed} row={row} index={index} onClose={() => choose(row, index)}
       onCheck={() => put(row, row.books.with(index, toggled(row.books[index], me)))}
       onEdit={book => put(row, row.books.with(index, book))}
       onRemove={() => put(row, row.books.toSpliced(index, 1), null)} />
   );
   const shelf = (shown: number, pointed: Pointed | null) => (
-    <div className={`case rounded-b-[3px] px-2.5 pb-2.5 sm:px-3.5 ${pictured && !several ? "roomy:mx-auto roomy:max-w-[640px]" : ""}`}>
-      <div className={`cornice ${several ? "" : "name"} -mx-[16px] grid h-[38px] place-items-center rounded-t-[3px] font-serif text-[15px] tracking-wide text-[#ecd08c] [text-shadow:0_-1px_#0009] sm:-mx-[22px]`}>Bookshelf {shown}</div>
+    <div className={`case rounded-[3px] px-[11px] pt-[11px] sm:px-3.5 sm:pt-3.5 ${pictured && !several ? "roomy:mx-auto roomy:max-w-[640px]" : ""}`}>
       {rows.filter(s => s.bookcase === shown).map((row, i) => {
-        const chosen = pick?.row === row.id ? pick.index : -1, lit = pointed?.row === row.id ? pointed.index : -1;
+        const chosen = pick?.row === row.id ? pick.index : -1, lit = pointed?.row === row.id ? pointed.index : -1, photo = pictured && row.photo;
         return (
           <div key={row.id} data-row={row.id}>
-            <div className="recess overflow-x-auto px-2.5 pt-4">
-              {pictured && row.photo
+            <div className={`recess overflow-x-auto ${photo ? "" : "px-3 pt-3"}`}>
+              {photo
                 ? <PhotoRow shared={!!shared} row={row} chosen={chosen} lit={lit} onChoose={i => choose(row, i)} onEnlarge={() => setLarge(row.id)} say={say} />
                 : <DrawnRow row={row} chosen={chosen} lit={lit} delay={i * 120} onChoose={i => choose(row, i)} />}
             </div>
-            <div className="board relative -mx-1 flex h-[34px] items-center justify-between px-2.5 text-[#f3e6cd]">
-              <span className="text-sm font-semibold">Row {row.shelf}<span className="ml-2 font-normal opacity-75">{plural(row.books.length, "book")}</span></span>
+            <div className="lip" />
+            <div className="caption flex h-[38px] items-center gap-2 px-1 text-sm text-[#f3e6cd]">
+              <span className="mr-auto truncate">Bookshelf {shown}, row {row.shelf}</span>
+              <span className="flex-none">{plural(row.books.length, "book")}</span>
               {!fixed && <RemoveRow onRemove={() => onRemove(row)} />}
             </div>
-            {card(row, chosen)}
           </div>
         );
       })}
     </div>
   );
+  const chosen = pick && !enlarged ? rows.find(r => r.id === pick.row) : undefined;
   return (
-    <section>
+    // A tap beside the books puts the light back on.
+    <section className={chosen ? "max-[799px]:pb-[56dvh]" : ""} onClick={e => { if (pick && !enlarged && !editing.current && !(e.target as Element).closest("button, a, label, input, select, dialog")) closeCard(); }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px]/[1.4] text-mute">
         <p className="mr-auto">{plural(countBooks(rows), "book")}. {shared ? fixed ? "You can look, not change." : "You can edit." : `${status(sharing)}.`}</p>
         {!shared && sharing && <Button className="h-[38px] min-h-0! flex-none py-0! text-ink" onClick={onShare}>Share</Button>}
@@ -125,12 +140,13 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
           {!shared && <Button className="mt-4" onClick={onEnd}>Remove this library</Button>}
         </Panel>
       ) : (
-        <div ref={list} className="mt-3.5">
+        <div ref={list} className={`mt-3.5 ${chosen?.books[pick!.index] ? "lamplight" : ""}`}>
           <Pointing rows={rows}>{pointed => several
-            ? <Strip rows={rows} cases={cases} at={bookcase} jump={state.jump} photos={pictured} onMove={c => onState({ ...state, bookcase: c, jump: undefined })} onJump={c => onState({ ...state, bookcase: c, jump: Date.now() })}>{c => shelf(c, pointed)}</Strip>
+            ? <Strip rows={rows} cases={cases} at={bookcase} jump={state.jump} photos={pictured} onMove={c => onState({ ...state, bookcase: c, pick: editing.current ? pick : null, jump: undefined })} onJump={c => onState({ ...state, bookcase: c, pick: editing.current ? pick : null, jump: Date.now() })}>{c => shelf(c, pointed)}</Strip>
             : shelf(bookcase, pointed)}</Pointing>
         </div>
       )}
+      {chosen && card(chosen, pick!.index) && <Sheet ref={sheet} list={list} onClose={closeCard}>{card(chosen, pick!.index)}</Sheet>}
       {enlarged && (
         <Enlarged row={enlarged} card={card(enlarged, picked, true) || null} onBack={() => choose(enlarged, picked)} onClose={() => setLarge(null)}>{pointed =>
           <PhotoRow large shared={!!shared} row={enlarged} chosen={picked} lit={pointed?.index ?? -1} onChoose={i => choose(enlarged, i)} say={say} />
@@ -138,6 +154,22 @@ export function Library({ shelves, shared, sharing, keep, state, me, onState, on
       )}
     </section>
   );
+}
+
+/* Where the chosen book's card is: along the bottom of a phone, or in the corner that is farther from the book. The bookshelf behind it can still be used. */
+function Sheet({ ref, list, onClose, children }: { ref: Ref<HTMLDivElement>; list: { current: HTMLElement | null }; onClose: () => void; children: ReactNode }) {
+  const [left, setLeft] = useState(false), close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    const r = list.current?.querySelector("[data-book][aria-expanded=true]")?.getBoundingClientRect();
+    if (r) setLeft(r.x + r.width / 2 > innerWidth / 2);
+  }, [list, children]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close.current(); };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+  return createPortal(<div ref={ref} className={`sheet ${left ? "min-[800px]:left-7" : "min-[800px]:right-7"}`}>{children}</div>, document.body);
 }
 
 /* One row's photo over the whole window, with its books to point at as on the bookshelf. "card" is the opened book, which lies over the photo, and "onBack" closes only that. */
@@ -168,7 +200,7 @@ function RemoveRow({ onRemove }: { onRemove: () => void }) {
   }, [step]);
   return (
     <button type="button" aria-label={step === "closed" ? "Row options" : undefined}
-      className={`-my-2 min-h-11 min-w-11 ${step === "closed" ? "text-xl/none tracking-widest opacity-80" : "px-1 text-sm font-semibold underline"}`}
+      className={`-my-2 min-h-11 flex-none ${step === "closed" ? "-mr-2.5 w-9 text-xl/none opacity-80" : "px-1 text-sm font-semibold underline"}`}
       onClick={() => step === "sure" ? onRemove() : setStep(step === "open" ? "sure" : "open")}>
       {{ closed: "⋯", open: "Remove row", sure: "Tap again to remove" }[step]}
     </button>
@@ -206,24 +238,24 @@ export function DrawnRow({ row, chosen, lit, delay, onChoose }: RowProps & { del
     else groups.push({ flat: isFlat(b), items: [[b, i]] });
   });
   const spine = ([b, i]: [Book, number], flat: boolean) => {
-    const h = hash(b.title), name = nameOf(b), lines = flat ? [name] : lettering(name), long = Math.max(...lines.map(l => l.length)) > 18;
+    const h = hash(b.title), name = nameOf(b), lines = flat ? [name] : lettering(name), long = Math.max(...lines.map(l => l.length)) > 15;
     const size = flat ? { height: 22 + h % 8 } : {
-      width: Math.max(lines.length > 1 ? 34 : 0, Math.round(hasPlace(b) ? between(25, sizeOf(b).w * 1000, 62) : 27 + h % 18)),
-      height: Math.round(hasHeight(b) ? between(126, sizeOf(b).h * 172, 168) : 132 + h % 34) + (long ? 14 : 0),
+      width: Math.max(lines.length > 1 ? 38 : 0, Math.round(hasPlace(b) ? between(30, sizeOf(b).w * 1200, 70) : 40 + h % 13)),
+      height: Math.round(hasHeight(b) ? between(124, sizeOf(b).h * 165, 156) : 134 + h % 23) + (long ? 8 : 0),
     };
     return (
       <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
         className={`spine flex-none text-[#f3dfae] ${i === lit ? "pointed" : ""} ${flat ? "flat w-full" : ""}`}
         style={{ ...size, backgroundColor: leather(b), animationDelay: `${Math.min(1400, delay + i * 35)}ms` }}>
         {b.out && <span className="absolute inset-0 bg-(--color-out)" />}
-        <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? "text-[13px]/[1.25]" : long ? "text-[10.5px]/[1.25]" : "text-[11.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
+        <span className={`absolute flex items-center font-serif font-bold ${flat || lines.length < 2 ? name.length > 12 && !flat ? "text-[12px]/[1.25]" : "text-[13.5px]/[1.25]" : long ? "text-[11px]/[1.25]" : "text-[12.5px]/[1.2]"} ${flat ? "inset-x-3.5 inset-y-0" : "inset-x-0 inset-y-[15px] flex-col justify-center [writing-mode:vertical-rl]"}`}>
           {lines.map((l, k) => <span key={k} className={`truncate ${flat ? "max-w-full" : "shrink-0"}`} style={flat ? undefined : { maxHeight: size.height - 28 }}>{l}</span>)}
         </span>
       </button>
     );
   };
   return (
-    <div className="flex h-[186px] min-w-min items-end gap-px">
+    <div className="flex h-[166px] min-w-min items-end gap-px">
       {groups.map(g => g.flat
         ? <div key={g.items[0][1]} className="flex w-[150px] flex-none flex-col justify-end gap-px">{g.items.map(b => spine(b, true))}</div>
         : spine(g.items[0], false))}
@@ -258,11 +290,12 @@ export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge,
     <div ref={box} data-photo style={large ? fill : undefined} className={large ? "relative mx-auto max-w-full" : `group relative inline-block h-[178px] align-bottom roomy:block roomy:h-auto ${snug}`}>
       {/* Its shape is known before it loads, so that nothing moves when it does. */}
       <img src={url} alt={`Photo of row ${row.shelf}`} style={{ aspectRatio: ar && `auto ${ar}` }} draggable={false} className={large ? "block w-full" : `h-[178px] max-w-none roomy:h-auto roomy:w-full ${snug}`} />
+      {chosen >= 0 && hasPlace(row.books[chosen]) && <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" className="dusk pointer-events-none absolute inset-0 size-full"><path fillRule="evenodd" d={lamplit(row.books[chosen])} /></svg>}
       {row.books.map((b, i) => hasPlace(b) && (
         <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={e => onChoose(tapped(e, row.books, i))}
-          className={`absolute rounded-[3px] border ${i === lit ? "border-glow bg-[#ffd45e3d] shadow-[0_0_0_1px_#ffd45e]" : `border-[#f2d79566] ${b.out ? "bg-(--color-out)" : ""}`} aria-expanded:border-3 aria-expanded:border-gold aria-expanded:shadow-[0_0_0_2px_#000a]`}
+          className={`absolute rounded-[3px] border ${i === lit ? "border-glow bg-[#ffd45e3d] shadow-[0_0_0_1px_#ffd45e]" : `border-[#f2d79566] ${b.out ? "bg-(--color-out)" : ""}`} aria-expanded:z-1 aria-expanded:border-2 aria-expanded:border-glow aria-expanded:shadow-[0_0_20px_3px_#ffd45eb0]`}
           style={outlined(b)}>
-          <Edges of={b} chosen={i === chosen} lit={i === lit} line={i === chosen ? "stroke-gold" : i === lit ? "stroke-glow" : "stroke-[#f2d79566]"} />
+          <Edges of={b} chosen={i === chosen} lit={i === lit} line={i === chosen ? "stroke-glow" : i === lit ? "stroke-glow" : "stroke-[#f2d79566]"} />
         </button>
       ))}
       {/* Shown while the mouse is on the photo, and always where there is no mouse, as on a large tablet. */}
@@ -274,7 +307,7 @@ export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge,
       )}
     </div>
     {unplaced && (
-      <div className={`flex flex-wrap items-center gap-2 py-2 text-sm text-[#f3e6cd] ${large ? "" : "sticky left-0"}`}>
+      <div className={`flex flex-wrap items-center gap-2 py-2.5 text-sm text-[#f3e6cd] ${large ? "" : "sticky left-0 px-3"}`}>
         Not in the photo:
         {row.books.map((b, i) => !hasPlace(b) && (
           <button key={i} type="button" data-book={i} aria-label={spoken(b)} aria-expanded={i === chosen} onClick={() => onChoose(i)}
@@ -285,43 +318,44 @@ export function PhotoRow({ row, shared, large, chosen, lit, onChoose, onEnlarge,
   </>;
 }
 
-/* The chosen book, under its row or, with "over", over the row's photo */
-interface CardProps { over: boolean; fixed: boolean; row: Row; index: number; onClose: () => void; onCheck: () => Promise<boolean>; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
-function Card({ over, fixed, row, index, onClose, onCheck, onEdit, onRemove }: CardProps) {
+/* The chosen book, in its sheet or, with "over", over the row's photo */
+interface CardProps { over: boolean; rows: Row[]; onEditing: (on: boolean) => void; fixed: boolean; row: Row; index: number; onClose: () => void; onCheck: () => Promise<boolean>; onEdit: (book: Book) => Promise<boolean>; onRemove: () => void }
+function Card({ over, rows, onEditing, fixed, row, index, onClose, onCheck, onEdit, onRemove }: CardProps) {
   const book = row.books[index], [editing, setEditing] = useState(false), [busy, setBusy] = useState(false), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!over) { box.current?.scrollIntoView({ block: "nearest" }); return; }
     // It comes after all the books, so the keyboard is taken to it, and back to its book afterwards.
-    const own = box.current?.closest("dialog")?.querySelector<HTMLElement>(`[data-book="${index}"]`);
+    const own = (box.current?.closest("dialog") ?? document).querySelector<HTMLElement>(`[data-row="${CSS.escape(row.id)}"] [data-book="${index}"]`);
     box.current?.focus({ preventScroll: true });
     return () => own?.focus({ preventScroll: true });
-  }, [over, index]);
+  }, [over, row.id, index]);
+  useEffect(() => { onEditing(editing); return () => onEditing(false); });
   return (
-    <div ref={box} {...over && { role: "group", tabIndex: -1, "aria-label": nameOf(book) }}
-      className={over ? "relative outline-none" : "relative clear my-2 rounded-[4px] border-t-3 border-gold bg-paper p-4 shadow-[0_2px_8px_#0006]"}>
+    <div ref={box} role="group" tabIndex={-1} aria-label={nameOf(book)} className="relative text-[15px]/[1.45] text-mute outline-none">
       {editing
         ? <EditBook book={book} onRemove={onRemove} onSave={async b => { if (await onEdit(b)) setEditing(false); }} />
-        : (
-          <div className={`text-mute ${over ? "flex items-start gap-3 text-[15px]/[1.4]" : ""}`}>
-            <Cover of={book} className={over ? "h-auto w-[84px] flex-none" : "float-right mb-2.5 ml-3.5 h-auto w-[84px]"} />
-            <button type="button" aria-label="Close" onClick={onClose} className={`absolute grid size-11 place-items-center text-2xl/none text-mute ${over ? "-top-2.5 -right-2.5" : "top-1 right-1"}`}>×</button>
-            <div className={over ? "flex flex-1 flex-col self-stretch" : ""}>
-              <h3 className="mb-1 pr-10 text-ink">{nameOf(book)}</h3>
+        : <>
+          <div className="flex items-start gap-4">
+            <Cover of={book} className={`h-auto flex-none ${over ? "w-[84px]" : "w-[78px]"}`} />
+            <div className="flex-1 pr-8">
+              <h3 className="mb-1 text-[20px]/[1.2] text-ink">{nameOf(book)}</h3>
               <p>{listed(book.author || "Unknown author", book.year, book.category)}</p>
               {book.unclear && <UnclearMark className="my-1.5 block" />}
-              <p>Bookshelf {row.bookcase}, row {row.shelf}, book {index + 1} from the left</p>
               <OutNote of={book} className="mt-1" />
-              <RecordLink of={book} className="underline" />
-              {/* Under the cover, so that the button reaches the corner. */}
-              {!fixed && (
-                <div className={`flex items-center justify-between gap-3 pt-2.5 ${over ? "mt-auto" : "clear-both"}`}>
-                  <button type="button" className="min-h-11 font-semibold text-ink underline underline-offset-3" onClick={() => setEditing(true)}>Edit details</button>
-                  <Button look={book.out ? "go" : "plain"} disabled={busy} className={book.out ? "" : "text-ink"} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Borrow"}</Button>
-                </div>
-              )}
+              <RecordLink of={book} className="underline underline-offset-3" />
             </div>
           </div>
-        )}
+          <div className="mt-3.5 flex items-center justify-between gap-4 border-t border-line pt-3.5">
+            <p>Bookshelf {row.bookcase}, row {row.shelf}<br /><b className="font-semibold text-ink">Book {index + 1} from the left</b></p>
+            <Locator rows={rows} row={row} index={index} className="max-h-[104px] w-[86px]" />
+          </div>
+          {!fixed && (
+            <Buttons className="mt-3.5">
+              <Button className="text-ink" onClick={() => setEditing(true)}>Edit details</Button>
+              <Button look="go" disabled={busy} onClick={async () => { setBusy(true); await onCheck(); setBusy(false); }}>{book.out ? "Return" : "Borrow"}</Button>
+            </Buttons>
+          )}
+        </>}
+      <button type="button" aria-label="Close" onClick={onClose} className={`absolute -top-3 -right-3 size-11 place-items-center text-[26px]/none text-mute ${editing ? "hidden" : "grid"}`}>×</button>
     </div>
   );
 }
