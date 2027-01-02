@@ -5,7 +5,7 @@ import { fileName, saveFile, sharesFiles, toZip, type Owned } from "../export.ts
 import { Button, Buttons, Panel } from "./ui.tsx";
 
 async function load(path: string) {
-  const url = await api.sharedPhotoUrl(path);
+  const url = (await api.sharedPhotoUrl(path))!;
   try { return await (await fetch(url)).blob(); } finally { URL.revokeObjectURL(url); }
 }
 

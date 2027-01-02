@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.ts";
 import { deviceFor } from "./notices.ts";
+import { shrink } from "./photo.ts";
 import type { Access, Backend, Costs, People, Reading, RowState, Searches, SharedLibrary, Sharing, Shelf, Shelves, User, Visit } from "./types.ts";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
@@ -22,7 +23,8 @@ async function currentUser(): Promise<User | null> {
   const user = must(await sb.auth.getSession()).session?.user;
   return user ? { id: user.id, email: user.email, name: user.user_metadata.full_name ?? user.user_metadata.name } : null;
 }
-const urls = new Map<string, { url: string; until: number }>(); // links last an hour; reuse them for 50 minutes
+const urls = new Map<string, { url: string | null; until: number }>(); // links last an hour; reuse them for 50 minutes
+const smallOf = (path: string) => path.replace(/\.jpg$/, ".small.jpg"); // the database's rules for photos know this name too
 
 type Rows = (Shelf & { id: string })[];
 const byId = (rows: Rows): Shelves => Object.fromEntries(rows.map(({ id, ...s }) => [id, s]));
@@ -69,22 +71,36 @@ export const backend: Backend = {
 
   async savePhoto(blob, folder) {
     const path = `${folder ?? (await currentUser())!.id}/${crypto.randomUUID()}.jpg`;
-    must(await photos().upload(path, blob, { contentType: "image/jpeg" }));
+    await Promise.all([
+      photos().upload(path, blob, { contentType: "image/jpeg" }).then(must),
+      backend.addSmall(path, blob).catch(() => {}), // the photo will do without it
+    ]);
     return path;
+  },
+  async addSmall(path, photo) {
+    must(await photos().upload(smallOf(path), await shrink(photo), { contentType: "image/jpeg" })); // fails if there is one already
+    urls.delete(smallOf(path));
   },
   async tidyPhotos() {
     const unused = await call<string[]>("unused_photos");
     if (unused.length) must(await photos().remove(unused.slice(0, 1000)));
   },
-  async photoUrl(path) {
-    const hit = urls.get(path);
+  async photoUrl(path, small) {
+    const name = small ? smallOf(path) : path, hit = urls.get(name);
     if (hit && hit.until > Date.now()) return hit.url;
-    const { signedUrl: url } = must(await photos().createSignedUrl(path, 3600));
-    urls.set(path, { url, until: Date.now() + 3e6 });
-    return url;
+    const both = [path, smallOf(path)]; // one request for the two links
+    must(await photos().createSignedUrls(both, 3600)).forEach((s, i) => urls.set(both[i], { url: s.error ? null : s.signedUrl, until: Date.now() + 3e6 }));
+    const { url } = urls.get(name)!;
+    if (url || small) return url;
+    urls.delete(name);
+    throw new Error("The photo isn’t there.");
   },
   // Asked for each time, because a link would go on working after sharing stops.
-  sharedPhotoUrl: async path => URL.createObjectURL(must(await photos().download(path))!),
+  async sharedPhotoUrl(path, small) {
+    const { data, error } = await photos().download(small ? smallOf(path) : path);
+    if (error && small) return null;
+    return URL.createObjectURL(must({ data, error })!);
+  },
 
   loadSharing: () => call<Sharing[]>("my_sharing"),
   loadShared: async () => (await call<(Omit<SharedLibrary, "shelves"> & { rows: Rows })[]>("shared_with_me")).map(({ rows, ...l }) => ({ ...l, shelves: byId(rows) })),

@@ -6,7 +6,19 @@ import type { Direction, Place } from "./types.ts";
 
 export interface Frame { l: number; t: number; r: number; b: number }
 
-export const toJpeg = (c: HTMLCanvasElement) => new Promise<Blob>((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("The picture couldn’t be prepared.")), "image/jpeg", .9));
+export const toJpeg = (c: HTMLCanvasElement, quality = .9) => new Promise<Blob>((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("The picture couldn’t be prepared.")), "image/jpeg", quality));
+
+// A small copy of a row's photo, to show while the full one loads. It is about a tenth of the size.
+export async function shrink(photo: Blob) {
+  const image = await createImageBitmap(photo), c = document.createElement("canvas"), k = Math.min(1, 960 / image.width);
+  c.width = Math.round(image.width * k);
+  c.height = Math.round(image.height * k);
+  const g = c.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(image, 0, 0, c.width, c.height);
+  image.close();
+  return toJpeg(c, .6);
+}
 
 // The framed row, no larger than Claude's image limit, so the pixel positions it gives match ours.
 export function cropRow(photo: ImageBitmap, box: Frame) {

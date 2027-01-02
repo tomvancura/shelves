@@ -174,6 +174,8 @@ flowchart TB
 
 The two functions exist to keep the Claude and Google Books keys off the phone. Open Library needs no key, so the app asks it directly, except when a row is read while the app is closed.
 
+Each photo is stored with a small copy, about a tenth of its size, named `.small.jpg`. A bookshelf shows the small copies first, and fetches a full photo once its row is on the screen. A photo from before this gets its small copy when its owner next looks at it.
+
 ### What happens in a scan
 
 ```mermaid
@@ -292,7 +294,7 @@ src/
 ├── books.ts        names and sorts books
 ├── when.ts         writes dates
 ├── place.ts        the web address of each screen
-├── photo.ts        cuts up the photo
+├── photo.ts        cuts up the photo, and makes its small copy
 ├── export.ts       the file that Download gives, with zip.ts
 ├── changelog/      what changed in each version, one file each
 ├── changelog.ts    puts them in order and numbers them
@@ -340,6 +342,7 @@ Each pull request from a branch of this repository gets a preview at `https://sh
 | `?signin` | The sign-in screen. Any code works except all zeros |
 | `?dots` | Signing in to a Gmail address whose libraries are under other dots |
 | `?wait=25` | The wait while a photo is read, for 25 seconds |
+| `?slow` | Full photos that take 3 seconds to arrive, with their small copies first |
 | `?missed` | A scan that leaves out the third book, to outline it by hand |
 
 If people using Shelves would notice your change, add a file to [`src/changelog/`](src/changelog), in words that someone who isn't a developer understands. Don't edit the files that are there: with one file per change, pull requests don't conflict. Name it by the date and time now in UTC and a few words, such as `2026-12-31-1430-search-by-colour.json`:

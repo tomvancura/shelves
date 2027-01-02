@@ -87,12 +87,14 @@ export interface Backend {
   removeShelf(at: RowRef): Promise<unknown>;
   restoreShelf(id: string, shelf: Shelf | null): Promise<unknown>; // undoes, whatever has happened to the row since
   loadChanges(count: number, olderThan?: number): Promise<Change[]>; // newest first
-  savePhoto(photo: Blob, folder?: string): Promise<string>; // the user's own folder unless one is named
+  savePhoto(photo: Blob, folder?: string): Promise<string>; // with a small copy beside it, in the user's own folder unless one is named
   loadPlan(): Promise<Plan>; // the floor plan as this person arranged it, or an empty one
   savePlan(plan: Plan): Promise<unknown>;
   tidyPhotos(): Promise<unknown>; // deletes the photos that nothing has needed for 30 days
-  photoUrl(path: string): Promise<string>;
-  sharedPhotoUrl(path: string): Promise<string>; // a copy in memory, to be let go with URL.revokeObjectURL
+  // "small" asks for the photo's small copy, and gives nothing if it has none. Older photos get one when their owner next looks at them.
+  photoUrl(path: string, small?: boolean): Promise<string | null>;
+  sharedPhotoUrl(path: string, small?: boolean): Promise<string | null>; // a copy in memory, to be let go with URL.revokeObjectURL
+  addSmall(path: string, photo: Blob): Promise<unknown>;
 
   loadSharing(): Promise<Sharing[]>;
   loadShared(): Promise<SharedLibrary[]>;
