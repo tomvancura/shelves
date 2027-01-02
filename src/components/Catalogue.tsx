@@ -51,7 +51,7 @@ export function Catalogue({ found, shelves, searching, nothing, by, open, onBook
         const big = [...heading].length === 1;
         return (
           <section key={heading} data-heading={heading} className={`border-b border-line pb-2.5 last:border-0 ${big ? "min-[800px]:flex" : ""}`}>
-            <h3 className={`text-brass-ink max-[799px]:sticky max-[799px]:top-0 max-[799px]:z-3 max-[799px]:bg-stone ${big ? "pt-3 pb-1 text-[32px]/[1] min-[800px]:w-[72px] min-[800px]:flex-none min-[800px]:pt-3.5 min-[800px]:text-[40px]/[1]" : "pt-4 pb-1.5 text-[20px]/[1.2]"}`}>{heading}</h3>
+            <h3 className={`text-brass-ink max-[799px]:sticky max-[799px]:top-0 max-[799px]:z-3 max-[799px]:bg-stone ${big ? "pt-2 text-[32px]/[40px] min-[800px]:w-[72px] min-[800px]:flex-none min-[800px]:pt-3.5 min-[800px]:text-[40px]/[1]" : "pt-4 pb-1.5 text-[20px]/[1.2]"}`}>{heading}</h3>
             <div className="grid flex-1 items-start gap-x-10 min-[800px]:pt-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
               {split(entries, columns).map((part, i) => part.length > 0 && (
                 <div key={i}>
@@ -165,6 +165,7 @@ function Letters({ all, list }: { all: string[]; list: { current: HTMLElement | 
       onPointerUp={() => { held.current = false; }} onPointerCancel={() => { held.current = false; }}>
       {all.map(l => <span key={l} className={`grid flex-1 place-items-center text-[13px]/[1] font-semibold ${l === at ? "text-ink" : "text-brass-ink"}`}>{l}</span>)}
     </div>
-    <div aria-hidden="true" className={`pointer-events-none fixed top-1/2 left-1/2 z-4 grid size-[150px] -translate-1/2 place-items-center rounded-[16px] bg-green font-serif text-[96px]/[1] font-bold text-cream transition-opacity ${at ? "" : "opacity-0"}`}>{at}</div>
+    {/* A new element for each letter. Given another letter, Safari leaves parts of the last one around it. */}
+    {at && <div key={at} aria-hidden="true" className="pointer-events-none fixed top-1/2 left-1/2 z-4 grid size-[150px] -translate-1/2 place-items-center overflow-hidden rounded-[16px] bg-green font-serif text-[96px]/[1.4] font-bold text-cream will-change-transform">{at}</div>}
   </>;
 }
